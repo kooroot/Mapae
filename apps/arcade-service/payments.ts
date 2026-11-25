@@ -41,6 +41,7 @@ export function createPayments(store: MapaeStore, admissions: ArcadeStore, optio
             },
             release: (id) => store.paymentIdentifiers.release(id),
             first: (intent) => store.paymentIdentifiers.firstFor(intent)?.id ?? null,
+            delivered: (intent) => store.orders.getByIntent(intent) !== null,
             record(input) {store.paymentIdentifiers.record({id: input.id, payer: input.payer, txHash: input.transaction, at: Date.now()});},
         };
         for (const game of GAMES) {

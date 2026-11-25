@@ -358,6 +358,24 @@ describe("ticket — one payment, one ticket", () => {
         expect(store.orders.summary({sinceMs: 0}).total).toBe(1);
     });
 
+    test("a delivered payment with no binding is not handed to a copy, even after a lost settle answer", async () => {
+        const {store, pay, stub} = shop();
+        const intent = await intentOf(LEAF_A);
+        // An order from before bindings were kept: delivered, and no identifier on file.
+        store.orders.createOnce({sellerSlug: "demo-cafe", itemKey: "americano", paymentIntentId: intent, payer: PAYER,
+            amountBase: ONE, txHash: TX, status: "paid", createdAt: NOW});
+        const forged = identified(paymentHeader(ONE, LEAF_A), "pay_made_up_by_the_copier_0000");
+        // A lost answer used to leave the copier's row behind as the payment's first name.
+        stub.routes["/settle"] = () => new Response("bad gateway", {status: 502});
+        expect((await pay(AMERICANO, forged)).status).toBe(409);
+        stub.routes["/settle"] = () => Response.json({success: true, network: GIWA_SEPOLIA_CAIP2, payer: PAYER, transaction: TX, replayed: true});
+        const again = await pay(AMERICANO, forged);
+        expect(again.status).toBe(409);
+        expect(await again.json()).toEqual({error: "payment_identifier_settled", detail: "payment_already_delivered"});
+        expect(stub.paths).not.toContain("/settle");
+        expect(store.paymentIdentifiers.firstFor(intent)).toBeNull();
+    });
+
     test("two leaves for one item are two intents, two codes and two rows", async () => {
         const {store, pay} = shop();
         const first = await ticketOf(await pay(AMERICANO, paymentHeader(ONE, LEAF_A)));

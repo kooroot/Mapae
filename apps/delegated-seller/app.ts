@@ -478,6 +478,7 @@ export function createShopApp({store, mapae, baseUrl, facilitatorUrl, name, metr
         },
         release: (id) => store.paymentIdentifiers.release(id),
         first: (paymentIntentId) => store.paymentIdentifiers.firstFor(paymentIntentId)?.id ?? null,
+        delivered: (paymentIntentId) => store.orders.getByIntent(paymentIntentId) !== null,
         record: ({id, payer, transaction}) =>
             store.paymentIdentifiers.record({
                 id,

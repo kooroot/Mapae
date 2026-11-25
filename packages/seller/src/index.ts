@@ -176,6 +176,15 @@ export interface PaymentIdentifierBinding {
     /** 이 결제에 가장 먼저 묶인 id. 없으면 `null`. 읽기만 한다 — 묶는 순서가 답이다. */
     first(paymentIntentId: Hex): string | null;
     /**
+     * Whether the seller has already delivered what this payment bought — its own durable
+     * record, written after settlement. When it has, only the settled row answers: an
+     * unsettled row for a delivered payment cannot be the buyer's attempt in doubt (theirs
+     * was recorded before delivery), so it was left by someone presenting a copy, and a
+     * lost `/settle` answer or a restart must not turn that copy into the retry. Optional:
+     * a seller with no such record leaves it out.
+     */
+    delivered?(paymentIntentId: Hex): boolean;
+    /**
      * 정산이 끝난 결과를 그 id에 남긴다. `bind`가 `new`를 준 뒤에만 불린다.
      *
      * 영수증 전체가 아니라 이 두 칸만 받는다. 나머지(금액·자산·payTo·네트워크·intent)는
@@ -999,6 +1008,11 @@ function buildPaywall(
             // one that may take it any further. A copy of a header whose first attempt
             // ended in doubt — or whose claim the facilitator later released — would
             // otherwise settle afresh, or be answered, under whatever name the copier chose.
+            if (paymentIdentifiers && bindingId !== undefined && paymentIdentifiers.delivered?.(intent)) {
+                forget();
+                writeFailureReceipt(c, PAYMENT_IDENTIFIER_SETTLED, payer);
+                return c.json({error: PAYMENT_IDENTIFIER_SETTLED, detail: "payment_already_delivered"}, 409);
+            }
             if (paymentIdentifiers && bindingId !== undefined && paymentIdentifiers.first(intent) !== bindingId) {
                 // Not `payment_identifier_conflict`: that word promises nothing was charged,
                 // and the earlier name is on file precisely because its attempt settled, is
