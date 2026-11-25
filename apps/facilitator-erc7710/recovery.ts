@@ -62,6 +62,7 @@ export interface SettlementResult {record: SettlementRecord; replayed: boolean}
 export class SettlementRecovery {
     readonly #inflight = new PaymentIntentSingleFlight<SettlementResult>();
     #preparing: Promise<unknown> = Promise.resolve();
+    #sweeping: Promise<SweepResult> | undefined;
     constructor(
         private readonly journal: SettlementJournal,
         private readonly signer: Hex,
@@ -176,6 +177,9 @@ export class SettlementRecovery {
      * One filler per pass, no waiting on it; it runs on the same queue as nonce allocation.
      */
     sweep<T extends RecoveryReceipt>(operations: SweepOperations<T>, staleMs: number): Promise<SweepResult> {
+        // A pass that outlasts the interval must not queue another behind it: every pass
+        // sits in front of nonce allocation, and a backlog of them is a stalled settle.
+        if (this.#sweeping) return this.#sweeping;
         const run = this.#preparing.then(async () => {
             const result: SweepResult = {finished: 0, released: 0, filled: 0};
             const cutoff = this.now() - staleMs;
@@ -212,6 +216,9 @@ export class SettlementRecovery {
             return result;
         });
         this.#preparing = run.catch(() => {});
+        this.#sweeping = run;
+        const done = (): void => {this.#sweeping = undefined;};
+        run.then(done, done);
         return run;
     }
 }

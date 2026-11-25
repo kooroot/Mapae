@@ -237,6 +237,20 @@ test("a filler the node refuses releases nothing, and a gap no claim holds is fi
     expect(await engine(s, NOW + STALE).sweep(gap.operations, STALE)).toEqual({finished: 0, released: 0, filled: 1});
     expect(gap.sent).toEqual([fillerBytes({nonce: 0})]); expect(s.settlements.get(OTHER)?.nonce).toBe(1);
 });
+test("a sweep asked for while one is still running joins it instead of queueing another", async () => {
+    const s = open(), f = ops();
+    await expect(engine(s).settle(payment, {...f.operations, wait: async () => {throw Error("timeout");}})).rejects.toBeInstanceOf(SettlementPending);
+    let reads = 0, open_ = (): void => {};
+    const gate = new Promise<void>((resolve) => {open_ = resolve;});
+    const slow = sweepOps({pendingNonce: async () => 1, receipt: async () => {reads += 1; await gate; return null;}});
+    const e = engine(s, NOW + STALE);
+    const first = e.sweep(slow.operations, STALE), second = e.sweep(slow.operations, STALE);
+    expect(second).toBe(first);
+    open_(); await first;
+    expect(reads).toBe(2);
+    await e.sweep(slow.operations, STALE);
+    expect(reads).toBe(4);
+});
 test("a resumed claim is never released on a refusal, and a settle that finds its claim released answers not-ready, not a dead hash", async () => {
     const s = open(), f = ops(), e = engine(s);
     await expect(e.settle(payment, {...f.operations, wait: async () => {throw Error("timeout");}})).rejects.toBeInstanceOf(SettlementPending);

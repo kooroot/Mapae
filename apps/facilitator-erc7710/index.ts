@@ -487,7 +487,7 @@ class SettlementCoordinator {
 
 const coordinator = new SettlementCoordinator();
 // Once at boot for whatever the last life left open, then on the interval. Passes never
-// overlap: each one joins the recovery's own queue. unref'd, as the ledger prune is.
+// overlap: a tick that finds one still running joins it instead of queueing another. unref'd, as the ledger prune is.
 void coordinator.sweep();
 setInterval(() => void coordinator.sweep(), SETTLEMENT_SWEEP_EVERY_MS).unref();
 const app = new Hono();
