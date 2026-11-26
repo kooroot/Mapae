@@ -59,6 +59,7 @@ import {
 import {createPaymentRoutes} from "./routes.js";
 import {receiptFailure, settlementResponse, transferFailure, verifyKnownSettlement} from "./settlement.js";
 import {SettlementRecovery} from "./recovery.js";
+import {SUPPORTED_PAGE_CSP, renderSupportedPage, wantsPage} from "./supported-page.js";
 import {bearerTokenMatches, metricsReport, readMetricsToken, rejectedRetention} from "./metrics.js";
 
 // Two caps on one body, in different units, because they guard different things. Bun's
@@ -502,7 +503,7 @@ app.use("*", async (c, next) => {
 // anyone. Everything here is either a closed enum or an address that is already on
 // chain; the one free-text field it used to carry is now a log line.
 app.get("/live", c => c.json({ok: true}));
-app.get("/health", async (c) => {
+async function healthReport() {
     let framework: FrameworkLiveVerification | undefined;
     // Why it is unhealthy, not just that it is. Verification throws for a paused
     // manager, an unexpected owner, and an unreachable RPC alike, so without this
@@ -529,7 +530,7 @@ app.get("/health", async (c) => {
     try {database = await databaseReadiness.read(); remaining = budget.remaining(Date.now());} catch { /* Public readiness never contains DB exception text. */ }
     const acceptingPayments = remaining > 0n;
     const ok = paymentReady(Boolean(framework), database, balance, remaining);
-    return c.json({
+    return {
         ok, database, acceptingPayments,
         network: GIWA_SEPOLIA_CAIP2,
         composition: deployment.compositionId,
@@ -539,17 +540,21 @@ app.get("/health", async (c) => {
         frameworkError,
         facilitator: relayer.address,
         relayerFunded: balance === undefined ? null : balance > 0n,
-    }, ok ? 200 : 503);
+    };
+}
+
+app.get("/health", async (c) => {
+    const report = await healthReport();
+    return c.json(report, report.ok ? 200 : 503);
 });
 
-app.get("/supported", (c) =>
-    c.json(
-        buildErc7710SupportedPayload({
-            facilitatorAddresses: [relayer.address],
-            delegationManager: manager,
-        }),
-    ),
-);
+const supported = buildErc7710SupportedPayload({facilitatorAddresses: [relayer.address], delegationManager: manager});
+app.get("/supported", async (c) => {
+    c.header("Vary", "Accept");
+    if (!wantsPage(c)) return c.json(supported);
+    c.header("Content-Security-Policy", SUPPORTED_PAGE_CSP);
+    return c.html(renderSupportedPage({supported, health: await healthReport(), checkedAt: new Date()}));
+});
 
 // Operator-only. 503 while no token is configured, so a deployment that forgot the
 // secret exposes nothing rather than everything; the token compare is constant-time.
