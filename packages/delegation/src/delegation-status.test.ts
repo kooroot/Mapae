@@ -18,6 +18,8 @@ import {
     findCaveatTerms,
     judgeValidity,
     readDelegationStatus,
+    LOG_SPAN_BLOCKS,
+    logSpans,
     readSettlementReceipts,
     resolveChainTime,
     selectRootDelegations,
@@ -143,7 +145,15 @@ function logAt(offset: bigint, cumulative: bigint) {
 // biome-ignore lint/suspicious/noExplicitAny: a two-method stand-in for PublicClient
 function clientReturning(logs: unknown[], fromBlockTimestamp?: bigint): any {
     return {
-        getLogs: async () => logs,
+        getBlockNumber: async () => 25_000n,
+        // Answers only the logs inside the asked span, and refuses a span the public
+        // endpoint would refuse, so a read that stopped splitting fails here.
+        getLogs: async ({fromBlock, toBlock}: {fromBlock: bigint; toBlock: bigint}) => {
+            if (toBlock - fromBlock + 1n > LOG_SPAN_BLOCKS) throw new Error("block range greater than 10000 max");
+            return (logs as {blockNumber: bigint}[]).filter(
+                (log) => log.blockNumber >= fromBlock && log.blockNumber <= toBlock,
+            );
+        },
         getBlock: async () => {
             if (fromBlockTimestamp === undefined) throw new Error("block unavailable");
             return {timestamp: fromBlockTimestamp};
@@ -512,6 +522,27 @@ describe("chain time sourcing", () => {
         // biome-ignore lint/suspicious/noExplicitAny: one-method stand-in
         const now = await resolveChainTime(client as any);
         expect(now).toBeGreaterThan(1_700_000_000n);
+    });
+});
+
+describe("log reads stay inside the public endpoint's span", () => {
+    test("a 50k-block window is read as inclusive spans of at most 10,000 blocks", async () => {
+        // biome-ignore lint/suspicious/noExplicitAny: one-method stand-in
+        const spans = await logSpans({getBlockNumber: async () => 50_000n} as any, 1n);
+        expect(spans).toHaveLength(5);
+        expect(spans[0]).toEqual({fromBlock: 1n, toBlock: 10_000n});
+        expect(spans[4]).toEqual({fromBlock: 40_001n, toBlock: 50_000n});
+        for (const span of spans) expect(span.toBlock - span.fromBlock + 1n <= LOG_SPAN_BLOCKS).toBe(true);
+    });
+
+    test("receipts from different spans come back as one ordered history", async () => {
+        const receipts = await readSettlementReceipts({
+            publicClient: clientReturning([logAt(20_000n, toTokenAmount("2")), logAt(5n, toTokenAmount("1"))], 0n),
+            environment,
+            delegationHash: DELEGATION_HASH,
+            fromBlock: 0n,
+        });
+        expect(receipts.map((receipt) => receipt.blockNumber)).toEqual([5n, 20_000n]);
     });
 });
 

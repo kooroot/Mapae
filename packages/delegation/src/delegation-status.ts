@@ -343,13 +343,40 @@ function periodIndexOf(args: {
 }
 
 /**
+ * Most blocks one `eth_getLogs` call may cover, both ends included. The public GIWA
+ * endpoint answers `block range greater than 10000 max` past this (measured 2026-11-28;
+ * it used to allow 100k), and Studio reads through that endpoint from the browser.
+ */
+export const LOG_SPAN_BLOCKS = 10_000n;
+
+/**
+ * The inclusive block ranges that cover `fromBlock..toBlock` in spans the RPC accepts.
+ *
+ * A wider window is read as several calls rather than narrowed: a shorter history would
+ * read exactly like a complete one, which is the failure `fromBlock` exists to prevent.
+ */
+export async function logSpans(
+    publicClient: PublicClient,
+    fromBlock: bigint,
+    toBlock: bigint | "latest" = "latest",
+): Promise<{fromBlock: bigint; toBlock: bigint}[]> {
+    const last = toBlock === "latest" ? await publicClient.getBlockNumber() : toBlock;
+    const spans: {fromBlock: bigint; toBlock: bigint}[] = [];
+    for (let start = fromBlock; start <= last; start += LOG_SPAN_BLOCKS) {
+        const end = start + LOG_SPAN_BLOCKS - 1n;
+        spans.push({fromBlock: start, toBlock: end < last ? end : last});
+    }
+    return spans;
+}
+
+/**
  * Settlement history for one delegation, taken from the enforcer's own events.
  *
  * The receipts screen needs no database and no accounts: every settlement that
  * consumed the cap necessarily emitted this event, so the chain is the ledger.
  *
- * `fromBlock` is required on purpose. Public RPCs cap `eth_getLogs` ranges (GIWA
- * rejects spans over 100k blocks), so a convenient "earliest" default would either
+ * `fromBlock` is required on purpose. Public RPCs cap `eth_getLogs` ranges (see
+ * `LOG_SPAN_BLOCKS`), so a convenient "earliest" default would either
  * fail outright or silently return a truncated history that reads like a complete
  * one. The caller knows which window it means — the delegation's start block, or a
  * recent page — and has to say so.
@@ -363,13 +390,19 @@ export async function readSettlementReceipts(params: {
 }): Promise<SettlementReceipt[]> {
     const enforcer = params.environment.caveatEnforcers.ERC20PeriodTransferEnforcer;
     if (!enforcer) return [];
-    const logs = await params.publicClient.getLogs({
-        address: getAddress(enforcer),
-        event: TRANSFERRED_IN_PERIOD_EVENT,
-        args: {delegationHash: params.delegationHash},
-        fromBlock: params.fromBlock,
-        toBlock: params.toBlock ?? "latest",
-    });
+    const spans = await logSpans(params.publicClient, params.fromBlock, params.toBlock);
+    const logs = (
+        await Promise.all(
+            spans.map((span) =>
+                params.publicClient.getLogs({
+                    address: getAddress(enforcer),
+                    event: TRANSFERRED_IN_PERIOD_EVENT,
+                    args: {delegationHash: params.delegationHash},
+                    ...span,
+                }),
+            ),
+        )
+    ).flat();
     if (logs.length === 0) return [];
 
     // Sorted rather than assumed: the delta below is only meaningful in chain order,
@@ -499,13 +532,19 @@ export async function readGrantsFromChain(params: {
     fromBlock: bigint;
     toBlock?: bigint | "latest";
 }): Promise<Delegation[]> {
-    const logs = await params.publicClient.getLogs({
-        address: getAddress(params.environment.DelegationManager),
-        event: REDEEMED_DELEGATION_EVENT,
-        args: {rootDelegator: getAddress(params.rootDelegator)},
-        fromBlock: params.fromBlock,
-        toBlock: params.toBlock ?? "latest",
-    });
+    const spans = await logSpans(params.publicClient, params.fromBlock, params.toBlock);
+    const logs = (
+        await Promise.all(
+            spans.map((span) =>
+                params.publicClient.getLogs({
+                    address: getAddress(params.environment.DelegationManager),
+                    event: REDEEMED_DELEGATION_EVENT,
+                    args: {rootDelegator: getAddress(params.rootDelegator)},
+                    ...span,
+                }),
+            ),
+        )
+    ).flat();
     const links = logs
         .map((log) => (log.args as {delegation?: Delegation}).delegation)
         .filter((delegation): delegation is Delegation => delegation !== undefined);
