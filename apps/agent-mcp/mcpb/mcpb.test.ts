@@ -181,7 +181,7 @@ describe("the packed extension", () => {
         expect(fields.max_payment_musdc!.default).toBe("2.50");
         expect(fields.session_budget_musdc!.required).toBe(false);
         expect(fields.session_budget_musdc!.default).toBe("10.00");
-        expect(manifest.tools.map((tool) => tool.name).sort()).toEqual(["mapae_pay_for_resource", "mapae_status"]);
+        expect(manifest.tools.map((tool) => tool.name).sort()).toEqual(["mapae_list_items", "mapae_pay_for_resource", "mapae_status"]);
         expect(manifest.compatibility.runtimes.node).toBe(">=22.12.0");
     });
 

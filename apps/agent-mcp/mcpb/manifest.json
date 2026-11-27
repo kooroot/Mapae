@@ -35,6 +35,10 @@
   },
   "tools": [
     {
+      "name": "mapae_list_items",
+      "description": "상점이 파는 상품의 이름·가격과 결제에 넘길 경로를 보여준다. 결제하지 않는다."
+    },
+    {
       "name": "mapae_pay_for_resource",
       "description": "마패 판매자 자원을 가져오고, 402가 오면 온체인 한도 안에서 결제 전용 ERC-7710 leaf를 서명해 다시 요청한다."
     },

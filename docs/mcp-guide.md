@@ -16,7 +16,8 @@ facilitator의 relayer가 담당하고, 지출 한도는 온체인 caveat이 강
 
 | tool | 입력 | 반환 |
 |---|---|---|
-| `mapae_pay_for_resource` | `resource` — 판매자 origin의 절대 경로 (예: `/s/demo-cafe/americano`) | 성공: `resourceUrl`·`amount`·`payTo`·`resource`(content-type이 JSON이면 파싱한 값, 아니면 본문 문자열), 그리고 판매자 응답에 있을 때 `transaction`(tx 해시)과 `contentType`(미디어 타입만, 파라미터는 버린다). 항상 `settlement`(해시가 있으면 `"confirmed"`, 없으면 `"unconfirmed"`)와 `next`(확인 방법 한 줄 — 탐색기 링크, 해시가 없으면 `/app`의 Studio 영수증 화면), 해시가 있을 때만 `explorerUrl`. 실패: `code`·`detail`, 해당 시 `status`; `SETTLEMENT_UNKNOWN`은 `retry: false`·`next`와 판매자가 해시를 실었을 때 `explorerUrl`, `LIMIT_EXCEEDED`·`SELLER_UNAVAILABLE`은 `retry: true` |
+| `mapae_list_items` | `shop` — 상점 slug (생략하면 `demo-cafe`) | 상점 `slug`·`name`, 상품마다 `name`·`description`·`price`(mUSDC)·`resource`(결제에 넘길 경로). 읽기만 하고 서명·결제하지 않는다. 실패: `INVALID_SHOP`·`SHOP_NOT_FOUND`·`SELLER_UNAVAILABLE` |
+| `mapae_pay_for_resource` | `resource` — 판매자 origin의 절대 경로 (예: `/s/demo-cafe/americano`). 같은 origin의 전체 URL도 받는다 | 성공: `resourceUrl`·`amount`·`payTo`·`resource`(content-type이 JSON이면 파싱한 값, 아니면 본문 문자열), 그리고 판매자 응답에 있을 때 `transaction`(tx 해시)과 `contentType`(미디어 타입만, 파라미터는 버린다). 항상 `settlement`(해시가 있으면 `"confirmed"`, 없으면 `"unconfirmed"`)와 `next`(확인 방법 한 줄 — 탐색기 링크, 해시가 없으면 `/app`의 Studio 영수증 화면), 해시가 있을 때만 `explorerUrl`. 실패: `code`·`detail`, 해당 시 `status`; `SETTLEMENT_UNKNOWN`은 `retry: false`·`next`와 판매자가 해시를 실었을 때 `explorerUrl`, `LIMIT_EXCEEDED`·`SELLER_UNAVAILABLE`은 `retry: true` |
 | `mapae_status` | 없음 | 네트워크, 세션키 주소, seller/facilitator 엔드포인트, DelegationManager, 신뢰 signer 목록, 그리고 설정된 지출 한도(`limits`) |
 
 `mapae_status`는 키 원문과 서명된 permission context를 반환하지 않는다 — 둘 다
@@ -79,9 +80,10 @@ curl -s https://facilitator.mapae.io/supported
    `>=22.12.0`이며, 따로 설치할 것은 없다.
 7. 새 대화에서 **"마패 상태 확인해 줘"**처럼 `mapae_status`를 부르게 한다.
    세션키 주소와 엔드포인트, `limits`의 `2.50`/`10.00`이 보이면 연결된 것이다.
-8. 첫 결제는 이렇게 시킨다: **"마패로 `/s/demo-cafe/americano`를 결제해 줘"** —
-   `mapae_pay_for_resource`가 불리고, 성공하면 `amount`·`payTo`와 `transaction`
-   (tx 해시)이 돌아온다. 실패 코드는 §6을 본다.
+8. 첫 결제는 이렇게 시킨다: **"마패로 아메리카노 사 줘"** — Claude가 먼저
+   `mapae_list_items`로 데모 카페의 상품 경로를 찾고, 이어서 `mapae_pay_for_resource`를
+   부른다. 성공하면 `amount`·`payTo`와 `transaction`(tx 해시)이 돌아온다. 경로를 직접
+   적어도 된다(`/s/demo-cafe/americano`). 실패 코드는 §6을 본다.
 
 **회수.** 확장을 지우는 것(Desktop 설정 → 확장 프로그램 → 제거)은 이 기기에서
 키를 치울 뿐 권한을 거두지 않는다. 권한 자체는 Studio **내 에이전트 → 권한 보기

@@ -37,10 +37,10 @@ function parseToolText(result: unknown): Record<string, unknown> {
     return JSON.parse(first.text) as Record<string, unknown>;
 }
 
-test("advertises exactly the two D5 automation tools", async () => {
+test("advertises the D5 automation tools and the read-only catalog", async () => {
     const {tools} = await client.listTools();
     const names = tools.map((tool) => tool.name).sort();
-    expect(names).toEqual(["mapae_pay_for_resource", "mapae_status"]);
+    expect(names).toEqual(["mapae_list_items", "mapae_pay_for_resource", "mapae_status"]);
 
     const pay = tools.find((tool) => tool.name === "mapae_pay_for_resource");
     expect(pay?.inputSchema?.properties).toHaveProperty("resource");

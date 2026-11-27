@@ -34,6 +34,42 @@ const RETRYABLE = new Set(["LIMIT_EXCEEDED", "SELLER_UNAVAILABLE"]);
 const TRANSACTION_HASH = /^0x[0-9a-fA-F]{64}$/;
 
 /**
+ * 사용자는 "아메리카노 사 줘"라고 말하지 경로를 말하지 않는다. 구동 모델이 상품 이름을
+ * 경로로 바꿀 수 있게 판매자의 상점 목록(`GET /s/:slug`, JSON)을 읽어 준다. 결제와 무관한
+ * 읽기라 키도 권한도 쓰지 않는다.
+ */
+const DEFAULT_SHOP = "demo-cafe";
+const SHOP_SLUG = /^[a-z0-9][a-z0-9-]{0,62}$/;
+const CATALOG_TIMEOUT_MS = 10_000;
+const shopCatalog = z.object({
+    slug: z.string(),
+    name: z.string(),
+    items: z.array(z.object({
+        key: z.string(),
+        name: z.string(),
+        description: z.string().optional(),
+        price: z.string(),
+        url: z.string(),
+    })),
+});
+
+/**
+ * 판매자 origin의 절대 경로, 또는 같은 origin의 전체 URL을 경로로 바꾼다.
+ * 상점 목록이 전체 URL을 싣고, 사용자도 링크를 붙여넣기 때문이다. 다른 origin은
+ * 그대로 넘겨 `resolveResourceTarget`가 거절하게 둔다 — 판단은 한 곳에서만 한다.
+ */
+export function toSellerPath(sellerUrl: URL, resource: string): string {
+    if (!/^https?:\/\//i.test(resource)) return resource;
+    let parsed: URL;
+    try {
+        parsed = new URL(resource);
+    } catch {
+        return resource;
+    }
+    return parsed.origin === sellerUrl.origin ? `${parsed.pathname}${parsed.search}` : resource;
+}
+
+/**
  * The server's tool surface, apart from its transport and its runtime loader.
  * `index.ts` is the only caller and passes `loadDelegatedAgentRuntime` unchanged.
  */
@@ -119,13 +155,16 @@ export function createAgentServer(
                 "server will sign per payment, per session, and to which recipients; " +
                 "mapae_status reports those limits and SPEND_POLICY_REFUSED names them. " +
                 "A SETTLEMENT_UNKNOWN result must not be retried until the transaction " +
-                "hash or the balance has been checked — the payer may already be charged.",
+                "hash or the balance has been checked — the payer may already be charged. " +
+                "When the user names an item (e.g. \"아메리카노\") instead of a path, call " +
+                "mapae_list_items first and pass that item's resource.",
             inputSchema: {
                 resource: z
                     .string()
                     .min(1)
                     .describe(
-                        "Absolute path on the seller origin, e.g. /s/demo-cafe/americano",
+                        "Absolute path on the seller origin, e.g. /s/demo-cafe/americano " +
+                        "(a full URL on the seller origin is accepted too)",
                     ),
             },
         },
@@ -142,7 +181,7 @@ export function createAgentServer(
 
             let target: URL;
             try {
-                target = resolveResourceTarget(loaded.sellerUrl, resource);
+                target = resolveResourceTarget(loaded.sellerUrl, toSellerPath(loaded.sellerUrl, resource));
             } catch (error) {
                 return textResult(
                     {ok: false, code: "INVALID_RESOURCE", detail: errorMessage(error)},
@@ -203,6 +242,74 @@ export function createAgentServer(
                     ? "Paid. Open explorerUrl to see the settled transaction."
                     : "The seller sent no transaction hash: confirm the payment on the Studio receipt screen at /app before paying again.",
             });
+        },
+    );
+
+    server.registerTool(
+        "mapae_list_items",
+        {
+            title: "List a shop's items",
+            description:
+                "List what a Mapae shop sells: name, price in mUSDC, and the resource path " +
+                "to pass to mapae_pay_for_resource. Read-only — it signs and pays nothing. " +
+                `Without a shop it lists the demo shop (${DEFAULT_SHOP}: 아메리카노 and more).`,
+            inputSchema: {
+                shop: z
+                    .string()
+                    .optional()
+                    .describe(`Shop slug, e.g. ${DEFAULT_SHOP}. Defaults to ${DEFAULT_SHOP}.`),
+            },
+        },
+        async ({shop}) => {
+            const slug = shop ?? DEFAULT_SHOP;
+            if (!SHOP_SLUG.test(slug)) {
+                return textResult(
+                    {ok: false, code: "INVALID_SHOP", detail: "shop must be a slug like demo-cafe"},
+                    true,
+                );
+            }
+            let loaded: DelegatedAgentRuntime;
+            try {
+                loaded = await runtime();
+            } catch (error) {
+                return textResult(
+                    {ok: false, code: "RUNTIME_UNAVAILABLE", detail: errorMessage(error)},
+                    true,
+                );
+            }
+            try {
+                const response = await fetch(new URL(`/s/${slug}`, loaded.sellerUrl), {
+                    headers: {Accept: "application/json"},
+                    redirect: "error",
+                    signal: AbortSignal.timeout(CATALOG_TIMEOUT_MS),
+                });
+                if (response.status === 404) {
+                    return textResult({ok: false, code: "SHOP_NOT_FOUND", detail: `no shop named ${slug}`}, true);
+                }
+                if (!response.ok) {
+                    return textResult(
+                        {ok: false, code: "SELLER_UNAVAILABLE", status: response.status, detail: "the seller did not return the shop"},
+                        true,
+                    );
+                }
+                const catalog = shopCatalog.parse(await response.json());
+                return textResult({
+                    ok: true,
+                    shop: {slug: catalog.slug, name: catalog.name},
+                    items: catalog.items.map((item) => ({
+                        name: item.name,
+                        ...(item.description === undefined ? {} : {description: item.description}),
+                        price: `${item.price} mUSDC`,
+                        resource: toSellerPath(loaded.sellerUrl, item.url),
+                    })),
+                    next: "Pass an item's resource to mapae_pay_for_resource to buy it.",
+                });
+            } catch (error) {
+                return textResult(
+                    {ok: false, code: "SELLER_UNAVAILABLE", detail: errorMessage(error)},
+                    true,
+                );
+            }
         },
     );
 
