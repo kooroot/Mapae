@@ -185,7 +185,7 @@ describe("the packed extension", () => {
         expect(manifest.compatibility.runtimes.node).toBe(">=22.12.0");
     });
 
-    test("the archive and the staging directory hold exactly the four runtime files", async () => {
+    test("the archive and the staging directory hold exactly the runtime files and the icon", async () => {
         const proc = Bun.spawn(["unzip", "-Z1", archive], {stdout: "pipe", stderr: "ignore"});
         const listed = (await new Response(proc.stdout).text()).trim().split("\n").sort();
         expect(await proc.exited).toBe(0);
@@ -193,7 +193,7 @@ describe("the packed extension", () => {
         expect(stagedFiles(stage)).toEqual([...ARCHIVE_FILES].sort());
         expect(stagedFiles(extracted)).toEqual([...ARCHIVE_FILES].sort());
         for (const file of ARCHIVE_FILES) {
-            expect(readFileSync(join(extracted, file), "utf8")).toBe(readFileSync(join(stage, file), "utf8"));
+            expect(readFileSync(join(extracted, file)).equals(readFileSync(join(stage, file)))).toBe(true);
         }
         for (const file of ARCHIVE_FILES.filter((path) => path.startsWith("deployments/"))) {
             expect(readFileSync(join(stage, file), "utf8")).toBe(readFileSync(join(REPO, file), "utf8"));
@@ -209,7 +209,7 @@ describe("the packed extension", () => {
         expect(bundle.match(/hono/gi) ?? []).toHaveLength(0);
     });
 
-    test("no key or permission is shipped: every 32-byte hex run in all four files is a reviewed public value", () => {
+    test("no key or permission is shipped: every 32-byte hex run in the shipped text files is a reviewed public value", () => {
         const allowlist = new Set(
             readFileSync(join(AGENT_MCP, "mcpb/bundle-hex-allowlist.txt"), "utf8")
                 .split("\n")
@@ -222,6 +222,10 @@ describe("the packed extension", () => {
             expect(content).not.toContain(FIXTURE_KEY.slice(2).toLowerCase());
             expect(content).not.toContain(PERMISSION_CONTEXT.slice(2, 130).toLowerCase());
             const runs = hexRuns(raw);
+            if (file === "icon.png") {
+                // A PNG we render from the brand emblem: bytes, not text a key could hide in.
+                continue;
+            }
             if (file === "manifest.json") {
                 unexpected.push(...runs.map((run) => `${file}: ${run}`));
             } else if (file === "server/index.js") {

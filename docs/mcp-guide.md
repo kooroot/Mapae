@@ -18,7 +18,7 @@ facilitator의 relayer가 담당하고, 지출 한도는 온체인 caveat이 강
 |---|---|---|
 | `mapae_list_items` | `shop` — 상점 slug (생략하면 `demo-cafe`) | 상점 `slug`·`name`, 상품마다 `name`·`description`·`price`(mUSDC)·`resource`(결제에 넘길 경로). 읽기만 하고 서명·결제하지 않는다. 실패: `INVALID_SHOP`·`SHOP_NOT_FOUND`·`SELLER_UNAVAILABLE` |
 | `mapae_pay_for_resource` | `resource` — 판매자 origin의 절대 경로 (예: `/s/demo-cafe/americano`). 같은 origin의 전체 URL도 받는다 | 성공: `resourceUrl`·`amount`·`payTo`·`resource`(content-type이 JSON이면 파싱한 값, 아니면 본문 문자열), 그리고 판매자 응답에 있을 때 `transaction`(tx 해시)과 `contentType`(미디어 타입만, 파라미터는 버린다). 항상 `settlement`(해시가 있으면 `"confirmed"`, 없으면 `"unconfirmed"`)와 `next`(확인 방법 한 줄 — 탐색기 링크, 해시가 없으면 `/app`의 Studio 영수증 화면), 해시가 있을 때만 `explorerUrl`. 실패: `code`·`detail`, 해당 시 `status`; `SETTLEMENT_UNKNOWN`은 `retry: false`·`next`와 판매자가 해시를 실었을 때 `explorerUrl`, `LIMIT_EXCEEDED`·`SELLER_UNAVAILABLE`은 `retry: true` |
-| `mapae_status` | 없음 | 네트워크, 세션키 주소, seller/facilitator 엔드포인트, DelegationManager, 신뢰 signer 목록, 그리고 설정된 지출 한도(`limits`) |
+| `mapae_status` | 없음 | `summary` — 사용자에게 그대로 보여 줄 한 줄(금액은 온체인 심볼로 적힌다. 예: `권한 #A1B2C3D4 · 하루 1 mUSDC · 남은 한도 1 mUSDC · 12월 5일 만료`). `permission` — `id`(권한 ID), `agent`(세션키 주소), `limit`(예: `"1 mUSDC / 1일"`), `periodSeconds`, `startsAt`·`expiresAt`(각각 `iso`와 `kst`), `recipient`(`"모든 수취인"` 또는 고정된 주소), `remainingThisPeriod`(지금 결제할 수 있는 금액, 체인에서 읽음), `state`(`active`·`revoked`·`expired`·`not_started`). 그 밖에 네트워크, 세션키 주소, seller/facilitator 엔드포인트, DelegationManager, 신뢰 signer 목록, 설정된 지출 한도(`limits`) |
 
 `mapae_status`는 키 원문과 서명된 permission context를 반환하지 않는다 — 둘 다
 bearer 권한이므로 tool 결과로 내보내지 않도록 설계되어 있다. 응답의
@@ -26,6 +26,15 @@ bearer 권한이므로 tool 결과로 내보내지 않도록 설계되어 있다
 값이 `false`로 나오는 것이 아니라 `RUNTIME_UNAVAILABLE`로 거절된다.
 `limits`의 각 칸은 설정되지 않았을 때 `null`이다 — 키를 빼면 "한도가 없다"와
 "이 서버가 그 한도를 모른다"가 구분되지 않는다.
+
+**권한 ID**는 `#`과 권한 코드(permission context)의 keccak256 앞 8자리 hex(대문자)다
+(`permissionId`, `@mapae/shared`). 권한 코드에서만 계산되므로 Studio 권한 카드의 ID와
+같고, 둘을 맞춰 보면 확장이 어느 권한을 들고 있는지 안다. 원문은 내보내지 않는다.
+`remainingThisPeriod`는 링크 전부의 기간 잔량과 평생 총액 잔량 중 가장 작은 값이다.
+체인 읽기가 실패해도 도구는 `ok: true`로 답한다 — 서명된 조건(`id`·`limit`·기간·
+`recipient`)은 그대로 채우고, `remainingThisPeriod`와 `state`를 `null`로, 이유를
+`liveReadError`에 싣는다. 기간 caveat이 없는 권한이면 `limit`·`periodSeconds`·
+`remainingThisPeriod`가 `null`이다.
 
 ## 2. 사전 조건
 
@@ -56,17 +65,19 @@ curl -s https://facilitator.mapae.io/supported
    **"mapae.mcpb 내려받기"**로 확장 파일(`https://app.mapae.io/mapae.mcpb`)을 받는다.
 3. 받은 `mapae.mcpb`를 더블클릭한다 — Claude Desktop이 열리며 설치 창을 띄운다.
    (또는 Desktop의 설정 → 확장 프로그램 화면에 파일을 끌어다 놓는다.)
-4. 설치 창이 묻는 두 값을 Studio 카드의 버튼으로 하나씩 복사해 붙여넣는다.
+4. 설치 창이 묻는 두 값을 Studio 카드의 버튼으로 하나씩 복사해 붙여넣는다. 칸 이름
+   괄호 안에 그 값을 복사하는 Studio 버튼이 적혀 있다.
 
    | 설치 창 칸 | Studio 버튼 | 값 |
    |---|---|---|
-   | 에이전트 세션 키 | **① 에이전트 키 복사** | `0x`로 시작하는 64자리 hex 하나 — 다른 글자 없이 |
-   | Permission context | **② 권한 코드 복사** | `0x`로 시작하는 서명된 권한 코드 |
+   | 에이전트 키 (Studio ① 에이전트 키 복사) | **① 에이전트 키 복사** | `0x`로 시작하는 64자리 hex 하나 — 다른 글자 없이 |
+   | 권한 코드 (Studio ② 권한 코드 복사) | **② 권한 코드 복사** | `0x`로 시작하는 서명된 권한 코드 |
 
    "① 에이전트 키 복사"가 비활성이면 키를 만든 탭이 아니라는 뜻이다 — 키는
    만든 탭에만 있다. 그 탭에서 새 권한을 만들어 다시 시작한다.
-5. 선택 칸 두 개는 비워 두면 기본값이 쓰인다. 둘 다 온체인 caveat 위에 얹는
-   로컬 상한이다(§3.1). 단위는 테스트넷 USDC(tUSDC)다.
+5. 선택 칸 두 개는 비워 두면 기본값이 쓰이고, 기본값 그대로를 권한다. 둘 다 온체인
+   caveat 위에 이 기기에서 한 번 더 거는 로컬 상한이다(§3.1) — 실제 한도는 권한에
+   서명된 온체인 한도다. 단위는 테스트넷 USDC(tUSDC)다.
    설치 창의 칸 이름에는 온체인 심볼 `mUSDC`가 괄호로 붙어 있다.
 
    | 칸 | 기본값 |
@@ -79,14 +90,30 @@ curl -s https://facilitator.mapae.io/supported
    Desktop에 내장된 Node로 돈다 — 확장 manifest가 요구하는 Node는
    `>=22.12.0`이며, 따로 설치할 것은 없다.
 7. 새 대화에서 **"마패 상태 확인해 줘"**처럼 `mapae_status`를 부르게 한다.
-   세션키 주소와 엔드포인트, `limits`의 `2.50`/`10.00`이 보이면 연결된 것이다.
+   §1의 `summary` 한 줄(`권한 #A1B2C3D4 · 하루 1 … · 12월 5일 만료` 모양)이 보이고,
+   그 권한 ID가 Studio 권한 카드의 ID와 같으면 연결된 것이다.
+   `limits`의 `2.50`/`10.00`도 함께 돌아온다.
 8. 첫 결제는 이렇게 시킨다: **"마패로 아메리카노 사 줘"** — Claude가 먼저
    `mapae_list_items`로 데모 카페의 상품 경로를 찾고, 이어서 `mapae_pay_for_resource`를
    부른다. 성공하면 `amount`·`payTo`와 `transaction`(tx 해시)이 돌아온다. 경로를 직접
    적어도 된다(`/s/demo-cafe/americano`). 실패 코드는 §6을 본다.
 
-**회수.** 확장을 지우는 것(Desktop 설정 → 확장 프로그램 → 제거)은 이 기기에서
-키를 치울 뿐 권한을 거두지 않는다. 권한 자체는 Studio **내 에이전트 → 권한 보기
+#### 권한 바꾸기
+
+확장은 붙여넣은 권한 코드 하나로만 결제한다. Studio에서 새 권한을 만들면 확장 설정도
+바꿔야 한다.
+
+1. Desktop 설정 → 확장 프로그램 → Mapae → 구성을 연다.
+2. **같은 에이전트**(같은 에이전트 키)에 새 권한을 만들었으면 **권한 코드** 칸만 새
+   카드의 **② 권한 코드 복사** 값으로 바꾼다. 에이전트 키 칸은 그대로 둔다.
+   키를 새로 만들었으면 **에이전트 키** 칸도 **① 에이전트 키 복사** 값으로 바꾼다.
+3. 저장한 뒤 새 대화에서 **"마패 상태 확인해 줘"** — `summary`의 권한 ID가 새 카드의
+   ID와 같으면 끝이다. 이전 ID가 그대로면 확장을 껐다 켠다. 서버는 처음 읽은 설정을
+   프로세스가 끝날 때까지 쓴다.
+
+#### 회수
+
+확장을 지우는 것(Desktop 설정 → 확장 프로그램 → 제거)은 이 기기에서 키를 치울 뿐 권한을 거두지 않는다. 권한 자체는 Studio **내 에이전트 → 권한 보기
 → 회수 탭**(영문 화면은 Revoke)에서 회수한다. 회수 뒤의 결제는 `PERMISSION_INACTIVE`로 거절된다.
 
 복사한 키는 붙여넣은 뒤 클립보드 기록·기기 간 동기화에서도 지운다. 개발자는
@@ -241,8 +268,8 @@ Claude Desktop 등 JSON 설정 클라이언트 (`mcpServers`):
   `AGENT_PRIVATE_KEY`가 클라이언트 설정 파일에 남는다. `.env` 방식이 기본이다.
 
 기동 확인: 서버는 stderr에 `mapae agent MCP server running on stdio`를 출력한다.
-클라이언트에서 `mapae_status`를 호출하면 세션키 주소와 엔드포인트, Framework
-검증 여부가 돌아온다.
+클라이언트에서 `mapae_status`를 호출하면 권한 ID와 한도를 담은 `summary`, 세션키
+주소와 엔드포인트, Framework 검증 여부가 돌아온다.
 
 ## 5. 동작 특성
 

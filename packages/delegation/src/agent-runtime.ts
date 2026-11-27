@@ -21,6 +21,7 @@ import {
     giwaSepolia,
     isLoopbackHost,
     parseNodeRpcUrl,
+    permissionId,
     toTokenAmount,
     type Erc7710PaymentRequirements,
 } from "@mapae/shared";
@@ -28,8 +29,8 @@ import {isPermissionContext, parseActiveDeploymentArtifactJson} from "./config.j
 import {parseFrameworkDeploymentManifestJson} from "./deployment-record.js";
 import {verifyActiveFrameworkDeployment} from "./live-verifier.js";
 import {decodeDelegations} from "@metamask/smart-accounts-kit/utils";
-import {readDelegationStatus} from "./delegation-status.js";
-import type {DelegationStatus} from "./delegation-status.js";
+import {readDelegationStatus, summarizePermissionTerms} from "./delegation-status.js";
+import type {DelegationStatus, PermissionTerms} from "./delegation-status.js";
 import type {DelegatedLeafProvider, PreflightVerdict} from "./payment-client.js";
 import {throttledHttp} from "./rpc.js";
 import {createMapaeDelegationProvider} from "./x402.js";
@@ -61,12 +62,25 @@ export interface DelegatedAgentRuntime {
      * `preflight`가 그 거절을 읽을 수 있는 코드로 미리 돌려준다.
      */
     spendPolicy: AgentSpendPolicy;
+    /**
+     * 이 런타임이 든 부모 권한을 사람이 알아볼 수 있게 한 것. 키도 permission context
+     * 원문도 담지 않는다 — `id`는 Studio가 같은 권한 카드에 찍는 값이다.
+     */
+    permission: AgentPermission;
     delegationManager: Address;
     trustedFacilitators: Address[];
     sellerUrl: URL;
     facilitatorUrl: URL;
     frameworkAdmin: Address;
     rpcUrl: string;
+}
+
+export interface AgentPermission {
+    /** `permissionId(permissionContext)` — 예: `#A1B2C3D4`. */
+    id: string;
+    terms: PermissionTerms;
+    /** 링크 전부의 온체인 상태(잔량·철회·유효 기간). 읽기만 하고, 실패하면 throw한다. */
+    readStatus: () => Promise<DelegationStatus[]>;
 }
 
 export interface LoadDelegatedAgentRuntimeOptions {
@@ -508,6 +522,17 @@ export async function loadDelegatedAgentRuntime(
         throw new Error("parent permissionContext decodes to no delegations");
     }
 
+    const readStatus = (): Promise<DelegationStatus[]> =>
+        Promise.all(
+            chain.map((delegation) =>
+                readDelegationStatus({
+                    publicClient,
+                    environment: deployment.environment,
+                    delegation,
+                }),
+            ),
+        );
+
     /**
      * 두 판정을 합성한다. **운영자 정책이 먼저다.**
      *
@@ -525,18 +550,7 @@ export async function loadDelegatedAgentRuntime(
     ): Promise<PreflightVerdict> => {
         const policyVerdict = spendGate.judge(requirements);
         if (!policyVerdict.ok) return policyVerdict;
-        return judgePreflight(
-            await Promise.all(
-                chain.map((delegation) =>
-                    readDelegationStatus({
-                        publicClient,
-                        environment: deployment.environment,
-                        delegation,
-                    }),
-                ),
-            ),
-            BigInt(requirements.amount),
-        );
+        return judgePreflight(await readStatus(), BigInt(requirements.amount));
     };
 
     return {
@@ -544,6 +558,11 @@ export async function loadDelegatedAgentRuntime(
         provider,
         preflight,
         spendPolicy,
+        permission: {
+            id: permissionId(parent.permissionContext),
+            terms: summarizePermissionTerms(chain, deployment.environment),
+            readStatus,
+        },
         delegationManager: getAddress(deployment.environment.DelegationManager),
         trustedFacilitators,
         sellerUrl,

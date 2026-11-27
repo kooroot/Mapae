@@ -21,6 +21,7 @@ import {
     readSettlementReceipts,
     resolveChainTime,
     selectRootDelegations,
+    summarizePermissionTerms,
 } from "./delegation-status.js";
 
 const address = (suffix: number): Address =>
@@ -225,6 +226,50 @@ const EMPTY_BLOCK = {
     transactions: [],
     uncles: [],
 };
+
+describe("summarizePermissionTerms", () => {
+    test("an open grant has a period cap, a window, and no fixed recipient", () => {
+        const terms = summarizePermissionTerms([delegation()], environment);
+        expect(terms.limit?.periodAmount).toBe(toTokenAmount("3"));
+        expect(terms.limit?.periodDuration).toBe(BigInt(POLICY.periodDurationSeconds));
+        expect(terms.validity).toEqual({
+            notBefore: BigInt(START_DATE),
+            notAfter: BigInt(START_DATE + POLICY.expiresAfterSeconds),
+        });
+        expect(terms.recipient).toBeUndefined();
+    });
+
+    test("a vendor grant names the recipient its calldata caveat pins", () => {
+        const vendor = preparePeriodDelegation({
+            environment,
+            delegator: DELEGATOR,
+            delegate: DELEGATE,
+            policy: buildD3Policies(VENDOR)["vendor-agent"],
+            startDate: START_DATE,
+        });
+        expect(summarizePermissionTerms([vendor], environment).recipient).toBe(VENDOR);
+    });
+
+    test("across links the window is the narrowest one and the cap is the agent-side link's", () => {
+        const child = preparePeriodDelegation({
+            environment,
+            delegator: DELEGATE,
+            delegate: address(0x77),
+            policy: {...POLICY, periodAmount: toTokenAmount("1"), lifetimeTotalAmount: undefined, expiresAfterSeconds: 60},
+            startDate: START_DATE + 10,
+        });
+        const terms = summarizePermissionTerms([child, delegation()], environment);
+        expect(terms.limit?.periodAmount).toBe(toTokenAmount("1"));
+        expect(terms.validity).toEqual({
+            notBefore: BigInt(START_DATE + 10),
+            notAfter: BigInt(START_DATE + 70),
+        });
+    });
+
+    test("an empty chain is refused, not summarised as unlimited", () => {
+        expect(() => summarizePermissionTerms([], environment)).toThrow("no delegations");
+    });
+});
 
 describe("readDelegationStatus", () => {
     test("reports the enforcer's own remaining balance, not a local tally", async () => {

@@ -2,6 +2,7 @@ import {describe, expect, test} from "bun:test";
 import {getAddress, type Address, type Hex} from "viem";
 import {
     buildErc7710PaymentRequirements,
+    permissionId,
     toTokenAmount,
     type Erc7710PaymentRequirements,
 } from "@mapae/shared";
@@ -730,6 +731,9 @@ describe("부모 권한 컨텍스트: 인라인 env와 파일", () => {
         const {runtime, readParent} = await boot({PARENT_PERMISSION_CONTEXT: CONTEXT});
         expect(runtime.trustedFacilitators).toEqual([ADDR(3)]);
         expect(readParent).toBe(false);
+        // Studio가 같은 권한 카드에 찍는 ID와 같은 함수로 만든다 — 사용자는 두 값을 맞춰 본다.
+        expect(runtime.permission.id).toBe(permissionId(CONTEXT));
+        expect(runtime.permission.terms).toEqual({limit: undefined, validity: undefined, recipient: undefined});
     });
 
     test("인라인 JSON(파일과 같은 모양)을 받는다", async () => {

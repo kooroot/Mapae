@@ -2,6 +2,8 @@ import {afterAll, beforeAll, describe, expect, test} from "bun:test";
 import {existsSync, mkdtempSync, readFileSync, rmSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
+import {permissionId} from "@mapae/shared";
+import type {Hex} from "viem";
 import {privateKeyToAccount} from "viem/accounts";
 import {
     FACILITATOR_SIGNER,
@@ -104,6 +106,11 @@ describe("the Node bundle", () => {
         expect(body.ok).toBe(true);
         expect(body.sessionKey).toBe(privateKeyToAccount(FIXTURE_KEY).address);
         expect(body.trustedFacilitators).toEqual([FACILITATOR_SIGNER]);
+        // The live permission read ran too, against the same recording: revocation and chain time.
+        const permission = body.permission as {id: string; state: string | null; liveReadError?: string};
+        expect(permission.id).toBe(permissionId(PERMISSION_CONTEXT as Hex));
+        expect(permission.state).toBe("active");
+        expect(permission.liveReadError).toBeUndefined();
         expect(alive).toBe(true);
         // The real verifier ran: it fetched the Framework's runtime code from the fake chain.
         expect(calls.map((call) => call.method)).toContain("eth_getCode");

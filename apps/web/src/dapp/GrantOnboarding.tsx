@@ -7,7 +7,7 @@ import {
     type PermissionArtifact,
 } from "@mapae/delegation/signing";
 import {MOCK_USDC, redactUrls} from "@mapae/shared";
-import {getAddress, isAddress} from "viem";
+import {getAddress, isAddress, type Address} from "viem";
 import {
     ArrowRight,
     BadgeCheck,
@@ -55,6 +55,7 @@ const COPY: Record<
         delegateLabel: string;
         newAgentKey: string;
         keygenNote: string;
+        sameAgentNote: string;
         s2Title: string;
         s2Desc: string;
         assetLabel: string;
@@ -132,6 +133,8 @@ const COPY: Record<
         newAgentKey: "New agent key",
         keygenNote:
             "This key was just generated in this browser. It is never sent to a server; after signing, it is available only as the MCP connection bundle in ‘My agents’.",
+        sameAgentNote:
+            "This permission goes to the same agent. The agent key already in Claude Desktop stays — after signing, only the permission code there changes.",
         s2Title: "How much, and how often?",
         s2Desc: "The total spending limit resets every period.",
         assetLabel: "Asset",
@@ -214,6 +217,8 @@ const COPY: Record<
         newAgentKey: "새 에이전트 키",
         keygenNote:
             "이 브라우저에서 방금 만든 키입니다. 서버로 전송되지 않으며, 서명 후 ‘내 에이전트’의 MCP 연결 번들로만 받을 수 있습니다.",
+        sameAgentNote:
+            "같은 에이전트에게 주는 새 권한입니다. Claude Desktop에 넣은 에이전트 키는 그대로 두고, 서명 후 권한 코드만 바꾸면 됩니다.",
         s2Title: "얼마나, 얼마나 자주 쓸 수 있나요?",
         s2Desc: "선택한 주기마다 지출 한도가 초기화됩니다.",
         assetLabel: "자산",
@@ -323,17 +328,34 @@ const INITIAL_DRAFT: GrantDraft = {
  */
 export type GrantPlacement = "placed" | "unplaced";
 
+/** An agent that already holds a permission — "New permission for this agent" on its card. */
+export type ExistingAgent = {delegate: Address; name: string};
+
+/**
+ * The draft a fresh form starts from. With an existing agent the address and name are
+ * filled in, so the new root names the same delegate and the key Claude Desktop holds
+ * keeps working; only the permission code changes there.
+ */
+export function initialGrantDraft(agent?: ExistingAgent): GrantDraft {
+    return agent ? {...INITIAL_DRAFT, agentName: agent.name, delegate: agent.delegate} : INITIAL_DRAFT;
+}
+
 export function GrantOnboarding({
+    agent,
     onGranted,
     onImported,
 }: {
+    /** Read once at mount; the parent remounts the form (`key`) to change it. */
+    agent?: ExistingAgent;
     onGranted: (grant: SessionGrant, placement: GrantPlacement) => void;
     onImported: (permissionContext: `0x${string}`) => Promise<void>;
 }) {
     const {locale} = useLocale();
     const t = COPY[locale];
-    const [draft, setDraft] = useState<GrantDraft>(INITIAL_DRAFT);
-    const [step, setStep] = useState(0);
+    const [draft, setDraft] = useState<GrantDraft>(() => initialGrantDraft(agent));
+    // An existing agent skips nothing that matters: step 0 still shows whenever the
+    // wallet is not connected (`activeStep`), and lands the owner on the filled-in agent.
+    const [step, setStep] = useState(agent ? 1 : 0);
     const [readAttempt, setReadAttempt] = useState(0);
     const stepHeading = useRef<HTMLHeadingElement>(null);
     useEffect(() => {
@@ -533,6 +555,7 @@ export function GrantOnboarding({
         !busy;
 
     const ko = locale === "ko";
+    const sameAgent = sameAgentDraft(draft, agent);
     const steps = ko ? ["지갑 연결", "에이전트", "지출 한도", "승인 검토"] : ["Wallet", "Agent", "Limits", "Review"];
     const activeStep = !isConnected || wrongChain ? 0 : step;
     function nextStep() {
@@ -587,7 +610,8 @@ export function GrantOnboarding({
                                 <button type="button" className="mapae-action mapae-action-secondary" disabled={busy} onClick={createAgentKey}><KeyRound size={18} />{generatedKey ? ko ? "새 키로 다시 만들기" : "Generate a new key" : ko ? "새 에이전트 만들기" : "Create an agent"}</button>
                                 {generatedKey && <p className="studio-keygen-note" role="status">{t.keygenNote}</p>}
                                 {draft.delegate && <p className="studio-agent-address">{ko ? "에이전트 주소" : "Agent address"} <code>{short(draft.delegate)}</code></p>}
-                                <details className="studio-advanced"><summary>{ko ? "기존 에이전트 주소 사용" : "Use an existing agent address"}</summary>
+                                {sameAgent && <p className="studio-keygen-note" role="status" data-note="same-agent">{t.sameAgentNote}</p>}
+                                <details className="studio-advanced" open={agent ? true : undefined}><summary>{ko ? "기존 에이전트 주소 사용" : "Use an existing agent address"}</summary>
                                     <Field label={t.delegateLabel} htmlFor="grant-delegate" error={fieldError(validation, attempted, "delegate")}><input id="grant-delegate" value={draft.delegate} spellCheck={false} autoComplete="off" placeholder="0x…" disabled={busy} onChange={event => update("delegate", event.target.value)} /></Field>
                                 </details>
                                 {attempted && !isAddress(draft.delegate.trim()) && <p role="alert">{ko ? "새 에이전트를 만들거나 유효한 주소를 입력하세요." : "Create an agent or enter a valid address."}</p>}
@@ -991,6 +1015,13 @@ function ManualPermissionImport({
             </form>
         </details>
     );
+}
+
+/** True while the draft still names the existing agent it was opened for. */
+export function sameAgentDraft(draft: GrantDraft, agent?: ExistingAgent): boolean {
+    if (!agent) return false;
+    const raw = draft.delegate.trim();
+    return isAddress(raw) && getAddress(raw) === getAddress(agent.delegate);
 }
 
 function fieldError(

@@ -81,6 +81,79 @@ export function findCaveatTerms(delegation: Delegation, enforcer: Address): Hex 
     return undefined;
 }
 
+/**
+ * 한 권한 체인이 서명으로 고정한 조건 — 체인을 읽지 않고 permission context만으로 안다.
+ *
+ * 사용자에게 "이 확장 프로그램은 어떤 권한을 들고 있나"를 답하는 정적인 절반이다. 잔량과
+ * 철회 여부처럼 체인에만 있는 절반이 읽히지 않아도 이 절반은 보여 줄 수 있어야 하므로
+ * `readDelegationStatus`와 따로 둔다.
+ *
+ * 링크가 여럿이면 DelegationManager는 모든 링크의 caveat을 강제한다. 그래서 유효 기간은
+ * 가장 좁은 창(늦은 시작·이른 만료)이고, 기간 상한과 수취인은 에이전트에 가장 가까운
+ * 링크의 것을 쓴다 — 재위임한 쪽이 더 좁히는 것이 보통이고, 실제 잔량은 어차피 체인에서
+ * 링크 전부를 읽어 가장 작은 값을 낸다(`tightestRemaining`).
+ */
+export interface PermissionTerms {
+    /** 에이전트에 가장 가까운 링크의 기간 상한. 없으면 caveat이 없는 것이다. */
+    limit?: PeriodLimit;
+    validity?: ValidityWindow;
+    /** `allowedCalldata`로 고정된 `transfer` 수취인. 없으면 아무에게나 보낼 수 있다. */
+    recipient?: Address;
+}
+
+/**
+ * `AllowedCalldataEnforcer` terms가 ERC-20 `transfer`의 수취인 칸(calldata 4바이트째)을
+ * 고정하면 그 주소를, 아니면 undefined를 돌려준다. terms는 packed: startIndex 32바이트 + 값.
+ */
+export function decodeTransferRecipientTerms(terms: Hex): Address | undefined {
+    if (size(terms) !== 64) return undefined;
+    if (hexToBigInt(slice(terms, 0, 32)) !== 4n) return undefined;
+    return getAddress(slice(terms, 44, 64));
+}
+
+/** `chain`은 `decodeDelegations`의 순서(에이전트 쪽 링크가 먼저)를 따른다. */
+export function summarizePermissionTerms(
+    chain: readonly Delegation[],
+    environment: SmartAccountsEnvironment,
+): PermissionTerms {
+    if (chain.length === 0) throw new Error("permission context decodes to no delegations");
+    const {ERC20PeriodTransferEnforcer: period, TimestampEnforcer: timestamp, AllowedCalldataEnforcer: calldata} =
+        environment.caveatEnforcers;
+    const first = <T>(enforcer: string | undefined, decode: (terms: Hex) => T): T | undefined => {
+        if (!enforcer) return undefined;
+        for (const delegation of chain) {
+            const terms = findCaveatTerms(delegation, getAddress(enforcer));
+            const decoded = terms === undefined ? undefined : decode(terms);
+            if (decoded !== undefined) return decoded;
+        }
+        return undefined;
+    };
+
+    let validity: ValidityWindow | undefined;
+    if (timestamp) {
+        for (const delegation of chain) {
+            const terms = findCaveatTerms(delegation, getAddress(timestamp));
+            if (terms === undefined) continue;
+            const window = decodeTimestampTerms(terms);
+            validity = validity === undefined
+                ? window
+                : {
+                      notBefore: window.notBefore > validity.notBefore ? window.notBefore : validity.notBefore,
+                      notAfter:
+                          validity.notAfter === 0n || (window.notAfter !== 0n && window.notAfter < validity.notAfter)
+                              ? window.notAfter
+                              : validity.notAfter,
+                  };
+        }
+    }
+
+    return {
+        limit: first(period, decodePeriodTransferTerms),
+        validity,
+        recipient: first(calldata, decodeTransferRecipientTerms),
+    };
+}
+
 export interface DelegationStatus {
     delegationHash: Hex;
     delegator: Address;

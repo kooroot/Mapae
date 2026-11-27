@@ -1763,6 +1763,8 @@ a.studio-metric:hover {
     display: flex;
     justify-content: space-between;
     gap: 9px;
+    /* Up to four actions now; wrapping beats squeezing a Korean label to one word per line. */
+    flex-wrap: wrap;
     margin-top: 16px;
 }
 
@@ -2286,6 +2288,33 @@ a.studio-metric:hover {
 .studio-keygen-note {
     color: var(--studio-metal);
     font-weight: 450;
+    line-height: 1.55;
+}
+
+/*
+ * The two values `mapae_status` reports back. Two columns, not the card's three: the
+ * agent address is a full 42-character string so it can be compared with Claude's
+ * answer character for character, and it needs the width.
+ */
+.studio-agent-card .studio-desktop-identity {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    margin-top: 14px;
+}
+
+.studio-agent-card .studio-desktop-identity > div {
+    min-height: 0;
+}
+
+@media (max-width: 640px) {
+    .studio-agent-card .studio-desktop-identity {
+        grid-template-columns: 1fr;
+    }
+}
+
+.studio-desktop-identity-note {
+    margin-top: 8px;
+    color: var(--studio-text-3);
+    font-size: 14px;
     line-height: 1.55;
 }
 

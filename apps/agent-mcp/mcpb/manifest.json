@@ -12,6 +12,7 @@
     "url": "https://github.com/kooroot/Mapae.git"
   },
   "homepage": "https://mapae.io",
+  "icon": "icon.png",
   "license": "MIT",
   "server": {
     "type": "node",
@@ -44,35 +45,35 @@
     },
     {
       "name": "mapae_status",
-      "description": "세션 키 주소, 신뢰하는 facilitator, 지출 한도 등 에이전트 런타임 상태를 보여준다."
+      "description": "지금 설정된 권한을 보여준다 — Studio 권한 카드와 같은 권한 ID, 한도와 기간, 만료일, 수취인, 남은 한도(체인에서 읽음), 활성·철회·만료 상태, 세션 키 주소."
     }
   ],
   "user_config": {
     "agent_private_key": {
       "type": "string",
-      "title": "에이전트 세션 키",
-      "description": "Studio 번들의 AGENT_PRIVATE_KEY 값(0x로 시작하는 64자리 hex). OS 키체인에 저장된다.",
+      "title": "에이전트 키 (Studio ① 에이전트 키 복사)",
+      "description": "이 확장이 결제를 서명할 에이전트 전용 키(0x로 시작하는 64자리 hex)로, OS 키체인에 저장되며 같은 에이전트에 새 권한을 만들었을 때는 바꿀 필요가 없다.",
       "sensitive": true,
       "required": true
     },
     "permission_context": {
       "type": "string",
-      "title": "Permission context",
-      "description": "Studio 번들의 permission context 값(0x로 시작하는 hex). OS 키체인에 저장된다.",
+      "title": "권한 코드 (Studio ② 권한 코드 복사)",
+      "description": "소유자 지갑이 서명한 권한(0x로 시작하는 hex)으로, OS 키체인에 저장되며 Studio에서 같은 에이전트에 새 권한을 만들면 이 칸만 바꾸고 '마패 상태 확인해 줘'로 권한 ID가 새 카드와 같은지 확인한다.",
       "sensitive": true,
       "required": true
     },
     "max_payment_musdc": {
       "type": "string",
       "title": "결제 1건 상한 (mUSDC)",
-      "description": "이 확장이 한 번에 서명할 최대 금액. 온체인 한도와 별개의 로컬 상한이다.",
+      "description": "결제 1건에 서명할 최대 금액으로, 온체인 한도 위에 이 기기에서 한 번 더 거는 로컬 상한이다. 기본값을 그대로 두기를 권한다.",
       "default": "2.50",
       "required": false
     },
     "session_budget_musdc": {
       "type": "string",
       "title": "세션 누적 상한 (mUSDC)",
-      "description": "확장 프로세스가 재시작될 때까지 서명할 수 있는 누적 금액.",
+      "description": "확장이 다시 시작될 때까지 서명할 누적 금액으로, 온체인 한도 위에 이 기기에서 한 번 더 거는 로컬 상한이다. 기본값을 그대로 두기를 권한다.",
       "default": "10.00",
       "required": false
     }

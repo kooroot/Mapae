@@ -7,6 +7,7 @@ import {
 } from "@mapae/delegation";
 import {GIWA_SEPOLIA_CAIP2, explorerTxUrl, fromTokenAmount, redactForLog} from "@mapae/shared";
 import {z} from "zod/v4";
+import {describePermission} from "./permission-status.js";
 
 /**
  * The outermost of four stacked timeouts, and therefore the longest.
@@ -41,16 +42,20 @@ const TRANSACTION_HASH = /^0x[0-9a-fA-F]{64}$/;
 const DEFAULT_SHOP = "demo-cafe";
 const SHOP_SLUG = /^[a-z0-9][a-z0-9-]{0,62}$/;
 const CATALOG_TIMEOUT_MS = 10_000;
+/**
+ * 상점이 쓴 글은 구동 모델에게 그대로 읽힌다. 호스티드 상점은 남이 열 수 있으므로, 이름과
+ * 설명이 지시문을 실어 나를 만큼 길어지지 못하게 상한을 둔다. 넘으면 목록 전체를 거절한다.
+ */
 const shopCatalog = z.object({
-    slug: z.string(),
-    name: z.string(),
+    slug: z.string().max(63),
+    name: z.string().max(80),
     items: z.array(z.object({
-        key: z.string(),
-        name: z.string(),
-        description: z.string().optional(),
-        price: z.string(),
-        url: z.string(),
-    })),
+        key: z.string().max(63),
+        name: z.string().max(80),
+        description: z.string().max(200).optional(),
+        price: z.string().regex(/^\d{1,12}(\.\d{1,6})?$/),
+        url: z.string().max(300),
+    })).max(100),
 });
 
 /**
@@ -318,30 +323,44 @@ export function createAgentServer(
         {
             title: "Agent status",
             description:
-                "Report the delegated agent's session key, seller and facilitator " +
-                "endpoints, and whether the on-chain Framework deployment verified. " +
+                "Report which permission this extension holds and what it allows: the " +
+                "permission ID (the same #XXXXXXXX shown on the Studio permission card), " +
+                "the agent session key address, the spending limit and period, the " +
+                "validity window, the recipient, the amount left right now (read live " +
+                "from chain), and whether it is active, revoked, expired or not started. " +
+                "`summary` is one Korean line to show the user as-is. Also reports the " +
+                "seller and facilitator endpoints and the operator's own limits. " +
                 "Never returns key material or the signed permission context.",
         },
         async () => {
+            let loaded: DelegatedAgentRuntime;
             try {
-                const loaded = await runtime();
-                return textResult({
-                    ok: true,
-                    network: GIWA_SEPOLIA_CAIP2,
-                    sessionKey: loaded.account.address,
-                    seller: loaded.sellerUrl.toString(),
-                    facilitator: loaded.facilitatorUrl.toString(),
-                    delegationManager: loaded.delegationManager,
-                    trustedFacilitators: loaded.trustedFacilitators,
-                    frameworkVerified: true,
-                    limits: spendLimits(loaded.spendPolicy),
-                });
+                loaded = await runtime();
             } catch (error) {
                 return textResult(
                     {ok: false, code: "RUNTIME_UNAVAILABLE", detail: errorMessage(error)},
                     true,
                 );
             }
+            // 체인 읽기 실패는 도구 실패가 아니다 — 어떤 권한이 설정됐는지는 그래도 답할 수 있다.
+            const live = await loaded.permission.readStatus().then(
+                (statuses) => ({statuses}),
+                (error: unknown) => ({error: errorMessage(error)}),
+            );
+            const {permission, summary} = describePermission(loaded.account.address, loaded.permission, live);
+            return textResult({
+                ok: true,
+                summary,
+                permission,
+                network: GIWA_SEPOLIA_CAIP2,
+                sessionKey: loaded.account.address,
+                seller: loaded.sellerUrl.toString(),
+                facilitator: loaded.facilitatorUrl.toString(),
+                delegationManager: loaded.delegationManager,
+                trustedFacilitators: loaded.trustedFacilitators,
+                frameworkVerified: true,
+                limits: spendLimits(loaded.spendPolicy),
+            });
         },
     );
 

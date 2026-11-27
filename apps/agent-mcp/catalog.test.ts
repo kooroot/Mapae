@@ -86,6 +86,9 @@ test("an unknown shop is SHOP_NOT_FOUND, a seller error is SELLER_UNAVAILABLE", 
     expect(down.body.status).toBe(503);
     answer = () => Response.json({unexpected: true});
     expect((await list({})).body.code).toBe("SELLER_UNAVAILABLE");
+    // A description long enough to carry instructions to the driving model is refused whole.
+    answer = () => Response.json({...catalog, items: [{...catalog.items[0], description: "x".repeat(201)}]});
+    expect((await list({})).body.code).toBe("SELLER_UNAVAILABLE");
 });
 
 test("toSellerPath turns a same-origin URL into a path and leaves everything else alone", () => {

@@ -31,7 +31,7 @@ import {useEffect, useMemo, useState} from "react";
 import {PassEmblem, Wordmark} from "../brand/marks";
 import {AccountChip} from "./AccountChip";
 import {AgentGrantList} from "./AgentGrantList";
-import {GrantOnboarding, type GrantPlacement} from "./GrantOnboarding";
+import {GrantOnboarding, type ExistingAgent, type GrantPlacement} from "./GrantOnboarding";
 import {Web3Providers} from "./Web3Providers";
 import {
     chain,
@@ -376,6 +376,8 @@ function StudioBody() {
     const t = COPY[locale];
     const [loadedRaw, setLoadedRaw] = useState("");
     const [section, setSection] = useState<StudioSection>("create");
+    /** Set only by an agent card's "New permission for this agent"; any other entry clears it. */
+    const [newGrantAgent, setNewGrantAgent] = useState<ExistingAgent>();
     const library = useGrantLibrary();
     const [refreshKey, setRefreshKey] = useState(0);
     const [recovering, setRecovering] = useState(false);
@@ -451,6 +453,16 @@ function StudioBody() {
         addGrant(grant);
     }
 
+    function changeSection(next: StudioSection) {
+        if (next === "create") setNewGrantAgent(undefined);
+        setSection(next);
+    }
+
+    function createForAgent(grant: SessionGrant) {
+        setNewGrantAgent({delegate: grant.artifact.delegate, name: grant.name});
+        setSection("create");
+    }
+
     function chooseAnotherPermission() {
         setLoadedRaw("");
         setSection("agents");
@@ -480,7 +492,7 @@ function StudioBody() {
                           }
                         : undefined
                 }
-                onSectionChange={setSection}
+                onSectionChange={changeSection}
             />
 
             <main className="studio-main">
@@ -503,6 +515,9 @@ function StudioBody() {
 
                 {section === "create" ? (
                     <GrantOnboarding
+                        // Remounted per agent: the form reads `agent` once into its draft.
+                        key={newGrantAgent?.delegate ?? "new-agent"}
+                        agent={newGrantAgent}
                         onGranted={addGrant}
                         onImported={importPermission}
                     />
@@ -511,7 +526,8 @@ function StudioBody() {
                         grants={library.hydrated ? library.grants : undefined}
                         selectedContext={loadedRaw}
                         onSelect={openGrant}
-                        onCreate={() => setSection("create")}
+                        onCreate={() => changeSection("create")}
+                        onCreateForAgent={createForAgent}
                         onForget={forgetGrant}
                         onRecover={recoverFromChain}
                         recovering={recovering}

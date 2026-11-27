@@ -1,4 +1,4 @@
-import {fromTokenAmount, MOCK_USDC} from "@mapae/shared";
+import {fromTokenAmount, MOCK_USDC, permissionId} from "@mapae/shared";
 import {
     ArrowRight,
     Bot,
@@ -11,6 +11,7 @@ import {
     Info,
     KeyRound,
     Plus,
+    RefreshCw,
     ShieldCheck,
     UserRoundCheck,
 } from "lucide-react";
@@ -18,7 +19,13 @@ import {useEffect, useState} from "react";
 import {buildMcpBundle} from "../lib/agent-key";
 import {docsUrl} from "../lib/config";
 import {deployment} from "../lib/chain-client";
-import {DESKTOP_EXTENSION_FILENAME, DESKTOP_EXTENSION_PATH, desktopPasteValues} from "../lib/desktop-extension";
+import {
+    DESKTOP_EXTENSION_FILENAME,
+    DESKTOP_EXTENSION_PATH,
+    DESKTOP_FIELD_TITLES,
+    desktopPasteValues,
+    reusesInstalledAgent,
+} from "../lib/desktop-extension";
 import {short} from "../lib/dial";
 import type {SessionGrant} from "../lib/grant";
 import type {Locale} from "../lib/i18n";
@@ -51,6 +58,7 @@ const COPY: Record<
         copyGrantCode: string;
         currentlyOpen: string;
         viewGrant: string;
+        newGrantSameAgent: string;
         bundleNote: string;
     }
 > = {
@@ -82,6 +90,7 @@ const COPY: Record<
         copyGrantCode: "Copy permission code",
         currentlyOpen: "Currently open",
         viewGrant: "View grant",
+        newGrantSameAgent: "New permission for this agent",
         bundleNote:
             "The bundle contains the agent session key created in this tab. Once it is moved to a file, discard the pasted text — and if you use clipboard history or cross-device sync, clear that record too. It cannot be retrieved again after the tab closes.",
     },
@@ -112,6 +121,7 @@ const COPY: Record<
         copyGrantCode: "권한 코드 복사",
         currentlyOpen: "현재 열림",
         viewGrant: "권한 보기",
+        newGrantSameAgent: "같은 에이전트로 새 권한 만들기",
         bundleNote:
             "번들에는 이 탭에서 만든 에이전트 세션키가 들어갑니다. 파일로 옮긴 뒤 붙여넣은 텍스트는 폐기하고, 클립보드 기록·기기 간 동기화를 쓴다면 그 기록도 지우세요 — 탭을 닫으면 다시 받을 수 없습니다.",
     },
@@ -122,6 +132,7 @@ export function AgentGrantList({
     selectedContext,
     onSelect,
     onCreate,
+    onCreateForAgent,
     onForget,
     onRecover,
     recovering,
@@ -135,6 +146,11 @@ export function AgentGrantList({
     selectedContext: string;
     onSelect: (grant: SessionGrant) => void;
     onCreate: () => void;
+    /**
+     * Opens the grant flow with this grant's agent address already filled in, so Claude
+     * Desktop keeps the key it holds and only the permission code changes.
+     */
+    onCreateForAgent: (grant: SessionGrant) => void;
     onForget: (permissionContext: `0x${string}`) => void;
     /** Rebuilds settled grants from chain — see `recoverGrantsFromChain`. */
     onRecover: () => Promise<void>;
@@ -327,6 +343,15 @@ export function AgentGrantList({
                                     </button>
                                     <button
                                         type="button"
+                                        className="mapae-action mapae-action-secondary"
+                                        data-action="new-grant-same-agent"
+                                        onClick={() => onCreateForAgent(grant)}
+                                    >
+                                        <RefreshCw size={15} />
+                                        {t.newGrantSameAgent}
+                                    </button>
+                                    <button
+                                        type="button"
                                         className="studio-agent-open"
                                         onClick={() => onSelect(grant)}
                                     >
@@ -339,6 +364,7 @@ export function AgentGrantList({
                                 ) : null}
                                 <DesktopInstall
                                     grant={grant}
+                                    reusesAgent={reusesInstalledAgent(grant, grants)}
                                     locale={locale}
                                     copied={copied}
                                     onCopied={(tag) => {
@@ -394,27 +420,51 @@ export function AgentGrantList({
 
 const DESKTOP_COPY: Record<
     Locale,
-    {title: string; download: string; steps: string; copyKey: string; copyCode: string; keyGone: string}
+    {
+        title: string;
+        swapTitle: string;
+        download: string;
+        steps: string;
+        swapSteps: string;
+        copyKey: string;
+        copyCode: string;
+        swapCopyCode: string;
+        keyGone: string;
+        identityNote: string;
+        permissionIdLabel: string;
+        agentLabel: string;
+    }
 > = {
     en: {
         title: "Install in Claude Desktop",
+        swapTitle: "Switch Claude Desktop to this permission",
         download: "Download mapae.mcpb",
-        steps:
-            "Double-click the file to install it in Claude Desktop, then paste the two values below into the dialog it opens. No terminal needed.",
+        steps: `Double-click the file to install it in Claude Desktop. In the dialog it opens, paste ① into “${DESKTOP_FIELD_TITLES.agentKey}” and ② into “${DESKTOP_FIELD_TITLES.permissionContext}”. No terminal needed.`,
+        swapSteps: `Keep the agent key as it is — in Claude Desktop open Settings → Extensions → Mapae → Configure, replace only the “${DESKTOP_FIELD_TITLES.permissionContext}” field with the code below and save, then ask Claude “Check my Mapae status” again. If the permission ID has not changed, turn the extension off and on.`,
         copyKey: "① Copy agent key",
         copyCode: "② Copy permission code",
+        swapCopyCode: "Copy permission code",
         keyGone:
             "The agent key is held only in the tab that created it, so it cannot be copied here. Create a new grant in this tab to install with a fresh key.",
+        identityNote:
+            "Ask Claude “Check my Mapae status” — it should report this permission ID and agent address.",
+        permissionIdLabel: "Permission ID",
+        agentLabel: "Agent address",
     },
     ko: {
         title: "Claude Desktop에 설치",
+        swapTitle: "Claude Desktop 권한을 이 권한으로 바꾸기",
         download: "mapae.mcpb 내려받기",
-        steps:
-            "파일을 더블클릭해 Claude Desktop에 설치한 뒤, 열리는 창에 아래 두 값을 붙여넣으세요. 터미널은 필요 없습니다.",
+        steps: `파일을 더블클릭해 Claude Desktop에 설치하세요. 열리는 창의 ‘${DESKTOP_FIELD_TITLES.agentKey}’ 칸에 ①을, ‘${DESKTOP_FIELD_TITLES.permissionContext}’ 칸에 ②를 붙여넣으면 됩니다. 터미널은 필요 없습니다.`,
+        swapSteps: `에이전트 키는 그대로 — Claude Desktop 설정 → 확장 프로그램 → Mapae → 구성에서 ‘${DESKTOP_FIELD_TITLES.permissionContext}’ 칸만 아래 코드로 바꿔 저장 → 다시 ‘마패 상태 확인해 줘’. 권한 ID가 그대로면 확장을 껐다 켜세요.`,
         copyKey: "① 에이전트 키 복사",
         copyCode: "② 권한 코드 복사",
+        swapCopyCode: "권한 코드 복사",
         keyGone:
             "에이전트 비밀 키는 만든 탭에만 있어 여기서는 복사할 수 없습니다. 새 키로 설치하려면 이 탭에서 새 권한을 만드세요.",
+        identityNote: "Claude에게 ‘마패 상태 확인해 줘’라고 하면 이 권한 ID와 에이전트 주소가 나와야 합니다.",
+        permissionIdLabel: "권한 ID",
+        agentLabel: "에이전트 주소",
     },
 };
 
@@ -423,15 +473,22 @@ const DESKTOP_COPY: Record<
  * values its install dialog asks for. Hook-free so a test can call it and click through.
  * The key button copies the bare hex only (no `.env` line, no newline): the dialog field
  * stores it in the OS keychain as-is.
+ *
+ * `reusesAgent` switches the block to the permission-swap path: Desktop already holds
+ * this agent's key, so the only value to move is the permission code. The identity row is
+ * what `mapae_status` reports back (`permission.id`, `permission.agent`), which is how the
+ * user tells which permission the extension holds.
  */
 export function DesktopInstall({
     grant,
+    reusesAgent,
     locale,
     copied,
     onCopied,
     onFault,
 }: {
     grant: SessionGrant;
+    reusesAgent: boolean;
     locale: Locale;
     copied: string | undefined;
     onCopied: (tag: string) => void;
@@ -443,8 +500,42 @@ export function DesktopInstall({
     const codeTag = `desktop-code:${grant.id}`;
     const copy = (value: string, tag: string) =>
         navigator.clipboard.writeText(value).then(() => onCopied(tag), onFault);
+    const codeButton = (
+        <button
+            type="button"
+            className="mapae-action mapae-action-secondary"
+            data-copy="permission-code"
+            onClick={() => void copy(values.permissionContext, codeTag)}
+        >
+            {copied === codeTag ? <Check size={15} /> : <Clipboard size={15} />}
+            {copied === codeTag ? COPY[locale].copied : reusesAgent ? t.swapCopyCode : t.copyCode}
+        </button>
+    );
+    const identity = (
+        <dl className="studio-desktop-identity">
+            <div>
+                <dt>{t.permissionIdLabel}</dt>
+                <dd data-field="permission-id">{permissionId(values.permissionContext)}</dd>
+            </div>
+            <div>
+                <dt>{t.agentLabel}</dt>
+                <dd data-field="agent-address">{grant.artifact.delegate}</dd>
+            </div>
+        </dl>
+    );
+    if (reusesAgent) {
+        return (
+            <section className="studio-desktop-install" aria-label={t.swapTitle} data-mode="swap">
+                <h3>{t.swapTitle}</h3>
+                <p>{t.swapSteps}</p>
+                {codeButton}
+                {identity}
+                <p className="studio-desktop-identity-note">{t.identityNote}</p>
+            </section>
+        );
+    }
     return (
-        <section className="studio-desktop-install" aria-label={t.title}>
+        <section className="studio-desktop-install" aria-label={t.title} data-mode="install">
             <h3>{t.title}</h3>
             <p>{t.steps}</p>
             <a
@@ -467,16 +558,10 @@ export function DesktopInstall({
                 {copied === keyTag ? <Check size={15} /> : <KeyRound size={15} />}
                 {copied === keyTag ? COPY[locale].copied : t.copyKey}
             </button>
-            <button
-                type="button"
-                className="mapae-action mapae-action-secondary"
-                data-copy="permission-code"
-                onClick={() => void copy(values.permissionContext, codeTag)}
-            >
-                {copied === codeTag ? <Check size={15} /> : <Clipboard size={15} />}
-                {copied === codeTag ? COPY[locale].copied : t.copyCode}
-            </button>
+            {codeButton}
             {values.agentPrivateKey ? null : <p className="studio-desktop-key-gone">{t.keyGone}</p>}
+            {identity}
+            <p className="studio-desktop-identity-note">{t.identityNote}</p>
         </section>
     );
 }

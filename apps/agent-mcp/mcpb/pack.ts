@@ -24,6 +24,7 @@ export const ARCHIVE_FILES = [
     "server/index.js",
     "deployments/giwa-sepolia.framework.json",
     "deployments/giwa-sepolia.framework-manifest.json",
+    "icon.png",
 ] as const;
 
 /** The Node bundle build, run with cwd `apps/agent-mcp`; identical to check-mcp-stdio's. */
@@ -44,6 +45,7 @@ export async function pack(): Promise<{stage: string; archive: string; bytes: nu
     mkdirSync(join(STAGE, "deployments"), {recursive: true});
     await run(nodeBuildCommand(join(STAGE, "server/index.js")), AGENT_MCP);
     copyFileSync(join(HERE, "manifest.json"), join(STAGE, "manifest.json"));
+    copyFileSync(join(HERE, "icon.png"), join(STAGE, "icon.png"));
     for (const file of ARCHIVE_FILES.filter((path) => path.startsWith("deployments/"))) {
         copyFileSync(join(REPO, file), join(STAGE, file));
     }

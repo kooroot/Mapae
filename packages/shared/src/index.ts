@@ -4,3 +4,4 @@ export * from "./x402.js";
 export * from "./errors.js";
 export * from "./net.js";
 export * from "./metrics/dap.js";
+export * from "./permission.js";

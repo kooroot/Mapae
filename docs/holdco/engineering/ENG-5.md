@@ -50,8 +50,8 @@
 2. 공식 검증기(네트워크 필요, 운영자 단계): `bunx @anthropic-ai/mcpb validate apps/agent-mcp/mcpb/dist/mapae/manifest.json` (스테이징 경로. 원본 `apps/agent-mcp/mcpb/manifest.json`도 내용 동일).
 3. Free 계정 Desktop에서 `mapae.mcpb`를 더블클릭(또는 설정 → 확장 → 고급 설정 → Install Extension…) → 설치.
 4. 설정 대화상자에 Studio 번들의 두 값을 붙여넣는다:
-   - **에이전트 세션 키** ← 번들의 `AGENT_PRIVATE_KEY`
-   - **Permission context** ← 번들의 permission context 값(`PARENT_PERMISSION_CONTEXT`, 파일로 받았다면 그 안의 hex)
+   - **에이전트 키 (Studio ① 에이전트 키 복사)** ← 번들의 `AGENT_PRIVATE_KEY`
+   - **권한 코드 (Studio ② 권한 코드 복사)** ← 번들의 permission context 값(`PARENT_PERMISSION_CONTEXT`, 파일로 받았다면 그 안의 hex)
    상한 두 칸은 비워 두면 2.50 / 10.00.
 5. 새 채팅에서: `mapae_status를 호출해서 상태를 보여줘` → `ok: true`와 세션 키 주소 확인. 이어서 `마패 도구로 /s/demo-cafe/americano 를 결제하고 결과와 거래 해시를 알려줘` (2.50 mUSDC 이하인 실제 상품 경로로 바꿔도 된다).
 6. Desktop이 실제로 쓴 Node 버전: macOS `~/Library/Logs/Claude/mcp-server-Mapae.log`(Windows `%APPDATA%\Claude\logs\mcp-server-Mapae.log`)에서 서버 시작 줄의 node 경로·버전. 안 보이면 같은 폴더의 `main.log`에서 확장 런타임 항목을 찾는다.
