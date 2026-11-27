@@ -2296,6 +2296,34 @@ a.studio-metric:hover {
  * agent address is a full 42-character string so it can be compared with Claude's
  * answer character for character, and it needs the width.
  */
+.studio-desktop-install {
+    margin-top: 20px;
+    padding-top: 20px;
+    border-top: 1px solid var(--studio-line);
+}
+
+.studio-desktop-install > h3 {
+    margin: 0 0 8px;
+}
+
+.studio-desktop-install > p {
+    margin: 0;
+}
+
+.studio-desktop-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 14px;
+}
+
+.studio-desktop-key-gone {
+    margin-top: 12px;
+    color: var(--studio-text-3);
+    font-size: 14px;
+    line-height: 1.55;
+}
+
 .studio-agent-card .studio-desktop-identity {
     grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
     margin-top: 14px;

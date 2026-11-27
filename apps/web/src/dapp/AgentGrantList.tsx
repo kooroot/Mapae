@@ -55,7 +55,6 @@ const COPY: Record<
         anyRecipient: string;
         copied: string;
         copyBundle: string;
-        copyGrantCode: string;
         currentlyOpen: string;
         viewGrant: string;
         newGrantSameAgent: string;
@@ -87,7 +86,6 @@ const COPY: Record<
         anyRecipient: "Any recipient",
         copied: "Copied",
         copyBundle: "Copy MCP connection bundle",
-        copyGrantCode: "Copy permission code",
         currentlyOpen: "Currently open",
         viewGrant: "View grant",
         newGrantSameAgent: "New permission for this agent",
@@ -118,7 +116,6 @@ const COPY: Record<
         anyRecipient: "모든 수취인",
         copied: "복사됨",
         copyBundle: "MCP 연결 번들 복사",
-        copyGrantCode: "권한 코드 복사",
         currentlyOpen: "현재 열림",
         viewGrant: "권한 보기",
         newGrantSameAgent: "같은 에이전트로 새 권한 만들기",
@@ -167,16 +164,6 @@ export function AgentGrantList({
         const timeout = window.setTimeout(() => setCopied(undefined), 1600);
         return () => window.clearTimeout(timeout);
     }, [copied]);
-
-    async function copyGrant(grant: SessionGrant) {
-        try {
-            await navigator.clipboard.writeText(grant.artifact.permissionContext);
-            setCopyFault(undefined);
-            setCopied(grant.id);
-        } catch {
-            setCopyFault(t.clipboardFault);
-        }
-    }
 
     async function copyBundle(grant: SessionGrant) {
         if (!grant.agentKey) return;
@@ -332,18 +319,6 @@ export function AgentGrantList({
                                     <button
                                         type="button"
                                         className="mapae-action mapae-action-secondary"
-                                        onClick={() => void copyGrant(grant)}
-                                    >
-                                        {copied === grant.id ? (
-                                            <Check size={15} />
-                                        ) : (
-                                            <Clipboard size={15} />
-                                        )}
-                                        {copied === grant.id ? t.copied : t.copyGrantCode}
-                                    </button>
-                                    <button
-                                        type="button"
-                                        className="mapae-action mapae-action-secondary"
                                         data-action="new-grant-same-agent"
                                         onClick={() => onCreateForAgent(grant)}
                                     >
@@ -428,7 +403,6 @@ const DESKTOP_COPY: Record<
         swapSteps: string;
         copyKey: string;
         copyCode: string;
-        swapCopyCode: string;
         keyGone: string;
         identityNote: string;
         permissionIdLabel: string;
@@ -443,7 +417,6 @@ const DESKTOP_COPY: Record<
         swapSteps: `Keep the agent key as it is — in Claude Desktop open Settings → Extensions → Mapae → Configure, replace only the “${DESKTOP_FIELD_TITLES.permissionContext}” field with the code below and save, then ask Claude “Check my Mapae status” again. If the permission ID has not changed, turn the extension off and on.`,
         copyKey: "① Copy agent key",
         copyCode: "② Copy permission code",
-        swapCopyCode: "Copy permission code",
         keyGone:
             "The agent key is held only in the tab that created it, so it cannot be copied here. Create a new grant in this tab to install with a fresh key.",
         identityNote:
@@ -459,7 +432,6 @@ const DESKTOP_COPY: Record<
         swapSteps: `에이전트 키는 그대로 — Claude Desktop 설정 → 확장 프로그램 → Mapae → 구성에서 ‘${DESKTOP_FIELD_TITLES.permissionContext}’ 칸만 아래 코드로 바꿔 저장 → 다시 ‘마패 상태 확인해 줘’. 권한 ID가 그대로면 확장을 껐다 켜세요.`,
         copyKey: "① 에이전트 키 복사",
         copyCode: "② 권한 코드 복사",
-        swapCopyCode: "권한 코드 복사",
         keyGone:
             "에이전트 비밀 키는 만든 탭에만 있어 여기서는 복사할 수 없습니다. 새 키로 설치하려면 이 탭에서 새 권한을 만드세요.",
         identityNote: "Claude에게 ‘마패 상태 확인해 줘’라고 하면 이 권한 ID와 에이전트 주소가 나와야 합니다.",
@@ -508,7 +480,7 @@ export function DesktopInstall({
             onClick={() => void copy(values.permissionContext, codeTag)}
         >
             {copied === codeTag ? <Check size={15} /> : <Clipboard size={15} />}
-            {copied === codeTag ? COPY[locale].copied : reusesAgent ? t.swapCopyCode : t.copyCode}
+            {copied === codeTag ? COPY[locale].copied : t.copyCode}
         </button>
     );
     const identity = (
@@ -528,7 +500,7 @@ export function DesktopInstall({
             <section className="studio-desktop-install" aria-label={t.swapTitle} data-mode="swap">
                 <h3>{t.swapTitle}</h3>
                 <p>{t.swapSteps}</p>
-                {codeButton}
+                <div className="studio-desktop-actions">{codeButton}</div>
                 {identity}
                 <p className="studio-desktop-identity-note">{t.identityNote}</p>
             </section>
@@ -538,6 +510,7 @@ export function DesktopInstall({
         <section className="studio-desktop-install" aria-label={t.title} data-mode="install">
             <h3>{t.title}</h3>
             <p>{t.steps}</p>
+            <div className="studio-desktop-actions">
             <a
                 className="mapae-action mapae-action-secondary"
                 href={DESKTOP_EXTENSION_PATH}
@@ -559,6 +532,7 @@ export function DesktopInstall({
                 {copied === keyTag ? COPY[locale].copied : t.copyKey}
             </button>
             {codeButton}
+            </div>
             {values.agentPrivateKey ? null : <p className="studio-desktop-key-gone">{t.keyGone}</p>}
             {identity}
             <p className="studio-desktop-identity-note">{t.identityNote}</p>
