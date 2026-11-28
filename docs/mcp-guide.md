@@ -16,7 +16,7 @@ facilitator의 relayer가 담당하고, 지출 한도는 온체인 caveat이 강
 
 | tool | 입력 | 반환 |
 |---|---|---|
-| `mapae_list_items` | `shop` — 상점 slug (생략하면 `demo-cafe`) | 상점 `slug`·`name`, 상품마다 `name`·`description`·`price`(mUSDC)·`resource`(결제에 넘길 경로). 읽기만 하고 서명·결제하지 않는다. 실패: `INVALID_SHOP`·`SHOP_NOT_FOUND`·`SELLER_UNAVAILABLE` |
+| `mapae_list_items` | `shop` — 상점 slug (생략하면 `demo-cafe`) | 상점 `slug`·`name`, 상품마다 `name`·`description`·`price`(`1.00 mUSDC`처럼 온체인 심볼로 표시, 테스트넷 USDC(tUSDC))·`resource`(결제에 넘길 경로). 읽기만 하고 서명·결제하지 않는다. 실패: `INVALID_SHOP`·`SHOP_NOT_FOUND`·`SELLER_UNAVAILABLE` |
 | `mapae_pay_for_resource` | `resource` — 판매자 origin의 절대 경로 (예: `/s/demo-cafe/americano`). 같은 origin의 전체 URL도 받는다 | 성공: `resourceUrl`·`amount`·`payTo`·`resource`(content-type이 JSON이면 파싱한 값, 아니면 본문 문자열), 그리고 판매자 응답에 있을 때 `transaction`(tx 해시)과 `contentType`(미디어 타입만, 파라미터는 버린다). 항상 `settlement`(해시가 있으면 `"confirmed"`, 없으면 `"unconfirmed"`)와 `next`(확인 방법 한 줄 — 탐색기 링크, 해시가 없으면 `/app`의 Studio 영수증 화면), 해시가 있을 때만 `explorerUrl`. 실패: `code`·`detail`, 해당 시 `status`; `SETTLEMENT_UNKNOWN`은 `retry: false`·`next`와 판매자가 해시를 실었을 때 `explorerUrl`, `LIMIT_EXCEEDED`·`SELLER_UNAVAILABLE`은 `retry: true` |
 | `mapae_status` | 없음 | `summary` — 사용자에게 그대로 보여 줄 한 줄(금액은 온체인 심볼로 적힌다. 예: `권한 #A1B2C3D4 · 하루 1 mUSDC · 남은 한도 1 mUSDC · 12월 5일 만료`). `permission` — `id`(권한 ID), `agent`(세션키 주소), `limit`(예: `"1 mUSDC / 1일"`), `periodSeconds`, `startsAt`·`expiresAt`(각각 `iso`와 `kst`), `recipient`(`"모든 수취인"` 또는 고정된 주소), `remainingThisPeriod`(지금 결제할 수 있는 금액, 체인에서 읽음), `state`(`active`·`revoked`·`expired`·`not_started`). 그 밖에 네트워크, 세션키 주소, seller/facilitator 엔드포인트, DelegationManager, 신뢰 signer 목록, 설정된 지출 한도(`limits`) |
 
