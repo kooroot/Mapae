@@ -83,10 +83,10 @@ export function createAgentServer(
 ): McpServer {
     /**
      * The runtime performs network I/O (facilitator /supported, RPC deployment
-     * verification), so it is loaded lazily rather than at process start: a failure
-     * during boot would kill the server before a client could see the cause, which is
-     * exactly the "die silently" behaviour D5 exists to remove. Only a success is
-     * cached, so fixing the environment and calling again recovers without a restart.
+     * verification), so a failure must never take the process down: it would kill the
+     * server before a client could see the cause, which is exactly the "die silently"
+     * behaviour D5 exists to remove. Only a success is cached, so fixing the environment
+     * and calling again recovers without a restart.
      */
     let cachedRuntime: DelegatedAgentRuntime | undefined;
     let inflight: Promise<DelegatedAgentRuntime> | undefined;
@@ -103,6 +103,11 @@ export function createAgentServer(
             });
         return inflight;
     }
+
+    // 로딩은 첫 도구 호출을 기다리지 않고 지금 시작한다. 배포 검증이 RPC 왕복 백여 번이라,
+    // 첫 호출에서 시작하면 사용자는 첫 질문의 답을 그만큼 기다린다. 실패는 여기서 삼키고
+    // 캐시하지 않으므로, 다음 도구 호출이 다시 시도하며 그 이유를 결과로 돌려준다.
+    void runtime().catch(() => undefined);
 
     /**
      * Tool results leave this process. Redact before they do.

@@ -98,3 +98,14 @@ test("toSellerPath turns a same-origin URL into a path and leaves everything els
     // Another origin stays a URL, so resolveResourceTarget refuses it as before.
     expect(toSellerPath(SELLER, "https://evil.example/s/demo-cafe/americano")).toBe("https://evil.example/s/demo-cafe/americano");
 });
+
+test("the runtime starts loading when the server is created, before any tool call", async () => {
+    let loads = 0;
+    createAgentServer(async () => {
+        loads += 1;
+        return runtime;
+    });
+    // Deployment verification is a hundred RPC round trips: starting it on the first tool
+    // call made the user's first question wait for all of them.
+    expect(loads).toBe(1);
+});

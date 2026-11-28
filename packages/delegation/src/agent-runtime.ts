@@ -488,7 +488,10 @@ export async function loadDelegatedAgentRuntime(
 
     const publicClient = createPublicClient({
         chain: giwaSepolia,
-        transport: throttledHttp(rpcUrl),
+        // 공개 RPC 기본 간격(400 ms)을 쓰지 않는다. 그 간격은 동시 요청 폭주를 막으려는 것인데
+        // 이 큐는 이미 한 번에 하나씩 보내고, 레이트 리밋 응답은 아래 재시도가 받는다. 간격을
+        // 두면 시작 시 배포 검증이 44초, 두지 않으면 12초였다(공개 RPC, 2026-11-28, 3/3).
+        transport: throttledHttp(rpcUrl, {paceMs: 0}),
     });
     await verifyDeployment({
         publicClient,
