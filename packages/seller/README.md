@@ -185,7 +185,7 @@ answered with the offer.
 ### Identifier bindings
 
 Every paywall keeps (identifier → payment) bindings. By default they live in memory —
-`memoryPaymentIdentifiers()`, one set for the process, the 100,000 most recent — and a
+`memoryPaymentIdentifiers()`, one set for the process, the 100,000 most recent settled payments — and a
 copied header is refused there, after a restart as well: a settled payment presented to a
 process that has never seen it is answered by the facilitator as a replay, and a replay
 under a name the process has only just bound is refused.

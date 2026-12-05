@@ -1656,6 +1656,27 @@ describe("memoryPaymentIdentifiers", () => {
         expect(await memory.bind({id: "b", fingerprint: "f", paymentIntentId: INTENT})).toEqual({kind: "new", created: true});
         expect(await memory.first(OTHER)).toBeNull();
     });
+
+    test("only a settlement makes room: requests that pay nothing never push a settled payment out", async () => {
+        const memory = memoryPaymentIdentifiers();
+        for (let n = 0; n < 100_000; n += 1) {
+            await memory.bind({id: `paid-${n}`, fingerprint: "f", paymentIntentId: INTENT});
+            await memory.record({id: `paid-${n}`, payer: PAYER, transaction: TX});
+        }
+        // Past the limit with rows that never settled — held open, then let go.
+        for (let n = 0; n < 1_000; n += 1) {
+            await memory.bind({id: `free-${n}`, fingerprint: "f", paymentIntentId: OTHER});
+        }
+        expect((await memory.bind({id: "paid-0", fingerprint: "f", paymentIntentId: INTENT})).kind).toBe("settled");
+        for (let n = 0; n < 1_000; n += 1) await memory.release(`free-${n}`);
+        expect((await memory.bind({id: "paid-0", fingerprint: "f", paymentIntentId: INTENT})).kind).toBe("settled");
+
+        // One more settlement drops exactly the oldest one.
+        await memory.bind({id: "paid-next", fingerprint: "f", paymentIntentId: INTENT});
+        await memory.record({id: "paid-next", payer: PAYER, transaction: TX});
+        expect(await memory.bind({id: "paid-0", fingerprint: "f", paymentIntentId: INTENT})).toEqual({kind: "new", created: true});
+        expect((await memory.bind({id: "paid-1", fingerprint: "f", paymentIntentId: INTENT})).kind).toBe("settled");
+    });
 });
 
 describe("createMapae", () => {

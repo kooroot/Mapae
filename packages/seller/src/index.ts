@@ -689,7 +689,7 @@ function writeFailureReceipt(
     c.header(PAYMENT_RESPONSE_HEADER, encodePaymentResponseHeader(receipt));
 }
 
-/** How many bindings {@link memoryPaymentIdentifiers} keeps before the oldest are dropped. */
+/** How many settled payments {@link memoryPaymentIdentifiers} keeps before the oldest are dropped. */
 const MEMORY_BINDING_LIMIT = 100_000;
 
 /**
@@ -715,10 +715,12 @@ export function memoryPaymentIdentifiers(): PaymentIdentifierBinding {
     // Insertion order is binding order: the first key of each map is its oldest row.
     const rows = new Map<string, Row>();
     const namesOf = new Map<Hex, Set<string>>();
+    let settledRows = 0;
     const drop = (id: string): void => {
         const row = rows.get(id);
         if (!row) return;
         rows.delete(id);
+        if (row.settled) settledRows -= 1;
         const names = namesOf.get(row.paymentIntentId);
         names?.delete(id);
         if (names?.size === 0) namesOf.delete(row.paymentIntentId);
@@ -731,9 +733,6 @@ export function memoryPaymentIdentifiers(): PaymentIdentifierBinding {
                 let names = namesOf.get(paymentIntentId);
                 if (!names) namesOf.set(paymentIntentId, names = new Set());
                 names.add(id);
-                while (rows.size > MEMORY_BINDING_LIMIT) {
-                    drop(rows.keys().next().value as string);
-                }
                 return {kind: "new", created: true};
             }
             const settled = row.settled ?? null;
@@ -752,7 +751,16 @@ export function memoryPaymentIdentifiers(): PaymentIdentifierBinding {
             const row = rows.get(id);
             // A row dropped past the limit while its settlement ran has nowhere to keep the
             // result; the payment is then answered like any other this process has forgotten.
-            if (row) row.settled = {payer, ...(transaction === undefined ? {} : {transaction})};
+            if (!row) return;
+            if (!row.settled) settledRows += 1;
+            row.settled = {payer, ...(transaction === undefined ? {} : {transaction})};
+            // Only a settlement makes room. Binding is reached before /verify, so a limit
+            // counted there would let requests that pay nothing push settled payments out.
+            // Rows older than the oldest settlement kept go with it, which also clears
+            // attempts left in doubt long ago.
+            while (settledRows > MEMORY_BINDING_LIMIT) {
+                drop(rows.keys().next().value as string);
+            }
         },
     };
 }
