@@ -10,14 +10,16 @@
  *
  * Nothing here is a new source of truth. `docs/SUMMARY.md` decides what is published and
  * in what order; the chapters are still generated from `docs/tech-notes.md` by
- * `gitbook:build` and still gated byte-for-byte by `check:gitbook`. This step only turns
- * that markdown into HTML.
+ * `gitbook:build` and still gated byte-for-byte by `check:gitbook`. This step turns that
+ * markdown into HTML, and republishes each page's markdown beside it (`<url>.md`) with an
+ * `llms.txt` index.
  *
  * Static output, no runtime. Every page is a file, so the Worker serves assets and runs
  * no code — the cheapest thing to operate and the hardest to break.
  */
 import {cpSync, mkdirSync, readdirSync, rmSync} from "node:fs";
 import {dirname, join, relative} from "node:path";
+import {isRelativeDocLink, resolveDocLink} from "./links";
 import {pages} from "./pages";
 import {renderMarkdown} from "./render";
 import {renderNotFound, renderPage} from "./shell";
@@ -103,7 +105,11 @@ async function main(): Promise<void> {
         // rewrite rule — and what makes the eighteen paths identical to GitBook's.
         write(page.url === "" ? "index.html" : `${page.url}/index.html`,
             renderPage({page, all, body: html, hasDiagram}));
+        // The same page as markdown, one `.md` past its URL. An agent reading the HTML has
+        // to strip a sidebar and a search box to reach a table; the source has neither.
+        write(markdownPath(page.url), publishedMarkdown(page.source, markdown, repoDocs));
     }
+    write("llms.txt", llmsIndex(all));
 
     // `wrangler.jsonc` names this in `not_found_handling`, so it has to exist or an
     // unknown path falls back to a bare Cloudflare error page.
@@ -158,7 +164,71 @@ const HEADERS = `/*
   X-Content-Type-Options: nosniff
   Cross-Origin-Opener-Policy: same-origin
   Permissions-Policy: geolocation=(), microphone=(), camera=(), payment=()
+
+/*.md
+  Content-Type: text/markdown; charset=utf-8
+
+/llms.txt
+  Content-Type: text/plain; charset=utf-8
 `;
+
+// The `.md` rule matches the request path, so a markdown path that does not exist gets
+// the HTML 404 body under this type. A scriptless Worker cannot tell the two apart, and
+// leaving the type to the platform would leave the charset of Korean text unstated.
+const SITE = "https://docs.mapae.io";
+
+/** Where a page's markdown is served: its URL plus `.md`, and `index.md` for the root. */
+function markdownPath(url: string): string {
+    return url === "" ? "index.md" : `${url}.md`;
+}
+
+/**
+ * A page's source with its repository-relative links pointed at the published markdown.
+ *
+ * The sources link to each other as files (`../mcp-guide.md`), which resolves in the
+ * repository and nowhere else: published, that path is not where the page lives. The
+ * links become absolute so the text still works once it has been copied out of the site,
+ * which is what an agent does with it. Fenced ``` blocks are left alone — a `](x.md)`
+ * inside one is an example, not a link. Inline links resolve through `resolveDocLink`, so
+ * a dead one stops the build. Titled, reference-style and HTML links are not rewritten;
+ * the sources use none.
+ */
+function publishedMarkdown(source: string, markdown: string, repoDocs: ReadonlySet<string>): string {
+    return markdown
+        .split(/(```[\s\S]*?```)/)
+        .map((part, index) => index % 2 === 1 ? part : part.replace(/\]\(([^()\s]+)\)/g, (whole, href: string) => {
+            if (!isRelativeDocLink(href)) return whole;
+            const resolved = resolveDocLink(source, href, repoDocs);
+            if (!resolved.startsWith("/")) return `](${resolved})`;
+            const [path = "", ...fragment] = resolved.split("#");
+            const suffix = fragment.length > 0 ? `#${fragment.join("#")}` : "";
+            return `](${SITE}/${markdownPath(path.slice(1))}${suffix})`;
+        }))
+        .join("");
+}
+
+/** The index an agent reads first: every published page, grouped as the sidebar groups them. */
+function llmsIndex(all: ReturnType<typeof pages>): string {
+    const lines = [
+        "# Mapae",
+        "",
+        "> Agentic payment infrastructure on GIWA Sepolia (testnet). An AI agent pays for a",
+        "> gated resource over x402 v2 within a spending limit its owner signed; the limit is",
+        "> enforced by on-chain caveats, settlement goes straight to the seller, and the payer",
+        "> holds no gas.",
+        "",
+        "Every page is also served as markdown at its URL plus `.md`; the links below point there.",
+    ];
+    let section: string | undefined | null = null;
+    for (const page of all) {
+        if (page.section !== section) {
+            section = page.section;
+            lines.push("", `## ${section ?? "Overview"}`, "");
+        }
+        lines.push(`- [${page.title}](${SITE}/${markdownPath(page.url)})`);
+    }
+    return `${lines.join("\n")}\n`;
+}
 
 function sitemap(all: ReturnType<typeof pages>): string {
     const urls = all

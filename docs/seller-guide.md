@@ -18,9 +18,9 @@ GIWA Sepolia의 테스트넷 자산 tUSDC다 — 실제 돈이 아니다.
 npm i @mapae/seller hono viem        # 또는 bun add @mapae/seller hono viem
 ```
 
-peer 의존성은 `hono >=4.13`과 `viem >=2.55`뿐이다. Node 18 이상 또는 Bun에서
-돈다 — 패키지는 Bun 전용 API를 쓰지 않고, Node 경로는 포장된 tarball을 npm으로
-설치해 node로 돌리는 `bun run smoke:node`가 검증한다.
+peer 의존성은 `hono ^4.13.5`와 `viem ^2.55`뿐이다. Node 20 이상 또는 Bun에서 돈다.
+ESM 전용이라 프로젝트의 `package.json`에 `"type": "module"`이 있거나 `.mjs`/`.mts` 파일에서
+import해야 한다.
 
 ## 2. 한 줄
 
@@ -46,6 +46,13 @@ Node라면 마지막 줄 대신 `@hono/node-server`의 `serve({fetch: app.fetch,
 쓴다. Bun의 `idleTimeout`은 반드시 45 이상으로 둔다 — 기본값 10초는 정산 호출(최대
 35초)보다 짧아서, 서버가 자기 정산을 기다리다 먼저 끊는다.
 
+받을 주소를 환경변수로 주고 띄운다 — `PAY_TO=0x… bun run server.ts`. Node에서 `.ts`를
+바로 돌리려면 `npx tsx server.ts`를 쓴다.
+
+이것으로 페이월은 완성이다. 결제는 핸들러보다 먼저 정산되고, 같은 결제를 다시 제시하면
+두 번 정산하지 않고 답하며, 체인에서 다시 만든 헤더로는 자원을 받지 못한다(§6-1). 따로
+켤 것은 없다.
+
 옵션은 셋이 필수다.
 
 | 옵션 | 뜻 |
@@ -57,7 +64,7 @@ Node라면 마지막 줄 대신 `@hono/node-server`의 `serve({fetch: app.fetch,
 `facilitator`(기본 `https://facilitator.mapae.io`), `onSettled`(정산 콜백, §6),
 `extensions`(402 본문의 `extensions` 칸 — 확장 이름 → `{info, schema}` 맵이며 `info`가
 확장이 선언하는 내용, `schema`는 클라이언트가 에코할 형태를 기술하는 JSON Schema다.
-헤더에도 같이 실리니 작게), `paymentIdentifiers`(결제 식별자 바인딩, §6-1),
+헤더에도 같이 실리니 작게), `paymentIdentifiers`(결제 식별자 바인딩을 둘 곳, §6-1),
 `baseUrl`(§2-1)은 선택이다.
 
 ### 2-1. 경로가 여럿이면 — `createMapae`
@@ -94,7 +101,9 @@ Payment-Required: eyJ4NDAyVmVyc2lvbiI6Miwi…
  "accepts":[{"scheme":"exact","network":"eip155:91342","amount":"10000",
    "payTo":"0x…","asset":"0xcfeb694719A09caeb80798e2011298F29CDa4e92",
    "extra":{"assetTransferMethod":"erc7710","paymentFlow":"upfront",
-     "facilitatorAddresses":["0x…"],"delegationManager":"0x…"}}]}
+     "facilitatorAddresses":["0x…"],"delegationManager":"0x…"},
+   "maxTimeoutSeconds":60}],
+ "extensions":{"payment-identifier":{"info":{"required":false},"schema":{…}}}}
 ```
 
 사람과 `curl`에게 402는 정상이다. `network`는 GIWA Sepolia(`eip155:91342`),
@@ -105,6 +114,33 @@ Payment-Required: eyJ4NDAyVmVyc2lvbiI6Miwi…
 핸들러를 부른다. x402 v2 §6.1은 기본값 `authorization`(선제공·후정산)이 아닌 흐름을
 반드시 선언하게 하며, 미들웨어가 알아서 싣는다. `resource.url`은 요청이
 들어온 URL이고, `baseUrl`을 두었다면 그 주소 + 경로다.
+
+### 3-1. 한 번 직접 결제해 보기
+
+402가 나오면 결제 한 건을 끝까지 통과시켜 본다. 손님 역할은 저장소의
+`apps/delegated-agent`가 한다. [MCP 연결 가이드](mcp-guide.md) §2–3대로 권한을 서명하고
+`.env`를 채운 뒤, `SELLER_URL`만 자기 서버로 바꿔 경로를 넘긴다.
+
+```bash
+cd apps/delegated-agent
+SELLER_URL=http://127.0.0.1:3000 FACILITATOR_URL=https://facilitator.mapae.io bun run index.ts /api/report
+```
+
+```
+delegated agent 0x…
+target          http://127.0.0.1:3000/api/report
+limit           …
+402 → 0.01 mUSDC to 0x…
+OK
+transaction     0x…
+```
+
+출력의 `mUSDC`는 이 문서가 tUSDC라고 부르는 테스트 토큰의 온체인 심볼이다.
+
+`transaction`의 해시를 [탐색기](https://sepolia-explorer.giwa.io)에서 열면 지불 계정에서
+`payTo`로 간 이전 한 건이 보인다. `AGENT_ALLOWED_PAY_TO`를 설정해 두었다면 자기 `payTo`가
+그 목록에 있어야 에이전트가 서명한다. 실패 코드는 MCP 연결 가이드의 표와 이 문서 §9에서
+찾는다.
 
 ## 4. 매니페스트 — `/.well-known/mapae.json`
 
@@ -158,6 +194,7 @@ mapaePaywall({
         // receipt.transaction GIWA tx 해시 — https://sepolia-explorer.giwa.io/tx/<해시>
         // receipt.replayed    이 호출이 정산한 게 아니다 — facilitator가 자기 기록으로
         //                     답했거나, 결제 식별자 바인딩이 이미 남긴 결제로 답했다
+        // intent당 한 행 — 같은 결제를 다시 제시해 받아 갈 때도 불린다
         await ledger.insert(receipt);
     },
 });
@@ -173,71 +210,128 @@ mapaePaywall({
 "다른 호출이 이 일을 했다"로만 읽는다.
 
 정산 트랜잭션에는 위임 전체가 실려 있어서, 체인을 읽는 누구나 이미 정산된 결제의 헤더를
-다시 만들 수 있다. `paymentIdentifiers`를 주면 페이월이 이것을 막는다: facilitator가
-한 결제는 그 결제에 **가장 먼저 묶인** `payment-identifier`로만 더 나아간다. 이미 묶인
-결제를 다른 이름으로 낸 요청은 facilitator에 묻기 전에 `409 payment_identifier_settled`
+다시 만들 수 있다. 페이월이 이것을 막는다: 한 결제는 그 결제에 **가장 먼저 묶인**
+`payment-identifier`로만 더 나아간다. 이미 묶인 결제를 다른 이름으로 낸 요청은
+facilitator에 묻기 전에 `409 payment_identifier_settled`
 (`detail: payment_bound_to_earlier_identifier`)이고, 묶인 적 없는 결제를 facilitator가
 `replayed`로 답하면 `409 payment_identifier_settled`다. 식별자는 체인에 오르지 않고
 구매자의 것이 먼저 묶이기 때문이다. 식별자 없이 온 결제에는 페이월이 아무에게도 알리지
-않는 이름을 대신 묶으므로, 그 구매자는 첫 답만 받고 재시도는 받지 못한다. 바인딩을 주지
-않으면 이 검사는 없다.
+않는 이름을 대신 묶으므로, 그 구매자는 첫 답만 받고 재시도는 받지 못한다.
 
-**같은 가격·같은 `payTo`의 경로 둘을 두지 않는다.** 오퍼에는 경로가 들어 있지 않아,
-한 경로에서 산 헤더가 같은 오퍼의 다른 경로도 연다. 경로마다 가격을 다르게 하거나,
-`receipt.intent`를 장부와 대조해 한 번 쓴 결제를 거절한다.
+**결제 한 건은 요청 하나를 산다.** 오퍼에는 경로가 들어 있지 않아 같은 가격·같은
+`payTo`의 경로 둘은 오퍼가 같지만, 페이월이 결제를 요청 URL에 묶으므로 한 경로에서 낸
+결제로 다른 경로를 열지 못한다.
 
-### 6-1. 재시도가 두 번 청구되지 않게 — `paymentIdentifiers`
+핸들러가 정산 뒤에 던지면 손님은 그 오류와 함께 성공 영수증을 받는다 — 돈은 움직였고
+자원은 나가지 않았다. 같은 헤더를 같은 식별자로 다시 제시하면 정산 없이 핸들러가 다시
+돈다. `HEAD` 요청은 결제 헤더가 실려 있어도 정산하지 않고 오퍼로 답한다.
+
+### 6-1. 결제 식별자 바인딩 — `paymentIdentifiers`
 
 `receipt.intent`는 **서명된 리프 하나**의 이름이다. 손님의 에이전트가 답을 못 받고 다시
 낼 때는 새 리프로 서명하므로 intent가 달라지고, 그러면 장부의 한 행도 facilitator의
 기록도 두 시도를 같은 결제로 보지 못한다. 두 시도를 잇는 이름이 x402의
-`payment-identifier`다.
+`payment-identifier`다. 모든 페이월이 402에 이 확장을 광고하고, 실려 온 id를 읽어 그
+요청(지문)과 그 결제(intent)에 묶는다.
+
+**기본값은 메모리다.** 아무것도 주지 않으면 프로세스에 하나인 메모리 바인딩을 모든
+페이월이 함께 쓴다(최근 10만 건). 베낀 헤더는 이것으로 막힌다 — 재시작 뒤에도 그렇다. 처음 보는
+프로세스에 정산된 결제가 오면 facilitator가 그것을 재생으로 답하고, 방금 묶인 이름으로
+온 재생은 거절된다.
+
+메모리가 지키지 못하는 것은 둘이다. 첫 답을 못 받은 손님이 재시작 뒤에 같은 헤더를 다시
+내면, 낸 돈의 자원을 받지 못한다. 그리고 그 결제의 행을 잃은 프로세스에 지어낸 식별자로
+온 복사본은, 첫 제시가 우연히 미결(`/settle` 응답 유실)로 끝났다면 두 번째 제시에서 자원을
+받는다 — 프로세스는 그것을 손님의 미결 시도와 구별하지 못한다. 손님의 행을 가진 영속
+바인딩은 그 복사본을 facilitator에 묻기 전에 거절한다. 둘 다 지키려면 바인딩을 디스크나
+DB에 둔다.
 
 ```ts
-mapaePaywall({
-    payTo: PAY_TO,
-    price: "0.01",
-    description: "일일 리포트",
-    paymentIdentifiers: {
-        // id를 이 요청(지문)과 이 결제(intent)에 묶는다. 정산보다 먼저 불린다.
-        //   {kind: "new"}       — 처음 보는 id. 그대로 정산한다
-        //   {kind: "conflict"}  — 같은 id에 다른 요청이나 다른 리프 → 409.
-        //                         그 id로 이미 정산된 결제가 있으면 `settled`에 실어 준다
-        //   {kind: "settled"}   — 이미 낸 결제 → 다시 정산하지 않고 그 결과로 답한다
-        bind: (payment) => bindings.bind(payment),
-        // 정산이 성공한 뒤에만 불린다. 지불자와 해시를 남긴다
-        record: (settlement) => bindings.record(settlement),
-    },
-});
+import type {PaymentIdentifierBinding} from "@mapae/seller";
+
+const paymentIdentifiers: PaymentIdentifierBinding = {
+    // id를 이 요청(지문)과 이 결제(intent)에 묶는다. 정산보다 먼저 불린다.
+    //   {kind: "new", created}  — 그대로 정산한다. created는 이 호출이 행을 만들었을 때만
+    //                             true다. 같은 요청·같은 리프의 기존 행이면 false
+    //   {kind: "conflict"}      — 같은 id에 다른 요청이나 다른 리프 → 409.
+    //                             그 id로 이미 정산된 결제가 있으면 `settled`에 실어 준다
+    //   {kind: "settled"}       — 이미 낸 결제 → 다시 정산하지 않고 그 결과로 답한다
+    bind: (payment) => bindings.bind(payment),
+    // 아무도 청구되지 않고 끝난 시도의 행을 지운다. 페이월이 방금 만든, 정산되지 않은
+    // 행에만 불린다 — 같은 id의 요청이 모두 끝난 뒤에
+    release: (id) => bindings.release(id),
+    // 이 결제(intent)에 가장 먼저 묶인 id. 없으면 null. 묶인 순서로 답한다
+    first: (paymentIntentId) => bindings.first(paymentIntentId),
+    // 정산이 성공한 뒤에만 불린다. 지불자와 해시를 남긴다
+    record: (settlement) => bindings.record(settlement),
+};
+
+mapaePaywall({payTo: PAY_TO, price: "0.01", description: "일일 리포트", paymentIdentifiers});
 ```
 
-포트를 주면 페이월이 402에 확장을 광고하고 실려 온 id를 읽는다. 주지 않으면 광고하지도,
-읽지도 않는다 — 지킬 수 없는 약속은 하지 않는다. **저장은 디스크에 한다.** 프로세스와
-함께 죽는 가드는 가드가 아니다.
+`bindings`는 판매자의 저장소다. id마다 한 행이고, 칸은 지문·intent·묶인 순서, 그리고
+정산된 뒤의 지불자와 해시다. 네 메서드가 모두 필수이고, 값을 바로 돌려줘도 Promise로
+돌려줘도 된다 — SQLite든 Postgres든 Redis든 같은 포트다. 다섯째
+`delivered(paymentIntentId)`는 선택이다 — 그 결제로 산 것을 이미 내보냈다는 판매자 자신의
+기록이 있을 때 구현하면, 내보낸 결제는 정산된 행으로만 답한다.
 
 지문은 scheme·network·asset·금액·`payTo`·**자원 URL**·메서드를 sha256으로 접은 값이다.
 자원 URL은 오리진과 쿼리까지 포함한다 — 같은 경로라도 쿼리가 다르면 다른 요청이고,
 한 번 낸 값으로 다른 답을 받아 가지 못하게 하려면 그래야 한다.
 
 `bind`를 부르는 시점은 facilitator보다 **앞**이므로, 서명을 아직 아무도 확인하지 않은
-시도까지 한 행씩 생긴다. 그러니 **정산되지 않은 행을 지우는 길을 함께 두라**(나이 기준과
-개수 기준 둘 다). 정산된 행은 지우지 않는다 — 그 행이 재생 가드다.
+시도까지 한 행씩 생긴다. 직접 구현한다면 **정산되지 않은 행을 지우는 길을 함께 두라**(나이
+기준과 개수 기준 둘 다). 정산된 행은 지우지 않는다 — 지우면 그 손님의 재시도가 거절된다.
 
 id는 **서명되지 않는다.** 중간에 누가 바꿔 칠 수 있으므로 멱등성 힌트일 뿐 인증이 아니고,
 "이 손님이 맞는가"는 언제나 `receipt.intent`와 `receipt.payer`로 판단한다.
 
-**호스팅 상점(`apps/delegated-seller`)을 쓰고 있었다면**: 이 표가 들어오면서 저장소 스키마가
+바인딩은 **선착순**이다. 막는 것은 정산이 끝난 뒤 체인에서 다시 만든 헤더다 — 거기에는
+id가 없다. 정산되기 전에 헤더를 손에 넣은 쪽이 자기 id로 먼저 제시하면 그쪽이 먼저 묶이고,
+바인딩은 그것을 가려내지 못한다. 그 창은 leaf의 만료로 닫힌다 — 오퍼의
+`maxTimeoutSeconds`이고, `@mapae/seller`의 오퍼는 60초다(프로토콜 상한 300초).
+
+헤더를 **통째로**(id까지) 손에 넣은 쪽은 다르다. 구매자와 구별되지 않고, 정산 뒤에도
+저장된 결과로 자원을 받는다 — 만료가 이것을 닫지 않는다. 그래서 결제 헤더를 로그에
+남기거나 다른 origin으로 넘기지 않는 것은 판매자와 손님의 몫이고, 한 번만 내보낼 자원은
+`receipt.intent`로 중복 배송을 막는다.
+
+**호스팅 상점(`apps/delegated-seller`)을 쓰고 있었다면**: `payment_identifiers` 표가 들어오면서 저장소 스키마가
 7이 되었고, 이 빌드는 옛 파일을 마이그레이션하지 않고 거절한다(`… does not migrate — move
 the file aside`). 기존 sqlite 파일을 옆으로 치우고 다시 시드해야 하며, 판매자·상품·주문·
 티켓이 새로 만들어진다.
 
 ## 7. 공개 facilitator — `https://facilitator.mapae.io`
 
-| 경로 | 역할 |
-|---|---|
-| `GET /supported` | 어떤 체인·방식을 정산하는지. `eip155:91342`와 signer 주소가 돌아오면 정상 |
-| `POST /verify` | 위임 시뮬레이션. 아무것도 청구하지 않는다 |
-| `POST /settle` | 위임 실행(redeem)과 tUSDC 이전 브로드캐스트 |
+| 경로 | 인증 | 역할 |
+|---|---|---|
+| `GET /supported` | 없음 | 어떤 체인·방식을 정산하는지. `eip155:91342`와 signer 주소가 돌아오면 정상 |
+| `GET /health` | 없음 | 지금 결제를 받을 수 있는지. 받을 수 있으면 200, 아니면 503 |
+| `POST /verify` | 없음 | 위임 시뮬레이션. 아무것도 청구하지 않는다 |
+| `POST /settle` | 없음 | 위임 실행(redeem)과 tUSDC 이전 브로드캐스트 |
+
+`/verify`와 `/settle`은 같은 본문을 받는다. `paymentPayload`는 손님이 보낸 결제 헤더를
+디코드한 값이고, `paymentRequirements`는 판매자가 낸 오퍼의 `accepts` 항목이다.
+`@mapae/seller`가 이 호출을 대신 하므로 직접 부를 일은 미들웨어 없이 붙일 때뿐이다.
+
+```json
+{"x402Version": 2, "paymentPayload": {"…": "…"}, "paymentRequirements": {"…": "…"}}
+```
+
+| 경로 | 성공 | 거절 |
+|---|---|---|
+| `/verify` | `{"isValid": true, "payer": "0x…"}` | `{"isValid": false, "invalidReason": "delegation_rejected"}` |
+| `/settle` | `{"success": true, "transaction": "0x…", "network": "eip155:91342", "payer": "0x…"}` | `{"success": false, "transaction": "", "network": "eip155:91342", "errorReason": "delegation_rejected"}` |
+
+거절도 HTTP 200이다. 이유는 `invalidReason`·`errorReason`의 낱말 하나로 오고, 낱말마다
+할 일은 [기술자료 §3 에러 모델](tech/03-error-model.md)의 표에 있다. 실패 답 가운데
+`transaction`에 해시를 싣는 것은 `settlement_pending`과 채굴된 결과 둘
+(`settlement_reverted`, `vendor_not_credited`)이고, 이 둘에는 `payer`도 실린다. 앞선 호출이
+이미 처리한 결제에 대한 성공 답에는 `"replayed": true`가 더 붙는다.
+
+200의 예외는 하나다. 판정을 내리지 못한 `/verify` — 준비 검사 실패, 시뮬레이션 중 RPC
+무응답 — 는 503 `facilitator_not_ready`로 답한다. `/settle`은 같은 경우에도 200에
+`errorReason: "facilitator_not_ready"`다.
 
 - 인증이 없다. 어느 서버든 지금 바로 부를 수 있고, 등록도 키도 필요 없다.
 - 정산 tx의 가스는 마패의 relayer가 낸다. 판매자도 손님도 ETH가 필요 없다.
@@ -266,10 +360,10 @@ curl -s https://facilitator.mapae.io/supported
 | `402` (헤더 없음) | 결제 헤더가 없다 | 정상. 에이전트가 낼 차례다 |
 | `400 malformed_payment` | 헤더가 ERC-7710 결제가 아니거나, `payment-identifier`가 `[A-Za-z0-9_-]` 16–128자가 아니다. 영수증은 `invalid_payload`를 대고, 헤더 자체가 읽힌 경우에만 지불자를 댄다 | 에이전트 쪽 문제. `detail`이 사람이 읽을 이유를 말한다 |
 | `409 payment_identifier_conflict` | 이 `payment-identifier`가 이미 다른 요청에 묶여 있거나, 아직 정산되지 않은 결제에 묶여 있다(`detail`이 어느 쪽인지 말한다). **이 요청으로** 청구된 것은 없고 오퍼도 다시 싣지 않는다 | 에이전트는 새 id로 낸다. 같은 id로는 무엇을 내도 같은 답이다 |
-| `409 payment_identifier_settled` | 같은 요청인데 리프가 다르고, 그 id로는 이미 정산이 끝났다. 또는 이미 정산된 결제를 처음 낸 id 없이 다시 제시했다(`detail`이 `payment_bound_to_earlier_identifier`, `payment_already_delivered`, `replayed_without_identifier` 또는 `replayed_under_new_identifier`). 영수증이 저장된 지불자와 해시를 댄다 | 다시 내지 않는다. 해시를 탐색기에서 확인하고, 그 결제로 자원을 받으려면 **처음 낸 헤더 그대로** 다시 제시한다 |
+| `409 payment_identifier_settled` | 같은 요청인데 리프가 다르고, 그 id로는 이미 정산이 끝났다. 또는 이미 정산된 결제를 처음 낸 id 없이 다시 제시했다(`detail`이 `payment_bound_to_earlier_identifier`, `payment_already_delivered`, `replayed_without_identifier` 또는 `replayed_under_new_identifier`). 리프가 다른 경우의 영수증은 저장된 지불자와 해시를, `replayed_*`는 facilitator가 알려 준 해시를 대고, 나머지는 해시 없이 이 요청이 주장한 지불자를 댄다 | 다시 내지 않는다. 그 결제로 자원을 받으려면 **처음 낸 헤더 그대로**, 처음의 식별자로 다시 제시한다. 같은 식별자의 요청이 겹쳐도 `replayed_under_new_identifier`가 올 수 있다 — 앞선 요청이 답한 뒤 다시 제시한다 |
 | `503 facilitator_unavailable` | `/supported` 또는 `/verify`에 닿지 못했거나, facilitator가 결제를 보지 않았다 — 요청 제한, 또는 실패한 준비 검사 — `/verify`든 `/settle`이든. 청구된 것은 없다 | `curl -s https://facilitator.mapae.io/supported`로 확인하고 같은 결제로 다시 시도 |
 | `402` (오퍼 재발행) | facilitator가 위임을 거절했거나(만료, 한도 초과, 상한 10.00 초과, 오퍼 불일치), 아무도 청구되지 않은 정산 실패다. 새 leaf로 다시 낼 수 있으므로 오퍼를 다시 싣는다 | 손님의 위임을 확인. 가격이 상한 안인지 확인 |
-| `504 settlement_unknown` | 결과가 확정되지 않았다 — 응답 유실, `settlement_pending`, `unexpected_settle_error`, 또는 채굴 실패 낱말이 아닌 사유로 해시를 댄 실패. **청구됐을 수 있다** | 영수증 헤더의 tx를 탐색기에서 확인. 에이전트에게 다시 서명시키지 않는다 |
+| `504 settlement_unknown` | 결과가 확정되지 않았다 — 응답 유실, `settlement_pending`, `unexpected_settle_error`, 또는 채굴 실패 낱말이 아닌 사유로 해시를 댄 실패. **청구됐을 수 있다** | 영수증 헤더의 tx를 탐색기에서 확인한다. 손님이 **처음 낸 헤더 그대로**(같은 `payment-identifier`로) 다시 제시하는 것은 안전하다 — facilitator가 같은 결제로 알아보고 두 번 정산하지 않는다. 헤더에 `payment-identifier`가 실려 있었다면 그 결제의 결과로 답하고, id 없이 낸 결제였거나 그 사이 판매자 서버가 메모리 바인딩을 잃었다면(재시작) `409 payment_identifier_settled`로 답한다. 어느 쪽도 다시 청구하지 않는다. 에이전트에게 새로 서명시키지는 않는다 |
 | `502 settlement_misdirected` | 정산이 채굴됐지만 `payTo`가 아닌 곳을 채웠다. **청구됐을 수 있다** | 영수증 헤더의 tx를 탐색기에서 확인. 오퍼를 다시 주지 않는다 |
 | `404` | 페이월 뒤에 핸들러가 없다 | 미들웨어는 아무도 안 받는 경로에 값을 매기지 않는다. 라우트를 확인 |
 
@@ -293,6 +387,12 @@ facilitator가 오퍼와 어긋나는 `accepted`에 답하는 낱말이기도 �
 402 칸에 닿을 수 있는 낱말은 모두 "브로드캐스트 전에 거절됐다"고 주장하는데 해시는 그래도
 무언가 나갔다고 말하기 때문이다. 예외는 `settlement_reverted` 하나로, 채굴된 revert라
 자산이 움직이지 않았다.
+
+`503`이 계속되면 서버 로그를 본다 — facilitator가 답하지 않았는지, GIWA를 정산하지 않는
+facilitator인지 `[mapae] facilitator …` 한 줄로 남는다. 공개 facilitator는 `/verify`와
+`/settle`을 호출한 서버 주소당 시간당 600건(결제 한 건이 두 번 부르므로 약 300건의 결제)으로
+제한하므로, 원격 판매자가 넘기는 결제는
+손님이 몇 명이든 판매자 서버 주소 하나로 세어진다.
 
 부팅이 `payTo must be…`, `price must be…`, `description must not be empty`,
 `facilitator must use HTTPS…`, `baseUrl must be an origin…`으로 멈추면 옵션 값의

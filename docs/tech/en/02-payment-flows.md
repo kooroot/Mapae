@@ -122,8 +122,8 @@ fields it names instead of enumerating the object's keys, so that entry is ignor
 than refused. `/supported`'s identically named `extensions` is a different thing: the
 **list** of extensions the facilitator supports, which today is empty.
 
-**`payment-identifier` is an idempotency key, not authentication.** Give the paywall a
-binding store and the 402 advertises this extension; the client then puts a fresh id
+**`payment-identifier` is an idempotency key, not authentication.** Every paywall's 402
+advertises this extension; the client then puts a fresh id
 (`pay_` plus 16 random bytes in hex) in its payload envelope, one per payment. **Before**
 settling, the seller binds that id to the request fingerprint — scheme, network, asset,
 amount, payTo, resource URL and method folded with sha256 — and to the payment intent. The
@@ -135,8 +135,10 @@ so neither the facilitator's intent journal nor the shop's orders table can see 
 attempts as one payment, and the identifier is the only name that spans them. That name is
 not signed, though — a man in the middle can rewrite it — so it is an idempotency hint and
 never authentication, and every safety decision is still made alongside the
-signature-derived intent. A seller that supplies no binding neither advertises the
-extension nor reads an id that arrives: promise only what you can keep.
+signature-derived intent. A seller that names no place for the bindings keeps them in
+process memory. That still refuses a copied header, across a restart too; what a restart
+takes is the retry of a buyer whose first answer was lost, and a seller that wants to keep
+that puts the bindings on disk.
 
 There are four verdicts. An unseen id settles the usual way. The same request and the same
 leaf under an id that already settled is answered from the stored payer and hash **without

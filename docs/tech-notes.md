@@ -149,8 +149,8 @@ kind까지 예외 없이 흐름을 선언한다.
 헷갈리는 `/supported`의 `extensions`는 다른 것이다 — 퍼실리테이터가 지원하는 확장의
 **목록**이고, 오늘은 빈 배열이다.
 
-**`payment-identifier`는 멱등성 키지 인증이 아니다.** 판매자가 페이월에 바인딩 저장소를
-주면 402가 이 확장을 광고하고, 클라이언트는 결제마다 새 id(`pay_` + 16바이트 hex)를
+**`payment-identifier`는 멱등성 키지 인증이 아니다.** 모든 페이월의 402가 이 확장을
+광고하고, 클라이언트는 결제마다 새 id(`pay_` + 16바이트 hex)를
 페이로드 봉투에 싣는다. 판매자는 정산 **앞에서** 그 id를 요청 지문(scheme·network·asset·
 금액·payTo·자원 URL·메서드를 sha256으로 접은 것)과 결제 intent에 묶는다. 자원 URL은
 오리진과 쿼리까지다 — 경로만 접으면 `/report?ticker=A`로 낸 헤더가 `?ticker=B`에서 저장된
@@ -159,8 +159,9 @@ kind까지 예외 없이 흐름을 선언한다.
 때문이다 — intent가 달라지므로 퍼실리테이터의 intent 장부도, 상점의 주문 표도 두 시도를
 같은 결제로 보지 못한다. 식별자는 그 둘을 잇는 유일한 이름이다. 다만 그 이름은 서명되지
 않는다: 중간자가 바꿔 칠 수 있으므로 멱등성 힌트일 뿐 인증이 아니고, 안전 판정은 언제나
-서명에서 파생된 intent와 함께 내린다. 바인딩을 주지 않은 판매자는 확장을 광고하지도,
-실려 온 id를 읽지도 않는다 — 지킬 수 없는 약속은 하지 않는다.
+서명에서 파생된 intent와 함께 내린다. 바인딩을 둘 곳을 주지 않은 판매자는 프로세스
+메모리에 둔다. 베낀 헤더는 그것으로도 재시작 뒤까지 막히고, 재시작이 가져가는 것은 첫
+답을 못 받은 구매자의 재시도다 — 그것까지 지키는 판매자가 디스크에 둔다.
 
 판정은 넷이다. 처음 보는 id는 지금 경로대로 정산한다. 같은 요청·같은 리프인데 이미
 정산된 id는 **다시 정산하지 않고** 저장된 지불자·해시로 답한다(성공 영수증의 `replayed`가
@@ -665,6 +666,26 @@ revert(노드가 `-32000`으로 보고해 viem에 revert 데이터가 없는 `Ex
 `budget_exhausted`·`payer_budget_exhausted`도 §9 밖이고, 위임이 아니라 우리 릴레이어의
 하루가 거절한 것이다.
 
+### 낱말마다 할 일
+
+facilitator를 직접 부르는 쪽이 낱말 하나를 받았을 때 무엇을 해야 하는지다. 거절은 HTTP
+200 본문에 낱말로 실려 온다. 예외는 하나로, `/verify`의 `facilitator_not_ready`는 503이고
+본문에 같은 낱말이 있다. 상태 코드가 아니라 낱말로 갈린다.
+
+| 낱말 | 청구됐는가 | 할 일 |
+|---|---|---|
+| `invalid_x402_version` · `unsupported_scheme` · `invalid_network` · `invalid_payment_requirements` | 아니오 | `paymentRequirements`의 오퍼가 이 facilitator가 받는 오퍼가 아니다 — 서명은 보지 않았다. 요청이 판매자의 402 오퍼를 그대로, `x402Version` 2로 싣고 있는지 확인한다. 그대로라면 판매자가 오퍼를 고쳐야 한다(자산, `payTo`, `maxTimeoutSeconds` 1–300, 건당 상한 이하의 금액, redeemer 목록의 이 facilitator, GIWA Sepolia, `exact`/`erc7710`) |
+| `invalid_payload` | 아니오 | 요청을 고친다 — `accepted`는 오퍼와 정확히 같아야 하고, `delegator`는 서명된 루트의 지불자여야 한다 |
+| `delegation_rejected` | 아니오 | 체인이 이 위임을 시뮬레이션에서 받아들이지 않았다. 이유는 답에 실리지 않는다 — 한도·총액 소진, leaf나 권한의 만료, 회수, 지불 계정의 토큰 잔액 부족, 다른 redeemer나 수취인을 가리키는 leaf, facilitator의 가스 상한 초과가 모두 이 낱말이다. 해당하는 것을 고친 뒤 새 leaf로 낸다(한도가 원인이면 주기가 돌아오거나 권한을 다시 서명한 뒤) |
+| `invalid_transaction_state` | 앞선 정산의 결과를 따른다 | 이 leaf의 정산은 이미 온체인에서 실패로 끝났고 같은 leaf로는 다시 낼 수 없다. 같은 본문으로 `/settle`을 불러 앞선 결과를 받는다 — `settlement_reverted`면 새 leaf로 내고, `vendor_not_credited`면 다시 내지 않는다 |
+| `rate_limited` · `facilitator_not_ready` | 아니오 | 판정이 내려지지 않았고 아무것도 브로드캐스트되지 않았다. 같은 결제를 그대로 다시 보낸다 — `facilitator_not_ready`는 잠시 뒤, `rate_limited`는 주소당 한 시간 창이 지난 뒤 |
+| `budget_exhausted` · `payer_budget_exhausted` | 아니오 | 릴레이어의 그날 가스 예산에 이 결제가 들어갈 자리가 없다 — `budget_exhausted`는 하루 전체, `payer_budget_exhausted`는 이 지불자의 몫이다(다른 지불자는 영향이 없다). 예산은 UTC 날짜가 바뀌면 새로 열리고, 진행 중인 정산이 예약보다 적게 끝나면 그 전에도 자리가 난다 |
+| `unexpected_verify_error` | 아니오 | facilitator 쪽 결함이다. 같은 결제를 그대로 다시 보낸다. 그 사이 leaf가 만료되면 새로 서명한다 |
+| `unexpected_settle_error` | 이 facilitator에서는 아니오 | 브로드캐스트 전에 난 facilitator 쪽 결함이다. 같은 결제를 그대로 다시 보낸다. 그 사이 leaf가 만료되면(`delegation_rejected`) 새 leaf를 서명해도 안전하다 — 이 facilitator는 앞선 leaf로 아무것도 보내지 않았다 |
+| `settlement_pending` | 모른다 — 청구됐을 수 있다 | `transaction`의 해시를 탐색기에서 확인하거나, 같은 본문으로 `/settle`을 다시 부른다. 같은 결제는 두 번 정산되지 않는다 — 결과가 나왔으면 원래 거래의 결과로, 아직이면 다시 `settlement_pending`으로 답한다. 그 거래가 채굴될 수 없다고 확정된 뒤라면 새 시도로 처리되어 만료된 leaf는 `delegation_rejected`를 받는다(청구되지 않았고, 이때는 새 leaf가 안전하다). 그 답을 받기 전에는 새 leaf를 서명하지 않는다 |
+| `settlement_reverted` | 아니오 — 채굴된 revert라 자산이 움직이지 않았다 | 해시로 확인한 뒤 새 leaf로 낸다 |
+| `vendor_not_credited` | 그럴 수 있다 | 채굴됐지만 `payTo`가 받지 못했다. 해시를 확인하고, 다시 내지 않는다 |
+
 ### 상태 부재의 판정 규칙
 
 가드 코드 전반에 다음 규칙을 적용한다: **읽지 못했거나 존재하지 않는 값이 판정
@@ -718,7 +739,7 @@ revert(노드가 `-32000`으로 보고해 viem에 revert 데이터가 없는 `Ex
 |---|---|---|---|
 | `400 malformed_payment` | 헤더가 크거나 파싱 불가·ERC-7710 아님, 또는 실려 온 `payment-identifier`가 형식에 어긋남 | 아니오 — 고칠 곳이 헤더 안에 있다 | `invalid_payload`, `transaction: ""`, 그리고 헤더 자체가 읽힌 경우에만 지불자 |
 | `409 payment_identifier_conflict` | 같은 `payment-identifier`에 다른 지문(다른 자원·값·메서드), 또는 아직 정산되지 않은 id에 다른 리프 | 아니오 — 이 id로는 무엇을 내도 같은 답이다 | 그 낱말과 지불자, `transaction: ""`. 이 요청으로 청구된 것은 없다 |
-| `409 payment_identifier_settled` | 같은 지문에 다른 리프인데, 그 id로는 이미 정산이 끝났다 | 아니오 — 그 이름으로는 이미 냈다 | 그 낱말과 **저장된** 지불자, 그리고 해시가 있으면 해시 |
+| `409 payment_identifier_settled` | 같은 지문에 다른 리프인데 그 id로는 이미 정산이 끝났다. 또는 이미 돈이 움직인 결제를 처음 묶인 id가 아닌 이름으로(혹은 id 없이) 다시 제시했다 | 아니오 — 그 결제는 이미 냈다 | 그 낱말. 리프가 다른 경우는 **저장된** 지불자와 해시, 재생으로 답한 경우는 퍼실리테이터가 알려 준 해시, 그 밖은 해시 없이 이 요청이 주장한 지불자 |
 | `503 facilitator_unavailable` | `/supported` 미도달, `/verify`·`/settle`이 `rate_limited`·`facilitator_not_ready`, `/verify`가 `unexpected_verify_error` | 아니오 — 같은 결제를 나중에 다시 내면 된다 | 그 낱말과 지불자. 단 헤더를 아예 안 보낸 요청에는 영수증 없음 |
 | `402` + 오퍼 | `/verify` 거절, 또는 아무도 청구되지 않은 `/settle` 실패(예산 낱말, 그리고 해시와 함께 오는 `settlement_reverted` — 채굴된 revert라 자산이 움직이지 않았다) | **예** — 새 leaf로 낼 수 있다 | 그 낱말과 지불자 |
 | `504 settlement_unknown` | `/settle` 결과를 모른다: 응답 유실, `settlement_pending`, `unexpected_settle_error`, payer 불일치, 그리고 **해시를 댄 실패의 낱말이 채굴 실패 낱말이 아닐 때** | 아니오 — 청구됐을 수 있다 | `settlement_pending`, 지불자, 그리고 해시가 있으면 해시 |

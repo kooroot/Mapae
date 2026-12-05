@@ -86,6 +86,27 @@ offer needs. `budget_exhausted` and `payer_budget_exhausted`, the
 day's gas budget, are outside §9 too: what refused was our relayer's day, not the
 delegation.
 
+## What to do with each word
+
+What a caller that talks to the facilitator directly should do on receiving one word. A
+refusal arrives as HTTP 200 with the word in the body — with one exception: `/verify`
+answers `facilitator_not_ready` as a 503 whose body still carries the word. Branch on the
+word, not on the status code.
+
+| Word | Charged? | What to do |
+|---|---|---|
+| `invalid_x402_version` · `unsupported_scheme` · `invalid_network` · `invalid_payment_requirements` | No | The offer in `paymentRequirements` is not one this facilitator serves — the signature was not examined. Make sure the request carries the seller's 402 offer unchanged and `x402Version` 2; if it does, the seller has to fix the offer (asset, `payTo`, `maxTimeoutSeconds` 1–300, an amount at or under the per-payment ceiling, this facilitator listed as a redeemer, GIWA Sepolia, `exact`/`erc7710`) |
+| `invalid_payload` | No | Fix the request — `accepted` must equal the offer exactly, and `delegator` must be the payer of the signed root |
+| `delegation_rejected` | No | The chain would not redeem the delegation as simulated. The answer does not say why: the cap or lifetime total is used up, the leaf or permission expired, the permission was revoked, the payer account lacks the token balance, the leaf names a different redeemer or recipient, or the redemption costs more gas than the facilitator allows — all are this word. Fix the one that applies, then pay with a new leaf (after the period resets or the permission is re-signed, if a limit was the cause) |
+| `invalid_transaction_state` | As the earlier settlement says | This leaf's settlement already ended on chain as a failure, and the same leaf cannot be paid again. Call `/settle` with the same body to get the earlier result: if it is `settlement_reverted`, pay with a new leaf; if it is `vendor_not_credited`, do not pay again |
+| `rate_limited` · `facilitator_not_ready` | No | No verdict was formed and nothing was broadcast. Send the same payment again, unchanged — shortly for `facilitator_not_ready`; for `rate_limited`, once the one-hour window per client address has passed |
+| `budget_exhausted` · `payer_budget_exhausted` | No | The relayer's gas budget for the day has no room for this payment — the whole day for `budget_exhausted`, this payer's share of it for `payer_budget_exhausted` (other payers are unaffected). The budget is new when the UTC date changes, and room can return sooner as in-flight settlements finish under their reservation |
+| `unexpected_verify_error` | No | A fault on the facilitator's side. Send the same payment again, unchanged. If the leaf expires first, sign a new one |
+| `unexpected_settle_error` | Not on this facilitator | A fault on the facilitator's side before anything was broadcast. Send the same payment again, unchanged. If the leaf expires first (`delegation_rejected`), a new leaf is safe — this facilitator sent nothing for the old one |
+| `settlement_pending` | Unknown — it may have been | Look up the hash in `transaction` on the explorer, or call `/settle` again with the same body. The same payment is never settled twice: the answer is the original transaction's result once it is known, and `settlement_pending` again while it is not. If the facilitator has established that the transaction can never be mined, the call is treated as a fresh attempt, which for an expired leaf is `delegation_rejected` (not charged; a new leaf is then safe). Until one of those answers arrives, do not sign a new leaf |
+| `settlement_reverted` | No — a mined revert, no asset moved | Confirm with the hash, then pay with a new leaf |
+| `vendor_not_credited` | Possibly | It was mined but `payTo` was not credited. Check the hash, and do not pay again |
+
 ## How absent state is judged
 
 One rule applies across the guard code: **a value that could not be read, or
@@ -145,7 +166,7 @@ established" becomes a double payment. The seller's ladder says which in its sta
 |---|---|---|---|
 | `400 malformed_payment` | the header is oversized, unparseable, not ERC-7710, or carries a `payment-identifier` of the wrong shape | No — what to fix is inside the header | `invalid_payload`, `transaction: ""`, and the payer only when the header itself parsed |
 | `409 payment_identifier_conflict` | the same `payment-identifier` under a different fingerprint (another resource, price or method), or a different leaf under an id that has not settled | No — every payment under this id gets the same answer | that word and the payer, `transaction: ""`. Nothing was charged for this request |
-| `409 payment_identifier_settled` | the same fingerprint with a different leaf, under an id that already settled | No — that name has already paid | that word, the **stored** payer, and the hash when there is one |
+| `409 payment_identifier_settled` | the same fingerprint with a different leaf, under an id that already settled; or a payment that has already moved money, presented again under a name other than the one first bound to it, or under none | No — that payment has already been made | that word. With a different leaf, the **stored** payer and hash; when answered as a replay, the hash the facilitator reported; otherwise the payer this request claimed and no hash |
 | `503 facilitator_unavailable` | `/supported` out of reach; `/verify` or `/settle` answered `rate_limited` or `facilitator_not_ready`; `/verify` answered `unexpected_verify_error` | No — the same payment may be presented again later | that word and the payer — except for a request that sent no header at all, which gets none |
 | `402` + offer | `/verify` refused, or a `/settle` failure that charged nobody (a budget word, and `settlement_reverted` even with a hash — a mined revert moved no asset) | **Yes** — a new leaf can pay | that word and the payer |
 | `504 settlement_unknown` | the `/settle` outcome is unknown: answer lost, `settlement_pending`, `unexpected_settle_error`, payer mismatch, and **a failure that names a hash under a word that is not a mined-failure word** | No — the buyer may be charged | `settlement_pending`, the payer, and the hash when there is one |

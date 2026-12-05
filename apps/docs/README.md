@@ -14,7 +14,7 @@ GitBook에서 커스텀 도메인은 유료 기능이고, 그 유료 도메인�
 
 새로운 진실의 출처는 없다. 무엇을 어떤 순서로 싣는지는 `docs/SUMMARY.md`가 정하고,
 기술 문서 챕터는 여전히 `gitbook:build`가 `docs/tech-notes.md`에서 생성하며
-`check:gitbook`이 바이트 단위로 검증한다. 여기서는 그 마크다운을 HTML로 바꾸기만 한다.
+`check:gitbook`이 바이트 단위로 검증한다. 여기서는 그 마크다운을 HTML로 바꾸고, 같은 원문을 `.md` 주소로 함께 싣는다.
 
 ## Worker가 둘인 이유
 
@@ -38,7 +38,7 @@ GitBook에서 커스텀 도메인은 유료 기능이고, 그 유료 도메인�
 ```bash
 # 저장소 루트에서
 bun run build:docs          # apps/docs/dist 생성
-bun run test:docs           # 33 테스트 — URL 맵, 링크 해석, 렌더, 리다이렉트
+bun run test:docs           # 35 테스트 — URL 맵, 링크 해석, 렌더, 리다이렉트
 bun run deploy:docs         # 빌드 후 docs.mapae.io 배포
 bun run deploy:docs:legacy  # gitbook.mapae.io 리다이렉트 Worker 배포 (호스트 갱신 때만)
 ```
@@ -60,6 +60,8 @@ bun run deploy:docs:legacy  # gitbook.mapae.io 리다이렉트 Worker 배포 (�
 ## 빌드 산출물
 
 - 페이지마다 `<url>/index.html` — 확장자 없는 주소가 리라이트 규칙 없이 풀린다.
+- 페이지마다 `<url>.md`(루트는 `index.md`) — 상대 링크를 게시 주소로 바꾼 원문 마크다운.
+- `llms.txt` — 전체 페이지의 마크다운 주소 목록.
 - `_headers` — CSP는 `script-src 'self'`. Mermaid를 CDN 대신 설치된 패키지의 ESM entrypoint에서
   Bun으로 분할 빌드한다. 다이어그램이 화면 근처에 올 때 해당 렌더러만 불러온다. 폰트(Pretendard 동적 서브셋 92개, IBM Plex Mono)도 같다.
 - `404.html`, `robots.txt`, `sitemap.xml`.
