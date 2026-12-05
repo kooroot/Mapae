@@ -27,11 +27,28 @@ const SUPPORTED = {
     ],
 };
 
+const PAYER = "0x5000000000000000000000000000000000000001";
+const TX = `0x${"ab".repeat(32)}`;
+let settlements = 0;
+
+// /verify and /settle accept whatever they are sent: what is under test is the paywall
+// running under node — its ladder and its own bindings — not the facilitator's judgement.
 const stub = createServer((request, response) => {
-    if (request.method === "GET" && request.url === "/supported") {
+    const answer = (body) => {
         response.writeHead(200, {"content-type": "application/json"});
-        response.end(JSON.stringify(SUPPORTED));
-        return;
+        response.end(JSON.stringify(body));
+    };
+    if (request.method === "GET" && request.url === "/supported") return answer(SUPPORTED);
+    if (request.method === "POST" && request.url === "/verify") return answer({isValid: true, payer: PAYER});
+    if (request.method === "POST" && request.url === "/settle") {
+        settlements += 1;
+        return answer({
+            success: true,
+            network: "eip155:91342",
+            payer: PAYER,
+            transaction: TX,
+            ...(settlements > 1 ? {replayed: true} : {}),
+        });
     }
     response.writeHead(404);
     response.end();
@@ -71,6 +88,28 @@ try {
         `resource.url honours baseUrl (${offer.resource?.url})`,
     );
     check(typeof unpaid.headers.get("Payment-Required") === "string", "Payment-Required header is set");
+
+    // A paid request, with the binding the paywall keeps by itself. The header is the
+    // shape the paywall reads; the stub above stands in for the signature check.
+    const header = (extensions) =>
+        Buffer.from(
+            JSON.stringify({
+                x402Version: 2,
+                accepted,
+                payload: {delegationManager: DELEGATION_MANAGER, delegator: PAYER, permissionContext: "0x1234"},
+                ...(extensions ? {extensions} : {}),
+            }),
+        ).toString("base64");
+    const pay = (value) =>
+        app.request("http://127.0.0.1:3000/s/demo-cafe/americano", {headers: {"Payment-Signature": value}});
+    const named = header({"payment-identifier": {info: {id: "pay_node_smoke_identifier_0001"}}});
+    const paid = await pay(named);
+    check(paid.status === 200, `a paid request is served (got ${paid.status})`);
+    check(typeof paid.headers.get("Payment-Response") === "string", "Payment-Response header is set");
+    const again = await pay(named);
+    check(again.status === 200 && settlements === 1, `the same payment again is served without settling twice (${again.status}, ${settlements} settlement)`);
+    const copied = await pay(header());
+    check(copied.status === 409, `the same payment without its identifier is refused (got ${copied.status})`);
 
     const manifest = await app.request(`http://127.0.0.1:3000${MAPAE_MANIFEST_PATH}`);
     check(manifest.status === 200, `manifest answers 200 (got ${manifest.status})`);

@@ -25,7 +25,6 @@ import {
     type Erc7710PaymentPayload,
     type Erc7710PaymentRequirements,
     type Erc7710SupportedPayload,
-    type PaymentExtension,
     type PaymentRequired,
     type SettleResponse,
 } from "@mapae/shared";
@@ -75,9 +74,9 @@ export interface SettlementReceipt {
     /** GIWA transaction hash, when the facilitator reported one. */
     transaction?: Hex;
     /**
-     * True when the facilitator answered out of its own record of this intent rather than
-     * performing the settlement in this call — an earlier attempt's outcome, or a
-     * concurrent call's, replayed onto this answer.
+     * True when this call settled nothing: the facilitator answered out of its own record of
+     * this intent — an earlier attempt's outcome, or a concurrent call's — or the paywall
+     * answered from the identifier binding without asking the facilitator at all.
      *
      * **Not a delivery gate.** When a first attempt ends `settlement_pending` and a later
      * call finishes the claim, every successful answer for that intent is marked, so a
@@ -90,91 +89,98 @@ export interface SettlementReceipt {
 }
 
 /**
- * 왜 같은 id에 다른 결제가 오면 거절하는지 — {@link PaymentIdentifierBinding}이 답하는 것.
+ * Why a second payment under an id already bound is refused — what
+ * {@link PaymentIdentifierBinding.bind} answers.
  *
- * `fingerprint`는 사양 "Request Binding"이 열거한 항목을 정규화해 접은 값이고,
- * `paymentIntentId`는 서명에서 파생된 이 결제의 고유 키다. 둘 다 비교하는 이유가 다르다:
- *
- * - 지문이 다르면 클라이언트가 같은 멱등성 키로 **다른 요청**을 했다. 사양이 409를 요구하는
- *   바로 그 경우다 — 캐시된 결과를 주면 사지 않은 것을 배송하는 것이고, 새로 정산하면 그
- *   id에 두 개의 결제가 생긴다.
- * - 지문이 같아도 intent가 다르면 **다른 leaf**다. 같은 상품을 같은 가격에 사려는 새 서명이고,
- *   앞선 시도의 정산 결과를 모르는 채 이것을 정산하면 두 번 청구된다. 첫 시도가
- *   `settlement_pending`으로 끝났을 때 정확히 이 모습이 온다 — 그 결제는 청구됐을 수 있고,
- *   그 사실을 아는 유일한 방법은 앞선 intent를 다시 물어보는 것이다. 그래서 이것도 conflict다.
+ * - `fingerprint` — the client used one idempotency key for a **different request**. This
+ *   is the case the spec answers 409: serving the cached result would deliver something
+ *   that was not bought, and settling would put two payments under one id.
+ * - `payment_intent` — the same request under a **different leaf**: a new signature for the
+ *   same thing. Settling it without knowing how the earlier attempt ended would charge
+ *   twice, and this is exactly what arrives after a first attempt ended
+ *   `settlement_pending`.
  */
 export type PaymentIdentifierConflict = "fingerprint" | "payment_intent";
 
-/** 한 결제 식별자에 남은 정산 결과 — 저장된 영수증을 다시 세울 만큼만. */
+/**
+ * One x402 extension as a 402 publishes it: `info` is what the extension declares, `schema`
+ * an optional JSON Schema for what a client echoes back.
+ *
+ * Declared here rather than re-exported: this package's types must resolve from `hono` and
+ * `viem` alone, and the workspace package the shape comes from is not published.
+ */
+export interface PaymentExtension {
+    info: unknown;
+    schema?: unknown;
+}
+
+/** A binding answers from memory or from a remote store alike, so every method may be async. */
+type MaybePromise<T> = T | Promise<T>;
+
+/** The settlement kept on a bound identifier — enough to rebuild the stored receipt. */
 export interface RecordedPayment {
-    /** 퍼실리테이터가 확인한 지불자. 이 호출이 주장한 delegator가 아니다. */
+    /** The payer the facilitator confirmed, not the delegator a later call claims. */
     payer: Address;
     transaction?: Hex;
 }
 
 export type PaymentIdentifierBindResult =
-    /** `created`: 이 호출이 그 행을 만들었는가. 앞선 시도가 남긴 행이면 false다. */
+    /**
+     * Settle the usual way. `created` is true only when **this call** inserted the row; an
+     * existing unsettled row with the same fingerprint and intent answers `created: false`.
+     * It is load-bearing: a replayed settlement is refused under a row its own request
+     * created, so a binding that always answers `true` refuses every buyer's retry.
+     */
     | {kind: "new"; created: boolean}
+    /** The same payment already settled under this id: serve it from `settled`. */
     | {kind: "settled"; settled: RecordedPayment}
     | {
           kind: "conflict";
           reason: PaymentIdentifierConflict;
           /**
-           * 이 **id**가 이미 정산한 결제. 거절당한 이 시도의 이야기가 아니다 — 그 시도는
-           * 무엇이든 정산하지 않았다.
-           *
-           * `null`이면 이 이름으로 움직인 돈이 아직 없다는 뜻이고, 값이 있으면 있다는
-           * 뜻이다. 판매자가 이 둘을 구별하지 못하면 409의 영수증이 "아무것도 청구되지
-           * 않았다"고 말하게 되는데, `payment_intent` 충돌은 첫 시도가
-           * `settlement_pending`으로 끝난 구매자가 다시 낼 때 오는 모습이라 그 말이 곧
-           * "새 id로 다시 내라" — 즉 두 번째 결제 — 로 읽힌다.
+           * What this **id** has already settled, or `null` when no money has moved under
+           * it. It is not about the refused attempt, which settled nothing; it is what lets
+           * the 409 say "you may already have been charged" instead of "pay again".
            */
           settled: RecordedPayment | null;
       };
 
 /**
- * 내구성 있는 (결제 식별자 → 결제) 바인딩. 주면 `payment-identifier` 확장이 살아난다.
+ * Where (payment identifier → payment) bindings are kept. Every paywall has one; without
+ * one of your own it is {@link memoryPaymentIdentifiers}. One row per id, holding the
+ * fingerprint, the payment intent, the order it was bound in and — once settled — the payer
+ * and transaction hash. Every method may answer directly or with a Promise.
  *
- * 프로세스 기억이 아니라 디스크여야 한다. 재시작으로 사라지는 가드는 가드가 아니고, 이
- * 바인딩이 막는 사고는 바로 재시작·타임아웃 뒤에 일어난다 — 첫 답을 못 받은 구매자가 다시
- * 내는 순간이다. `apps/delegated-seller`가 `@mapae/store`의 `payment_identifiers` 테이블로
- * 이것을 구현한다.
+ * `bind` runs **before** anything is settled and pins the id to this payment, so a
+ * different leaf arriving under it is a conflict at once; `record` runs **after** a
+ * settlement succeeded. A failed or undecided attempt records nothing.
  *
- * 두 메서드는 한 결제의 앞과 뒤다. `bind`는 정산 **전에** 불려 그 id를 이 결제에
- * 못박고(그래서 동시에 도착한 다른 leaf가 곧바로 conflict가 된다), `record`는 정산이
- * 성공한 **뒤에** 결과를 그 행에 남긴다. 실패·미결에서는 기록하지 않는다: 그 id는 아직
- * 결과가 없고, 같은 헤더를 다시 제시하면 퍼실리테이터의 저널이 답한다.
+ * The identifier is also the proof of a re-presentation. A settlement's calldata carries the
+ * whole delegation, so anyone reading the chain can rebuild a settled payment's header; the
+ * identifier is never on chain, and the buyer's is bound before there is a transaction to
+ * copy. A settlement the facilitator answers as `replayed` is therefore served only under
+ * the id **first bound** to that payment. A payment that arrives without an identifier is
+ * bound under a random name nobody is told, so no later id is ever first for it — that
+ * buyer's first answer goes out, and a re-presentation is refused.
  *
- * 바인딩이 있으면 식별자는 **재제시의 증명**이기도 하다. 정산 트랜잭션의 calldata에는
- * 위임 컨텍스트가 그대로 실려 있어서, 체인을 읽는 누구나 이미 정산된 결제의 헤더를
- * 다시 만들 수 있다. 식별자는 체인에 오르지 않고, 구매자의 id는 베낄 트랜잭션이 생기기
- * 전에 묶인다. 그래서 퍼실리테이터가 `replayed`로 답한 결제는 그 결제에 **가장 먼저 묶인**
- * id를 댈 때만 자원을 받고, id가 없거나 나중에 묶인 id면 `409 payment_identifier_settled`다.
- * 식별자 없이 온 결제에는 페이월이 아무에게도 알리지 않는 id를 직접 묶는다. 그래야 정산된
- * 모든 결제에 "가장 먼저 묶인 id"가 있고, 나중에 온 누구의 id도 첫째가 되지 못한다. 그
- * 구매자의 첫 답은 그대로 나가지만 재제시는 받지 못한다 — 확장을 쓰지 않는 클라이언트에는
- * 재시도 수단이 없다.
- *
- * 행은 서명을 확인하기 전에 쓰이므로, 아무도 청구되지 않은 것으로 끝난 시도의 행은 그
- * 자리에서 `release`로 지운다. 남겨 두면 거절당한 요청을 쏟아부어 진짜 구매자의 진행 중인
- * 행을 정리 상한 밖으로 밀어낼 수 있다.
+ * Rows are written before the signature is checked, so the paywall calls `release` for a
+ * row it created once the attempt ends with nobody charged.
  */
 export interface PaymentIdentifierBinding {
     /**
-     * 이 id를 이 결제에 묶는다.
+     * Bind this id to this payment. Must be an atomic check-and-insert.
      *
-     * - `new` — 처음 보는 id이거나, 같은 결제인데 아직 결과가 없다. 지금 경로대로 정산한다.
-     * - `settled` — 같은 결제가 이미 정산됐다. 다시 정산하지 말고 저장된 결과로 자원을 낸다.
-     * - `conflict` — 같은 id에 다른 결제가 왔다. 409.
-     *
-     * `fingerprint`는 구현이 해석하지 않는 불투명한 문자열이다(판매자 쪽이 sha256 hex로
-     * 만든다). 저장해 두고 다음에 같은지만 비교하면 된다.
+     * `fingerprint` is an opaque string (a sha256 hex of the normalised request): store it
+     * and compare it for equality.
      */
-    bind(payment: {id: string; fingerprint: string; paymentIntentId: Hex}): PaymentIdentifierBindResult;
-    /** 정산되지 않은 바인딩을 지운다. `bind`가 `created: true`를 준 호출만 부른다. */
-    release(id: string): void;
-    /** 이 결제에 가장 먼저 묶인 id. 없으면 `null`. 읽기만 한다 — 묶는 순서가 답이다. */
-    first(paymentIntentId: Hex): string | null;
+    bind(payment: {id: string; fingerprint: string; paymentIntentId: Hex}): MaybePromise<PaymentIdentifierBindResult>;
+    /**
+     * Delete the row if it has not settled; leave a settled row alone. Called for a row the
+     * paywall created, after every request under that id has ended with nobody charged.
+     */
+    release(id: string): MaybePromise<void>;
+    /** The id first bound to this payment, by binding order, or `null`. Read-only. */
+    first(paymentIntentId: Hex): MaybePromise<string | null>;
     /**
      * Whether the seller has already delivered what this payment bought — its own durable
      * record, written after settlement. When it has, only the settled row answers: an
@@ -183,15 +189,13 @@ export interface PaymentIdentifierBinding {
      * lost `/settle` answer or a restart must not turn that copy into the retry. Optional:
      * a seller with no such record leaves it out.
      */
-    delivered?(paymentIntentId: Hex): boolean;
+    delivered?(paymentIntentId: Hex): MaybePromise<boolean>;
     /**
-     * 정산이 끝난 결과를 그 id에 남긴다. `bind`가 `new`를 준 뒤에만 불린다.
-     *
-     * 영수증 전체가 아니라 이 두 칸만 받는다. 나머지(금액·자산·payTo·네트워크·intent)는
-     * 페이월 자신의 오퍼와 `bind`에 준 값이고, 같은 사실을 두 곳에 적어 두면 어긋날 수
-     * 있다 — 지문이 일치했다는 것이 곧 그 값들이 그대로라는 뜻이다.
+     * Keep a finished settlement on its row. Called only after `bind` answered `new` and the
+     * settlement succeeded. Amount, asset, `payTo` and intent are not passed: they are the
+     * paywall's own offer and what `bind` was given.
      */
-    record(settlement: {id: string} & RecordedPayment): void;
+    record(settlement: {id: string} & RecordedPayment): MaybePromise<void>;
 }
 
 /** What every paywall made by one {@link createMapae} shares. */
@@ -232,24 +236,25 @@ export interface PaywallOptions {
      * envelope: `info` is what your extension declares, `schema` an optional JSON Schema
      * for what a client echoes back. They go in the 402 body's `extensions` slot — and
      * therefore in the `Payment-Required` header too, which encodes the same document.
-     * Absent, the slot stays absent. It travels in a header on every unpaid request, so
-     * keep it small.
+     * They sit beside the paywall's own `payment-identifier`, which the slot always carries.
+     * It travels in a header on every unpaid request, so keep it small.
      *
-     * `payment-identifier` is not yours to publish: it is the paywall's own, advertised
-     * exactly when {@link PaywallOptions.paymentIdentifiers} can honour it, and an entry
+     * `payment-identifier` is not yours to publish: it is the paywall's own, and an entry
      * under that name here fails the boot rather than promising two things at once.
      */
     extensions?: Record<string, PaymentExtension>;
     /**
-     * Durable (payment identifier → payment) binding. Given, the paywall advertises the
-     * x402 `payment-identifier` extension and enforces it: a buyer's `id` is bound to this
-     * request's normalised fingerprint and to the payment intent derived from its signature,
-     * a second payment under the same `id` is refused **409**, and a repeat of the same
-     * payment is answered from the stored result instead of settling twice.
+     * Where (payment identifier → payment) bindings are kept. Every paywall has one: it
+     * advertises the x402 `payment-identifier` extension and enforces it. A buyer's `id` is
+     * bound to this request's normalised fingerprint and to the payment intent derived from
+     * its signature; a second payment under the same `id` is refused **409**; a repeat of
+     * the same payment is answered from the stored result instead of settling twice; and a
+     * settled payment's header, which anyone can rebuild from the chain, is served only
+     * under the identifier that payment was first bound to.
      *
-     * Absent, the extension is neither advertised nor read — an `id` in a payment is one
-     * more envelope entry nobody named. That is the whole rule: a seller that cannot keep
-     * the promise does not make it, and does not enforce a promise it never made either.
+     * Absent, one {@link memoryPaymentIdentifiers} per process is used — shared by every
+     * paywall, however it was made. Pass a durable one to keep a buyer's retry working
+     * across a restart, or to share bindings between processes.
      */
     paymentIdentifiers?: PaymentIdentifierBinding;
 }
@@ -314,6 +319,10 @@ export interface MapaeSeller {
      *   `payment-identifier` this server has already bound. Nothing was charged and no offer
      *   is re-issued: this `id` can never mean anything else, and a buyer who wants to pay
      *   presents a fresh one.
+     * - 409 `payment_identifier_settled` — this payment has already moved money and the
+     *   request is not the one entitled to its resource: it came under another identifier
+     *   than the first bound to the payment, with none, or after delivery. Nothing further
+     *   is charged; `detail` says which.
      * - 503 `facilitator_unavailable` — `/supported` or `/verify` could not be reached,
      *   or the facilitator refused to look at the payment (its per-address rate limit,
      *   or a readiness check it failed). Nothing was charged; the buyer may retry later
@@ -345,6 +354,9 @@ export interface MapaeSeller {
      * carries `CF-Connecting-IP`, that value is forwarded on both calls under that name
      * and the buyer is counted rather than this server. A remote facilitator is told
      * nothing about the buyer.
+     *
+     * A `HEAD` request is never settled: it is answered as an unpaid request, payment
+     * header or not.
      *
      * Mount it as a middleware in front of a handler. When it is the last matched route
      * it answers 404 without pricing anything — a buyer never pays for a route nothing
@@ -381,7 +393,7 @@ const SUPPORTED_TTL_MS = 5 * 60_000;
 const SUPPORTED_RETRY_MS = 30_000;
 
 function parsePayTo(value: string): Address {
-    const trimmed = value.trim();
+    const trimmed = typeof value === "string" ? value.trim() : "";
     if (!isAddress(trimmed)) {
         throw new Error("payTo must be the public receiving address, never a private key");
     }
@@ -391,7 +403,14 @@ function parsePayTo(value: string): Address {
 }
 
 function parsePrice(value: string): bigint {
-    const amount = toTokenAmount(value);
+    const shape = 'price must be a decimal string such as "0.01", with at most 6 fractional digits';
+    if (typeof value !== "string") throw new Error(shape);
+    let amount: bigint;
+    try {
+        amount = toTokenAmount(value);
+    } catch {
+        throw new Error(`${shape} — got "${value}"`);
+    }
     if (amount <= 0n) throw new Error(`price must be positive, got "${value}"`);
     return amount;
 }
@@ -482,6 +501,7 @@ interface BuyerContext {
 class FacilitatorClient {
     #cached?: {kind: FacilitatorKind; expiresAt: number};
     #discovering?: Promise<FacilitatorKind | undefined>;
+    #complainedAt = 0;
     /**
      * Whether the buyer is named to this facilitator. It reads {@link CLIENT_IP_HEADER}
      * only from a caller whose address it cannot see, and with the tunnel as its one
@@ -523,6 +543,15 @@ class FacilitatorClient {
         if (kind) {
             this.#cached = {kind, expiresAt: Date.now() + SUPPORTED_TTL_MS};
             return kind;
+        }
+        // Every buyer sees the same 503 for an unreachable host, a mistyped URL and a
+        // facilitator that does not serve GIWA; the operator is the one who can tell them
+        // apart, so this side says which — at most once per retry window, not per request.
+        if (Date.now() - this.#complainedAt >= SUPPORTED_RETRY_MS) {
+            this.#complainedAt = Date.now();
+            console.error(
+                `[mapae] facilitator ${this.baseUrl} ${answer.reachable ? "does not advertise an ERC-7710 kind on GIWA Sepolia" : "did not answer /supported"}`,
+            );
         }
         // Space the retries out: a facilitator that hangs on /supported must not add
         // its whole timeout to every request that follows.
@@ -660,7 +689,84 @@ function writeFailureReceipt(
     c.header(PAYMENT_RESPONSE_HEADER, encodePaymentResponseHeader(receipt));
 }
 
-interface InFlightName {count: number; created: boolean; keep: boolean}
+/** How many bindings {@link memoryPaymentIdentifiers} keeps before the oldest are dropped. */
+const MEMORY_BINDING_LIMIT = 100_000;
+
+/**
+ * Bindings kept in this process — what a paywall uses when it is given none.
+ *
+ * It holds against the replay it exists for across a restart too: a settled payment
+ * presented to a process that has never seen it is bound under a new name, the facilitator
+ * answers it as a replay, and a replay under a name this process just created is refused.
+ * What a restart costs is the buyer's own retry — an attempt whose answer was lost cannot be
+ * told from a copy once the row is gone, so it is refused as well. Dropping the oldest row
+ * past the limit costs the same and nothing more, which is why the limit is safe.
+ *
+ * A request that charged nobody leaves no row once it ends (the paywall releases it), so the
+ * rows that stay are payments that settled or ended in doubt.
+ *
+ * One thing it cannot tell apart on its own: a copy presented under a made-up identifier to
+ * a process that has lost the payment's row, whose first attempt ends in doubt (a lost
+ * `/settle` answer), looks like a buyer's attempt in doubt and is served when presented
+ * again. A durable binding that still holds the buyer's row refuses that copy outright.
+ */
+export function memoryPaymentIdentifiers(): PaymentIdentifierBinding {
+    interface Row {fingerprint: string; paymentIntentId: Hex; settled?: RecordedPayment}
+    // Insertion order is binding order: the first key of each map is its oldest row.
+    const rows = new Map<string, Row>();
+    const namesOf = new Map<Hex, Set<string>>();
+    const drop = (id: string): void => {
+        const row = rows.get(id);
+        if (!row) return;
+        rows.delete(id);
+        const names = namesOf.get(row.paymentIntentId);
+        names?.delete(id);
+        if (names?.size === 0) namesOf.delete(row.paymentIntentId);
+    };
+    return {
+        bind({id, fingerprint, paymentIntentId}) {
+            const row = rows.get(id);
+            if (!row) {
+                rows.set(id, {fingerprint, paymentIntentId});
+                let names = namesOf.get(paymentIntentId);
+                if (!names) namesOf.set(paymentIntentId, names = new Set());
+                names.add(id);
+                while (rows.size > MEMORY_BINDING_LIMIT) {
+                    drop(rows.keys().next().value as string);
+                }
+                return {kind: "new", created: true};
+            }
+            const settled = row.settled ?? null;
+            if (row.fingerprint !== fingerprint) return {kind: "conflict", reason: "fingerprint", settled};
+            if (row.paymentIntentId !== paymentIntentId) return {kind: "conflict", reason: "payment_intent", settled};
+            return settled ? {kind: "settled", settled} : {kind: "new", created: false};
+        },
+        release(id) {
+            if (rows.get(id)?.settled === undefined) drop(id);
+        },
+        first(paymentIntentId) {
+            const names = namesOf.get(paymentIntentId);
+            return names ? (names.values().next().value ?? null) : null;
+        },
+        record({id, payer, transaction}) {
+            const row = rows.get(id);
+            // A row dropped past the limit while its settlement ran has nowhere to keep the
+            // result; the payment is then answered like any other this process has forgotten.
+            if (row) row.settled = {payer, ...(transaction === undefined ? {} : {transaction})};
+        },
+    };
+}
+
+interface InFlightName {
+    count: number;
+    created: boolean;
+    keep: boolean;
+    /** Set while the row is being released: a request arriving under the name waits for it. */
+    releasing?: Promise<void>;
+}
+
+/** What a paywall binds to when it is given nothing: one set of bindings for the process. */
+let processBindings: PaymentIdentifierBinding | undefined;
 const inFlight = new WeakMap<PaymentIdentifierBinding, Map<string, InFlightName>>();
 /** The names with a request in flight against this binding's rows, across every paywall built over it. */
 function inFlightNames(binding: PaymentIdentifierBinding): Map<string, InFlightName> {
@@ -734,24 +840,25 @@ function requestFingerprint(
 function buildPaywall(
     facilitator: FacilitatorClient,
     baseUrl: string | undefined,
+    defaultBinding: PaymentIdentifierBinding,
     options: PaywallOptions,
 ): MiddlewareHandler<MapaeEnv> {
     const payTo = parsePayTo(options.payTo);
     const amount = parsePrice(options.price);
-    const {description, onSettled, extensions, paymentIdentifiers} = options;
-    if (!description.trim()) throw new Error("description must not be empty");
+    const {description, onSettled, extensions} = options;
+    const paymentIdentifiers = options.paymentIdentifiers ?? defaultBinding;
+    if (typeof description !== "string" || !description.trim()) throw new Error("description must not be empty");
     // Serialised once here, so a value JSON cannot carry fails the boot, not a buyer's 402.
     if (extensions !== undefined) JSON.stringify(extensions);
     if (extensions !== undefined && PAYMENT_IDENTIFIER_EXTENSION in extensions) {
         throw new Error(
-            `${PAYMENT_IDENTIFIER_EXTENSION} is published by the paywall itself — pass paymentIdentifiers instead of declaring it`,
+            `${PAYMENT_IDENTIFIER_EXTENSION} is published by the paywall itself — it is not an extension to declare`,
         );
     }
-    // 광고는 지킬 수 있을 때만 한다. 바인딩이 없으면 이 항목은 없고, 읽는 쪽도 없다.
-    const advertised: Record<string, PaymentExtension> | undefined =
-        paymentIdentifiers === undefined
-            ? extensions
-            : {...extensions, [PAYMENT_IDENTIFIER_EXTENSION]: buildPaymentIdentifierOffer()};
+    const advertised: Record<string, PaymentExtension> = {
+        ...extensions,
+        [PAYMENT_IDENTIFIER_EXTENSION]: buildPaymentIdentifierOffer(),
+    };
 
     // Binding names with a request in flight. `created`: the row was made by one of those
     // requests. `keep`: one of them ended somewhere other than a definite no-charge, so the
@@ -762,7 +869,7 @@ function buildPaywall(
     // that arrived a moment ago with a copied header. Per process, like the requests —
     // and per binding, not per paywall: a seller that builds a paywall for each request
     // must still see two requests under one name as two holders of the same row.
-    const names = paymentIdentifiers ? inFlightNames(paymentIdentifiers) : new Map<string, InFlightName>();
+    const names = inFlightNames(paymentIdentifiers);
     const paywall: MiddlewareHandler<MapaeEnv> = async (c, next) => {
         // Every answer below turns on whether this request carried a payment, so a shared
         // cache must never hand one of them to the other request: `no-store` keeps a paid
@@ -789,7 +896,9 @@ function buildPaywall(
         let payment: {payload: Erc7710PaymentPayload; payer: Address} | undefined;
         /** 이 결제가 실어 온 멱등성 키. 확장을 읽는 판매자가, 실려 온 경우에만. */
         let identifier: string | undefined;
-        if (header !== undefined) {
+        // A HEAD asks about a resource and takes no body, so a payment on one would be
+        // charged for nothing. It is answered as the unpaid request it amounts to.
+        if (header !== undefined && c.req.method !== "HEAD") {
             // A payment was attempted and this side could not read it. The receipt names
             // the §9 word for that and no payer — the name was in the text that did not
             // parse — while `detail` keeps the prose for a human reading the body. What a
@@ -809,20 +918,18 @@ function buildPaywall(
             // 약속을 걸었고, 조용히 무시하면 구매자는 멱등성이 걸린 줄 알고 다시 낸다.
             // 퍼실리테이터를 부르기 전에 답한다: 나쁜 헤더는 아무에게도 네트워크 호출을
             // 물리지 않는다. 여기서는 지불자를 댈 수 있다 — 헤더가 그 이름까지는 읽혔다.
-            if (paymentIdentifiers) {
-                const read = readPaymentIdentifier(decoded.payload);
-                if (read.kind === "malformed") {
-                    writeFailureReceipt(c, INVALID_PAYLOAD, payment.payer);
-                    return c.json(
-                        {
-                            error: "malformed_payment",
-                            detail: `${PAYMENT_IDENTIFIER_EXTENSION} must be 16–128 characters of [A-Za-z0-9_-]`,
-                        },
-                        400,
-                    );
-                }
-                if (read.kind === "present") identifier = read.id;
+            const read = readPaymentIdentifier(decoded.payload);
+            if (read.kind === "malformed") {
+                writeFailureReceipt(c, INVALID_PAYLOAD, payment.payer);
+                return c.json(
+                    {
+                        error: "malformed_payment",
+                        detail: `${PAYMENT_IDENTIFIER_EXTENSION} must be 16–128 characters of [A-Za-z0-9_-]`,
+                    },
+                    400,
+                );
             }
+            if (read.kind === "present") identifier = read.id;
         }
 
         const kind = await facilitator.kind();
@@ -864,7 +971,7 @@ function buildPaywall(
                 x402Version: X402_VERSION,
                 resource: {url, description},
                 accepts: [requirements],
-                ...(advertised === undefined ? {} : {extensions: advertised}),
+                extensions: advertised,
             };
             // v2 transport puts the offer in a Payment-Required header; the JSON body
             // stays as well, and a client honours whichever of the two it understands.
@@ -933,15 +1040,26 @@ function buildPaywall(
         // "두 번째 연산"이다.
         // 식별자 없이 온 결제에도 행 하나를 묶는다. 아무에게도 알리지 않는 이름이라 누구도
         // 제시할 수 없고, 그 행이 이 결제의 "가장 먼저 묶인 id" 자리를 차지한다.
-        const bindingId = identifier ?? (paymentIdentifiers ? serverIdentifier() : undefined);
-        // 이 호출이 만든 행만 지운다. 앞선 시도가 남긴 행은 그 시도의 결과를 아직 모른다.
-        let held: InFlightName | undefined;
-        // Set on every exit where this request is known to have charged nobody.
-        let noCharge = false;
+        const bindingId = identifier ?? serverIdentifier();
+        // Counted before the binding is asked, not after it answers: with a binding that
+        // answers asynchronously, another request under this name could otherwise end and
+        // release the row between this one's `bind` and its registration.
+        // A row being released is about to vanish: wait, then start under a fresh entry, so
+        // this request creates its own row instead of joining one that is going away.
+        for (let leaving = names.get(bindingId)?.releasing; leaving; leaving = names.get(bindingId)?.releasing) {
+            await leaving;
+        }
+        const held = names.get(bindingId) ?? {count: 0, created: false, keep: false};
+        held.count += 1;
+        names.set(bindingId, held);
+        // Whether this request is known to have charged nobody. True until `/settle` is
+        // asked — nothing before that can move money, a binding that throws included — and
+        // again on each exit after it that established a refusal.
+        let noCharge = true;
         const forget = (): void => {noCharge = true;};
-        if (paymentIdentifiers && bindingId !== undefined) {
+        try {
             const requested = new URL(c.req.url);
-            const bound = paymentIdentifiers.bind({
+            const bound = await paymentIdentifiers.bind({
                 id: bindingId,
                 // 오리진 + 경로 + 쿼리. 뒤에 선 핸들러가 무엇으로 답을 바꾸든 그 값이 이 안에
                 // 있어야, 한 번 낸 값으로 다른 답을 받아 가지 못한다.
@@ -968,6 +1086,9 @@ function buildPaywall(
                 // 것이 맞는 답이다.
                 const charged = bound.reason === "payment_intent" ? bound.settled : null;
                 const word = charged ? PAYMENT_IDENTIFIER_SETTLED : PAYMENT_IDENTIFIER_CONFLICT;
+                // The row belongs to the payment it names, not to this request, which made
+                // nothing: it neither keeps the row nor is a reason to drop it.
+                forget();
                 writeFailureReceipt(
                     c,
                     word,
@@ -998,22 +1119,18 @@ function buildPaywall(
                 });
                 return;
             }
-            held = names.get(bindingId) ?? {count: 0, created: false, keep: false};
-            held.count += 1;
             if (bound.created) held.created = true;
-            names.set(bindingId, held);
-        }
-        try {
+
             // One payment, one name: the first identifier bound to this intent is the only
             // one that may take it any further. A copy of a header whose first attempt
             // ended in doubt — or whose claim the facilitator later released — would
             // otherwise settle afresh, or be answered, under whatever name the copier chose.
-            if (paymentIdentifiers && bindingId !== undefined && paymentIdentifiers.delivered?.(intent)) {
+            if (await paymentIdentifiers.delivered?.(intent)) {
                 forget();
                 writeFailureReceipt(c, PAYMENT_IDENTIFIER_SETTLED, payer);
                 return c.json({error: PAYMENT_IDENTIFIER_SETTLED, detail: "payment_already_delivered"}, 409);
             }
-            if (paymentIdentifiers && bindingId !== undefined && paymentIdentifiers.first(intent) !== bindingId) {
+            if ((await paymentIdentifiers.first(intent)) !== bindingId) {
                 // Not `payment_identifier_conflict`: that word promises nothing was charged,
                 // and the earlier name is on file precisely because its attempt settled, is
                 // still running, or ended in doubt — a no-charge attempt leaves no row.
@@ -1054,6 +1171,7 @@ function buildPaywall(
             // "Did not succeed" and "is not known to have succeeded" are different claims
             // too. A transport failure, or a facilitator that broadcast without seeing a
             // receipt, leaves the payer possibly charged — 402 would invite a second payment.
+            noCharge = false;
             const outcome = decideSettlement(await facilitator.settle(request, buyer), payer);
             if (outcome.kind === "unavailable") {
                 forget();
@@ -1088,7 +1206,7 @@ function buildPaywall(
             // 체인에서 다시 만들 수 있으므로, 자원은 그 결제에 가장 먼저 묶인 id에만 나간다.
             // 첫 시도가 `settlement_pending`으로 끝난 구매자는 같은 헤더를 다시 내므로 같은
             // id를 들고 온다. 영수증의 지불자와 해시는 이미 체인에 있는 값이다.
-            if (outcome.replayed && paymentIdentifiers && (identifier === undefined || held?.created)) {
+            if (outcome.replayed && (identifier === undefined || held.created)) {
                 forget();
                 // 확장 없이 낸 구매자의 재시도도 여기로 온다. 돈은 받았고 자원은 나가지 않으니,
                 // 운영자가 대조할 수 있게 intent를 남긴다.
@@ -1110,41 +1228,41 @@ function buildPaywall(
                 transaction: outcome.transaction,
                 replayed: outcome.replayed,
             };
-            if (paymentIdentifiers && bindingId !== undefined) {
-                // 기록은 정산이 성공한 뒤에만이다. 미결(504)이나 실패에서 남기면 다음 호출이
-                // "이미 낸 결제"라며 자원을 내주는데, 정말 냈는지는 아무도 모른다.
-                try {
-                    paymentIdentifiers.record({
-                        id: bindingId,
-                        payer,
-                        ...(outcome.transaction === undefined
-                            ? {}
-                            : {transaction: outcome.transaction}),
-                    });
-                } catch (error) {
-                    // 돈은 이미 옮겨졌다. 여기서 500을 내면 구매자의 클라이언트는 그것을
-                    // "아무것도 청구되지 않았다"로 읽고 다시 낸다 — 기록을 잃는 것이 결제를
-                    // 두 번 받는 것보다 낫다. 대신 판매자가 로그에서 보게 한다.
-                    console.error(
-                        `[mapae] payment identifier record failed for intent ${receipt.intent} — ${redactForLog(error)}`,
-                    );
-                }
+            // 기록은 정산이 성공한 뒤에만이다. 미결(504)이나 실패에서 남기면 다음 호출이
+            // "이미 낸 결제"라며 자원을 내주는데, 정말 냈는지는 아무도 모른다.
+            try {
+                await paymentIdentifiers.record({
+                    id: bindingId,
+                    payer,
+                    ...(outcome.transaction === undefined ? {} : {transaction: outcome.transaction}),
+                });
+            } catch (error) {
+                // 돈은 이미 옮겨졌다. 여기서 500을 내면 구매자의 클라이언트는 그것을
+                // "아무것도 청구되지 않았다"로 읽고 다시 낸다 — 기록을 잃는 것이 결제를
+                // 두 번 받는 것보다 낫다. 대신 판매자가 로그에서 보게 한다.
+                console.error(
+                    `[mapae] payment identifier record failed for intent ${receipt.intent} — ${redactForLog(error)}`,
+                );
             }
             await deliver(receipt);
         } finally {
-            if (held && paymentIdentifiers && bindingId !== undefined) {
-                if (!noCharge) held.keep = true;
-                held.count -= 1;
-                if (held.count === 0) {
-                    names.delete(bindingId);
-                    if (held.created && !held.keep) {
+            if (!noCharge) held.keep = true;
+            held.count -= 1;
+            if (held.count === 0) {
+                if (held.created && !held.keep) {
+                    // The name stays registered until the row is gone. Forgotten first, a
+                    // request arriving meanwhile would find the row, take it for an earlier
+                    // attempt's, and be served a replay under a name nobody held before it.
+                    held.releasing = (async () => {
                         try {
-                            paymentIdentifiers.release(bindingId);
+                            await paymentIdentifiers.release(bindingId);
                         } catch (error) {
                             console.error(`[mapae] payment identifier binding not released for intent ${intent} — ${redactForLog(error)}`);
                         }
-                    }
+                    })();
+                    await held.releasing;
                 }
+                if (names.get(bindingId) === held) names.delete(bindingId);
             }
         }
     };
@@ -1197,9 +1315,12 @@ export function createMapae(options: MapaeOptions = {}): MapaeSeller {
         options.fetch ?? ((input, init) => fetch(input, init)),
     );
     const baseUrl = options.baseUrl === undefined ? undefined : parseBaseUrl(options.baseUrl);
+    // Per process, not per instance: two paywalls made by two calls still guard one
+    // server, and a payment bound at one must be known at the other.
+    const bindings = (processBindings ??= memoryPaymentIdentifiers());
     return {
         facilitator,
-        paywall: (paywall) => buildPaywall(client, baseUrl, paywall),
+        paywall: (paywall) => buildPaywall(client, baseUrl, bindings, paywall),
         manifest: (manifest) => buildManifest(manifest, facilitator),
     };
 }

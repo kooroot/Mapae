@@ -1,28 +1,44 @@
 {
   "name": "@mapae/seller",
   "version": "0.1.0",
-  "description": "Hono paywall middleware for x402 ERC-7710 delegated payments on GIWA Sepolia (tUSDC testnet).",
+  "description": "Hono paywall middleware for x402 ERC-7710 delegated payments on GIWA Sepolia (testnet).",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/kooroot/Mapae.git",
+    "directory": "packages/seller"
+  },
+  "homepage": "https://docs.mapae.io/operations/seller-guide",
+  "bugs": "https://github.com/kooroot/Mapae/issues",
   "type": "module",
   "sideEffects": false,
+  "engines": {
+    "node": ">=20"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "files": [
     "dist",
-    "README.md"
+    "README.md",
+    "LICENSE"
   ],
+  "types": "./dist/index.d.ts",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
-      "import": "./dist/index.js"
+      "default": "./dist/index.js"
     }
   },
   "scripts": {
     "build": "tsc -p tsconfig.json && bun build src/index.ts --outdir dist --target node --format esm --external hono --external viem",
     "test": "bun test src",
-    "smoke:node": "bun scripts/node-smoke.mjs"
+    "smoke:node": "bun scripts/node-smoke.mjs",
+    "prepublishOnly": "bun run build && bun test src && bun scripts/node-smoke.mjs"
   },
   "peerDependencies": {
-    "hono": ">=4.13.5",
-    "viem": ">=2.55.0"
+    "hono": "^4.13.5",
+    "viem": "^2.55.0"
   },
   "devDependencies": {
     "@mapae/delegation": "workspace:*",

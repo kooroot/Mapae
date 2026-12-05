@@ -1,7 +1,8 @@
 # @mapae/seller
 
 Hono middleware that puts any route behind an [x402](https://x402.org) paywall settled in
-**tUSDC on GIWA Sepolia** — a testnet asset, not money — through Mapae's public facilitator.
+**tUSDC on GIWA Sepolia** — a testnet asset, not money (on chain it is Mock USDC, symbol
+`mUSDC`) — through Mapae's public facilitator.
 The buyer is an agent holding an ERC-7710 delegation; it pays without a signature prompt
 per call, inside a period limit its owner signed once.
 
@@ -9,9 +10,9 @@ per call, inside a period limit its owner signed once.
 npm i @mapae/seller hono viem     # or: bun add @mapae/seller hono viem
 ```
 
-Peer dependencies: `hono >= 4.13`, `viem >= 2.55`. Runs on Node ≥ 18 and Bun — no Bun-only
-API is used, and the Node path is verified against the packed tarball by `bun run smoke:node`
-(see "Building inside the monorepo").
+Peer dependencies: `hono ^4.13.5`, `viem ^2.55`. Runs on Node ≥ 20 and Bun. ESM only: import
+it from a project with `"type": "module"` (or from `.mjs`/`.mts` files). From CommonJS,
+`require` works on Node ≥ 22.12 and `await import("@mapae/seller")` everywhere.
 
 ## One route
 
@@ -32,6 +33,16 @@ app.get(MAPAE_MANIFEST_PATH, mapaeManifest({name: "My report API", app}));
 
 export default {fetch: app.fetch, port: 3000, idleTimeout: 45}; // Bun — see "Timeouts"
 ```
+
+On Node, end with `serve({fetch: app.fetch, port: 3000})` from `@hono/node-server` instead of
+the last line. Start it with your receiving address in the environment —
+`PAY_TO=0x… bun run server.ts` — and `curl -i localhost:3000/api/report` answers `402`.
+
+That is a complete paywall. A payment is settled before your handler runs, the same payment
+presented again under the same identifier is served without settling twice, and a settled payment's header — which
+anyone can rebuild from the chain — is refused unless it comes with the identifier the buyer
+first presented it under. Nothing to configure for that; see "Identifier bindings" for what
+a restart costs and how to keep bindings somewhere durable.
 
 ## Several routes — `createMapae(options)`
 
@@ -66,9 +77,9 @@ options as well, and makes a client of its own each time.
 | `payTo` | Your receiving address. Settlements go there directly; Mapae never holds funds. |
 | `price` | tUSDC as a decimal string, positive, up to 6 fractional digits — `"0.01"`. |
 | `description` | One line the buyer's agent reads in the 402 offer and in the manifest. |
-| `onSettled` | `(receipt) => void \| Promise<void>`, called once per settled payment, **before** your handler. Write your ledger here. A throw is logged; the buyer is still served. |
-| `extensions` | `Record<string, PaymentExtension>` — the x402 extensions you publish, keyed by name, each one `{info, schema?}`: `info` is what your extension declares, `schema` an optional JSON Schema for what a client echoes back. They go in the 402 body's `extensions` slot — and in the `Payment-Required` header, which encodes the same document. Absent, the slot is absent. It travels in a header on every unpaid request: keep it small. `payment-identifier` is the paywall's own and is refused here. |
-| `paymentIdentifiers` | Where the x402 `payment-identifier` bindings live — `bind` before settling, `record` after. Supplied, the paywall advertises the extension and enforces it; absent, it neither advertises nor reads one. Use durable storage: a guard that dies with the process is not a guard. `bind`'s refusal also reports whether that id already settled, which is what separates the two 409s below. |
+| `onSettled` | `(receipt) => void \| Promise<void>`, called **before** your handler on every answer that delivers a settled payment — the call that settled it and each repeat served from the binding (`replayed: true`). Write your ledger here, one row per `receipt.intent`. A throw is logged; the buyer is still served. |
+| `extensions` | `Record<string, PaymentExtension>` — the x402 extensions you publish, keyed by name, each one `{info, schema?}`: `info` is what your extension declares, `schema` an optional JSON Schema for what a client echoes back. They go in the 402 body's `extensions` slot — and in the `Payment-Required` header, which encodes the same document. They sit beside the paywall's own `payment-identifier`, which the slot always carries. It travels in a header on every unpaid request: keep it small. `payment-identifier` is the paywall's own and is refused here. |
+| `paymentIdentifiers` | Where the x402 `payment-identifier` bindings are kept. Defaults to memory, one set per process shared by every paywall; pass your own to keep them on disk or in a database. Methods may return a value or a `Promise`. See "Identifier bindings". |
 
 Without a payment header the request gets a **402** carrying the x402 v2 offer in the
 `Payment-Required` header and the JSON body. With one, the middleware asks the facilitator
@@ -95,10 +106,10 @@ interface SettlementReceipt {
 later success for that intent is marked, so refusing a replay refuses a sale you were paid
 for. Dedupe on `intent` — one row per intent — and read this as "some other call did this".
 
-What does gate a replayed settlement is the identifier binding, when you pass one. A
+What does gate a replayed settlement is the identifier binding. A
 settlement puts the whole delegation on chain, so anyone can rebuild the header of a
 payment that already settled; the `payment-identifier` is never on chain, and the buyer's
-was bound before there was a transaction to copy. With `paymentIdentifiers` set, a
+was bound before there was a transaction to copy. A
 settlement the facilitator answers as `replayed` reaches your handler only when the request
 names the identifier **first bound** to that payment. A request that arrives under any
 other name for a payment already bound is refused before the facilitator is asked —
@@ -112,15 +123,14 @@ settled row; anything else is `409 payment_identifier_settled`,
 identifier is bound under a random name the paywall tells nobody, so no later identifier is
 ever first for it: that buyer is answered once and cannot be re-served, which means a
 client without the extension has no retry after a lost answer (the refusal is logged with
-the intent, for you to reconcile). Without `paymentIdentifiers` nothing is checked and a
-paid header can be replayed by whoever reads the chain.
+the intent, for you to reconcile).
 
 | status | meaning |
 |---|---|
 | `402` (no offer consumed) | no payment header — normal for humans and `curl` |
 | `400 malformed_payment` | header is not a usable ERC-7710 payment, or carries a `payment-identifier` outside 16–128 characters of `[A-Za-z0-9_-]`. The receipt names `invalid_payload`, and names the payer only when the header itself parsed |
 | `409 payment_identifier_conflict` | this `payment-identifier` is bound to a different request, or to a leaf that has not settled; `detail` says which. Nothing was charged **for this request** and no offer is re-issued — a fresh id is how to pay |
-| `409 payment_identifier_settled` | same request, different leaf, and that id already settled; or the payment is bound to an earlier identifier, was already delivered, or was replayed with none (`detail` says which). The receipt names the **stored** payer and hash: do not pay again, and present the original header to be served what it bought |
+| `409 payment_identifier_settled` | same request, different leaf, and that id already settled; or the payment is bound to an earlier identifier, was already delivered, or was replayed with none. `detail` says which: `payment_intent`, `payment_bound_to_earlier_identifier`, `payment_already_delivered`, `replayed_without_identifier` or `replayed_under_new_identifier`. For `payment_intent` the receipt names the **stored** payer and hash, and for the two `replayed_*` details the hash the facilitator reported; the others name the payer this request claimed and no hash. Do not pay again: present the original header, under its original identifier, to be served what it bought. A request that overlaps another under the same identifier can get `replayed_under_new_identifier` too — present it again once the first has answered |
 | `503 facilitator_unavailable` | `/supported` or `/verify` unreachable, or the facilitator would not look at the payment — its rate limit, or a readiness check it failed — on `/verify` or `/settle`; nothing charged, retry later with the same payment |
 | `402` (offer re-issued) | the facilitator refused the delegation (expired, over limit, over the 10.00 cap, offer mismatch), or the settlement failed without charging anybody. A new leaf can pay, so the offer rides along |
 | `504 settlement_unknown` | the outcome is not established — no answer, `settlement_pending`, `unexpected_settle_error`, or a failure that names a transaction hash under a word that does not mean a mined failure. The buyer **may** have been charged; no offer is re-issued and the hash goes out with the receipt |
@@ -151,11 +161,8 @@ anyway — the one exception is `settlement_reverted`, a mined revert that moved
 buyer's agent reads the same rule off the receipt: a hash in a failing one means "check this,
 do not pay again".
 
-Two routes at the same price and `payTo` share one offer (the offer carries no path), so a
-header bought for one opens the other. Use distinct prices, or check `receipt.intent` against
-your ledger.
-
-With `paymentIdentifiers` the paywall also binds each id to the request it paid for —
+Two routes at the same price and `payTo` share one offer (the offer carries no path), and
+one payment still buys one request. The paywall binds each id to the request it paid for —
 scheme, network, asset, amount, `payTo`, the request URL and the method, folded with
 sha256 — and to that payment's intent, before it settles anything. The URL is origin, path
 and query: the same path with a different query is a different request, and folding the
@@ -169,11 +176,67 @@ leaf**, so its intent differs, and the identifier is the only name the two attem
 It is not signed, and it is not the buyer's identity. The one thing it proves is the one
 above: this caller presented the payment before it was public.
 
+If your handler throws after the settlement, the buyer gets your error with a success
+receipt in `Payment-Response`: money moved and the resource did not. Presenting the same
+header again, under the same identifier, runs the handler again without a second
+settlement. A `HEAD` request is never settled, with or without a payment header — it is
+answered with the offer.
+
+### Identifier bindings
+
+Every paywall keeps (identifier → payment) bindings. By default they live in memory —
+`memoryPaymentIdentifiers()`, one set for the process, the 100,000 most recent — and a
+copied header is refused there, after a restart as well: a settled payment presented to a
+process that has never seen it is answered by the facilitator as a replay, and a replay
+under a name the process has only just bound is refused.
+
+Two things memory does not keep. A buyer whose first answer was lost, and who presents the
+same header after you restarted, is refused the same way, having paid. And a copy presented
+under a made-up identifier to a process that no longer has the payment's row is served on
+its second presentation if its first happened to end in doubt (a lost `/settle` answer) —
+the process cannot tell that from a buyer's attempt in doubt. A durable binding that still
+holds the buyer's row refuses that copy before the facilitator is asked. Both depend on the
+facilitator marking an answer taken from its own record `replayed: true`, as Mapae's does; a
+facilitator of your own must do the same. To keep the bindings somewhere that outlives the
+process:
+
+```ts
+import type {PaymentIdentifierBinding} from "@mapae/seller";
+
+const paymentIdentifiers: PaymentIdentifierBinding = {
+    // Bind the id to this request (fingerprint) and this payment (intent). Called before
+    // anything is settled; it must be an atomic check-and-insert. Answer:
+    //   no row for the id            → insert it, {kind: "new", created: true}
+    //   row with another fingerprint → {kind: "conflict", reason: "fingerprint", settled}
+    //   row with another intent      → {kind: "conflict", reason: "payment_intent", settled}
+    //   same row, already recorded   → {kind: "settled", settled: {payer, transaction?}}
+    //   same row, not recorded yet   → {kind: "new", created: false}
+    // `created` is true only when this call inserted the row — a binding that always says
+    // true refuses every buyer's retry. In a conflict, `settled` is what the row recorded,
+    // or null.
+    bind: ({id, fingerprint, paymentIntentId}) => …,
+    // Delete the row if it has not settled. Called for an attempt that charged nobody.
+    release: (id) => …,
+    // The first id bound to this intent, by insertion order, or null.
+    first: (paymentIntentId) => …,
+    // Keep the result on the row. Called only after a settlement succeeded.
+    record: ({id, payer, transaction}) => …,
+};
+
+mapae.paywall({payTo: PAY_TO, price: "0.01", description: "Daily report", paymentIdentifiers});
+```
+
+Each method may return its value or a `Promise` of it, so the rows can live in SQLite,
+Postgres or Redis alike. One row per id, holding the fingerprint, the intent, the binding
+order and — once settled — the payer and transaction hash. An optional fifth method,
+`delivered(paymentIntentId)`, is described above.
+
 `bind` runs before the facilitator does, so an attempt nobody verified claims a row too.
 The paywall calls `release(id)` for a row it created when the attempt ends with nobody
 charged, so refused requests leave nothing behind; what stays unsettled is a payment whose
 outcome is unknown, and its buyer needs that row to be served. Prune unsettled rows only
-after a long time, never the settled ones. `first(intent)` answers by insertion order, not
+after a long time. Dropping a settled row costs that buyer's retry and the copy protection
+a held row gives, so keep those. `first(intent)` answers by insertion order, not
 by a date a caller supplied.
 
 ### `mapae.manifest({name, app})` · `mapaeManifest({name, app, facilitator?})`
@@ -198,7 +261,9 @@ Sorted by path, then method. The app is read on the first request to the manifes
 every route has been mounted in whichever order you wrote them, and the result is kept:
 Hono refuses a new route once the first request has been matched, so what that request saw
 is what the server has. Prices, addresses and descriptions are validated when the paywall
-is made, so a bad one stops the process at boot rather than a buyer at runtime.
+is made, so a bad one stops the process at boot rather than a buyer at runtime. The public
+facilitator's 10.00 cap is not one of those checks: a price above it boots, is offered, and
+is refused when paid.
 
 ## The facilitator
 
@@ -207,13 +272,17 @@ is made, so a bad one stops the process at boot rather than a buyer at runtime.
 the gas. Per-settlement cap: 10.00 tUSDC. The middleware reads its signer addresses and
 DelegationManager from `GET /supported` and copies them into every offer, so your server
 needs no deployment files. The answer is cached for five minutes; if a re-fetch fails, the
-last answer keeps serving and `503` is only returned while nothing has ever been learned.
+last answer keeps serving and `503` is only returned while nothing has ever been learned —
+in which case the server logs whether the facilitator did not answer or does not serve GIWA.
 
 It rate-limits `/verify` and `/settle` per caller address. When your `facilitator` is on
 loopback — the one caller whose own address it cannot see — the paywall forwards the
 buyer's `CF-Connecting-IP` as `X-Mapae-Client-IP` on both calls, so the buyer is counted
 rather than your server. A remote facilitator, `https://facilitator.mapae.io` included,
-is told nothing about the buyer.
+is told nothing about the buyer, so every payment your server forwards counts against your
+server's address (600 calls an hour on the public facilitator — about 300 paid requests, each
+being one `/verify` and one `/settle`), however many buyers sent
+them.
 
 ## Timeouts
 
@@ -224,26 +293,14 @@ above that; Bun's default is 10 s, which would hang up on your own settlement �
 ## Testnet only
 
 Incoming balances are GIWA Sepolia tUSDC. They cannot be converted, and nothing here is
-a payment in the legal sense. The Korean 10-minute guide is
-[docs/seller-guide.md](https://github.com/kooroot/Mapae/blob/main/docs/seller-guide.md)
-(published at <https://docs.mapae.io/operations/seller-guide>).
+a payment in the legal sense. The public facilitator is a single testnet deployment run by
+Mapae, with no availability guarantee: while it is down, paid requests answer `503` and
+nothing is charged.
 
-## Building inside the monorepo
-
-`exports["."]` maps `types` to `dist/index.d.ts` and `import` to `dist/index.js`, both
-build outputs and the only code the tarball contains (`files` is `dist` and this README).
-The root `typecheck` therefore starts with `build:seller` — a clean clone needs no manual
-step before `bun run check`. The build is `tsc --emitDeclarationOnly` for the types plus
-`bun build` with `hono` and `viem` external, so the workspace-private `@mapae/shared` and
-`@mapae/delegation` code the middleware uses is bundled in and neither appears in the
-published tarball's imports.
-
-`bun run smoke:node` (needs the npm registry) builds, runs `npm pack`, installs the tarball
-with `hono` and `viem` into a temp project outside the repository and, under `node`, asserts
-the 402 offer (ERC-7710 kind, `resource.url` from `baseUrl`) and the manifest derived from
-two paywalls with two receiving addresses. It prints the Node version it ran under.
-
-If the `@mapae` npm organisation is not available at publish time, this package ships
-unscoped as `mapae-seller` with the same API.
+This is a `0.x` release: a minor version may change the API. Report a vulnerability
+privately, as [SECURITY.md](https://github.com/kooroot/Mapae/blob/main/SECURITY.md)
+describes. The step-by-step guide (Korean) is
+[docs/seller-guide.md](https://github.com/kooroot/Mapae/blob/main/docs/seller-guide.md),
+published at <https://docs.mapae.io/operations/seller-guide>.
 
 MIT

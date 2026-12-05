@@ -15,6 +15,7 @@ import {
     buildErc7710PaymentRequirements,
     buildErc7710SupportedPayload,
     buildPaymentIdentifierEcho,
+    buildPaymentIdentifierOffer,
     decodePaymentHeader,
     decodePaymentRequiredHeader,
     encodePaymentHeader,
@@ -46,6 +47,7 @@ import {
     createMapae,
     mapaeManifest,
     mapaePaywall,
+    memoryPaymentIdentifiers,
     type MapaeManifest,
     type MapaePaywallOptions,
     type PaymentIdentifierBinding,
@@ -110,6 +112,8 @@ const OFFER = buildErc7710PaymentRequirements({
     facilitatorAddresses: [FACILITATOR],
     delegationManager: MANAGER,
 });
+/** What every 402 carries beside the caller's own extensions: the paywall's identifier offer. */
+const IDENTIFIER_OFFER = {[PAYMENT_IDENTIFIER_EXTENSION]: buildPaymentIdentifierOffer()};
 const SETTLED = {success: true, network: GIWA_SEPOLIA_CAIP2, payer: PAYER, transaction: TX};
 
 function paymentHeader(patch: Partial<Erc7710DelegationPayload> = {}): string {
@@ -182,6 +186,9 @@ function paywall(overrides: Partial<MapaePaywallOptions> = {}) {
         price: "1.00",
         description: "Logo — final SVG",
         facilitator: "http://127.0.0.1:8081",
+        // One set of bindings per paywall here: the process-wide default would carry one
+        // test's payment into the next, since every test pays with the same leaf.
+        paymentIdentifiers: memoryPaymentIdentifiers(),
         ...overrides,
     });
 }
@@ -279,6 +286,7 @@ describe("mapaePaywall — the 402 offer", () => {
             x402Version: X402_VERSION,
             resource: {url: RESOURCE, description: "Logo — final SVG"},
             accepts: [OFFER],
+            extensions: IDENTIFIER_OFFER,
         });
         const header = response.headers.get(PAYMENT_REQUIRED_HEADER);
         expect(header).toBeString();
@@ -425,7 +433,7 @@ describe("mapaePaywall — the 402 offer", () => {
         );
     });
 
-    test("carries extensions in the spec envelope, in the body and the Payment-Required header alike; absent, the slot is absent", async () => {
+    test("carries extensions in the spec envelope, in the body and the Payment-Required header alike, beside the paywall's own", async () => {
         // 스펙의 `extensions`는 확장 이름 → {info, schema} 맵이다. 불투명한 덩어리를
         // 통째로 싣던 시절과 달리, 판매자가 선언하는 내용은 `info` 아래에 있고
         // `schema`는 클라이언트가 에코할 형태를 기술할 때만 붙는다.
@@ -438,12 +446,12 @@ describe("mapaePaywall — the 402 offer", () => {
         const withThem = await seller(paywall({fetch: facilitator().fetch, extensions})).app.request(RESOURCE);
         expect(withThem.status).toBe(402);
         const body = await withThem.json();
-        expect(body.extensions).toEqual(extensions);
+        expect(body.extensions).toEqual({...extensions, ...IDENTIFIER_OFFER});
         expect(body.extensions.mapae.info.seller).toBe("demo-cafe");
         expect(decodePaymentRequiredHeader(withThem.headers.get(PAYMENT_REQUIRED_HEADER) ?? "")).toEqual(body);
 
         const without = await seller(paywall({fetch: facilitator().fetch})).app.request(RESOURCE);
-        expect(await without.json()).not.toHaveProperty("extensions");
+        expect((await without.json()).extensions).toEqual(IDENTIFIER_OFFER);
     });
 });
 
@@ -594,6 +602,7 @@ describe("mapaePaywall — settle-before-serve ladder", () => {
                 x402Version: X402_VERSION,
                 resource: {url: RESOURCE, description: "Logo — final SVG"},
                 accepts: [OFFER],
+                extensions: IDENTIFIER_OFFER,
             });
             expect(decodePaymentRequiredHeader(response.headers.get(PAYMENT_REQUIRED_HEADER) ?? "")).toEqual(body);
             expect(failureReceipt(response)).toEqual({
@@ -839,9 +848,14 @@ describe("mapaePaywall — settle-before-serve ladder", () => {
         // not a delivery gate — once a first attempt ends pending, every later success is
         // marked — so the seller reads it as "some other call did this" and dedupes on the
         // intent id instead.
+        // It reaches a handler only as the buyer's own retry: the same identifier, bound by
+        // an attempt that ended in doubt.
+        const paymentIdentifiers = memoryPaymentIdentifiers();
+        const pending = facilitator({"/settle": json({success: false, errorReason: SETTLEMENT_PENDING, network: GIWA_SEPOLIA_CAIP2, payer: PAYER, transaction: TX})});
+        expect((await pay(seller(paywall({fetch: pending.fetch, paymentIdentifiers})).app, identified(IDENTIFIER))).status).toBe(504);
         const remote = facilitator({"/settle": json({...SETTLED, replayed: true})});
-        const {app, seen} = seller(paywall({fetch: remote.fetch}));
-        expect((await pay(app)).status).toBe(200);
+        const {app, seen} = seller(paywall({fetch: remote.fetch, paymentIdentifiers}));
+        expect((await pay(app, identified(IDENTIFIER))).status).toBe(200);
         expect(seen.receipt?.replayed).toBe(true);
         expect(seen.served).toBe(1);
 
@@ -1063,10 +1077,13 @@ describe("mapaePaywall — naming the buyer to the facilitator", () => {
             ["/settle", undefined],
         ]);
         remote.calls.length = 0;
+        // A second paywall: this one has already been paid with that leaf.
+        const again = seller(paywall({fetch: remote.fetch}));
         expect(
-            (await payFrom(app, {"cf-connecting-ip": BUYER, [CLIENT_IP_HEADER]: "198.51.100.7"})).status,
+            (await payFrom(again.app, {"cf-connecting-ip": BUYER, [CLIENT_IP_HEADER]: "198.51.100.7"})).status,
         ).toBe(200);
         expect(forwarded(remote)).toEqual([
+            ["/supported", undefined],
             ["/verify", BUYER],
             ["/settle", BUYER],
         ]);
@@ -1245,7 +1262,7 @@ describe("replayed settlement — 체인에서 베낀 헤더는 자원을 받지
 });
 
 describe("mapaePaywall — payment-identifier 확장", () => {
-    test("바인딩을 준 판매자만 확장을 광고한다", async () => {
+    test("모든 페이월이 확장을 광고한다", async () => {
         const {port} = binding();
         const body = (await (
             await seller(paywall({fetch: facilitator().fetch, paymentIdentifiers: port})).app.request(
@@ -1267,15 +1284,15 @@ describe("mapaePaywall — payment-identifier 확장", () => {
         ).json()) as {extensions: Record<string, unknown>};
         expect(Object.keys(both.extensions).sort()).toEqual(["mapae", PAYMENT_IDENTIFIER_EXTENSION]);
 
-        // 지키지 못할 약속은 하지 않는다: 바인딩이 없으면 광고도 없다.
+        // 바인딩을 주지 않은 페이월도 같은 약속을 한다 — 자기 기억으로 지킨다.
         const without = await seller(paywall({fetch: facilitator().fetch})).app.request(RESOURCE);
-        expect(await without.json()).not.toHaveProperty("extensions");
+        expect((await without.json()).extensions).toEqual(IDENTIFIER_OFFER);
     });
 
     test("호출자가 직접 선언한 payment-identifier는 부팅에서 막는다", () => {
         expect(() =>
             paywall({extensions: {[PAYMENT_IDENTIFIER_EXTENSION]: {info: {required: false}}}}),
-        ).toThrow(/paymentIdentifiers/);
+        ).toThrow(/published by the paywall itself/);
         expect(() => paywall({extensions: {mapae: {info: {seller: "demo-cafe"}}}})).not.toThrow();
     });
 
@@ -1507,17 +1524,137 @@ describe("mapaePaywall — payment-identifier 확장", () => {
         expect(rows.get(IDENTIFIER)?.settled).toBeUndefined();
     });
 
-    test("바인딩이 없는 판매자는 실려 온 id를 읽지 않는다", async () => {
+    test("바인딩을 주지 않은 판매자도 같은 사다리를 탄다 — 기억 속 바인딩이 기본이다", async () => {
         const remote = facilitator();
         const {app, seen} = seller(paywall({fetch: remote.fetch}));
-        // 형식이 어긋난 id조차 400이 되지 않는다: 광고하지 않은 것을 검사하지도 않는다.
-        expect((await pay(app, identified("short"))).status).toBe(200);
-        expect(seen.served).toBe(1);
+        // 형식이 어긋난 id는 400이고 퍼실리테이터에 가지 않는다.
+        expect((await pay(app, identified("short"))).status).toBe(400);
+        expect(remote.paths()).toEqual([]);
+        // 같은 id의 같은 결제는 한 번 정산되고, 두 번째는 저장된 결과로 답한다.
+        expect((await pay(app, identified(IDENTIFIER))).status).toBe(200);
+        expect((await pay(app, identified(IDENTIFIER))).status).toBe(200);
+        expect(seen.served).toBe(2);
+        expect(seen.receipt?.replayed).toBe(true);
         expect(remote.paths()).toEqual(["/supported", "/verify", "/settle"]);
-        // 같은 id를 두 번 내면 두 번 정산된다 — 멱등성은 바인딩이 있을 때만 있는 약속이다.
+    });
+
+    test("기본 설정에서 체인에서 다시 만든 헤더는 자원을 받지 못한다 — 재시작 뒤에도", async () => {
+        // 정산 tx의 calldata로 다시 만든 헤더에는 구매자의 id가 없다.
+        const first = facilitator();
+        const shop = createMapae({facilitator: "http://127.0.0.1:8081", fetch: first.fetch});
+        const options = {payTo: PAY_TO, price: "1.00", description: "Logo — final SVG"};
+        const {app, seen} = seller(shop.paywall(options));
         expect((await pay(app, identified(IDENTIFIER))).status).toBe(200);
+        for (const copy of [paymentHeader(), identified("pay_made_up_by_the_copier_0002")]) {
+            const refused = await pay(app, copy);
+            expect(refused.status).toBe(409);
+            expect(failureReceipt(refused).errorReason).toBe(PAYMENT_IDENTIFIER_SETTLED);
+        }
+        // 따로 만든 페이월도 같은 기억을 본다 — 기본 바인딩은 프로세스에 하나다.
+        const sibling = seller(mapaePaywall({...options, facilitator: "http://127.0.0.1:8081", fetch: first.fetch}));
+        expect((await pay(sibling.app)).status).toBe(409);
+        expect(seen.served + sibling.seen.served).toBe(1);
+
+        // 새 프로세스: 기억은 비었고, 퍼실리테이터는 그 결제를 자기 장부에서 답한다.
+        const replaying = facilitator({"/settle": json({...SETTLED, replayed: true})});
+        const restarted = seller(paywall({fetch: replaying.fetch}));
+        for (const copy of [paymentHeader(), identified("pay_made_up_by_the_copier_0002"), identified(IDENTIFIER)]) {
+            expect((await pay(restarted.app, copy)).status).toBe(409);
+        }
+        expect(restarted.seen.served).toBe(0);
+    });
+
+    test("결제가 실린 HEAD는 정산하지 않고 오퍼로 답한다", async () => {
+        const remote = facilitator();
+        const {app, seen} = seller(paywall({fetch: remote.fetch}));
+        const response = await app.request(RESOURCE, {method: "HEAD", headers: {[PAYMENT_SIGNATURE_HEADER]: paymentHeader()}});
+        expect(response.status).toBe(402);
+        expect(remote.paths()).toEqual(["/supported"]);
+        expect(seen.served).toBe(0);
+    });
+
+    test("Promise로 답하는 바인딩도 같은 사다리를 탄다", async () => {
+        const {port} = binding();
+        const later = <T,>(value: T): Promise<T> => new Promise((resolve) => setTimeout(() => resolve(value), 1));
+        const slow: PaymentIdentifierBinding = {
+            bind: (payment) => later(port.bind(payment)) as ReturnType<PaymentIdentifierBinding["bind"]>,
+            release: (id) => later(port.release(id)) as Promise<void>,
+            first: (intent) => later(port.first(intent)) as Promise<string | null>,
+            record: (settlement) => later(port.record(settlement)) as Promise<void>,
+        };
+        const remote = facilitator();
+        const {app, seen} = seller(paywall({fetch: remote.fetch, paymentIdentifiers: slow}));
+        // 동시에 온 같은 결제 둘: 한 번 정산되고 둘 다 자원을 받는다.
+        const both = await Promise.all([pay(app, identified(IDENTIFIER)), pay(app, identified(IDENTIFIER))]);
+        expect(both.map((response) => response.status)).toEqual([200, 200]);
         expect((await pay(app, identified(IDENTIFIER))).status).toBe(200);
+        expect((await pay(app)).status).toBe(409);
         expect(seen.served).toBe(3);
+        // 거절된 결제의 행은 비동기 release로도 지워진다.
+        const refusing = facilitator({"/verify": json({isValid: false, invalidReason: DELEGATION_REJECTED})});
+        const fresh = binding();
+        const asyncFresh: PaymentIdentifierBinding = {...slow, bind: (p) => later(fresh.port.bind(p)) as ReturnType<PaymentIdentifierBinding["bind"]>, release: (id) => later(fresh.port.release(id)) as Promise<void>, first: (i) => later(fresh.port.first(i)) as Promise<string | null>};
+        expect((await pay(seller(paywall({fetch: refusing.fetch, paymentIdentifiers: asyncFresh})).app, identified(IDENTIFIER))).status).toBe(402);
+        expect(fresh.rows.size).toBe(0);
+    });
+});
+
+describe("바인딩이 느리거나 던질 때", () => {
+    const later = <T,>(value: T, ms: number): Promise<T> => new Promise((resolve) => setTimeout(() => resolve(value), ms));
+
+    test("release가 끝나기 전에 같은 이름으로 다시 온 재생은 자원을 받지 못한다", async () => {
+        // 이 프로세스가 모르는, 이미 정산된 결제: 퍼실리테이터는 언제나 재생으로 답한다.
+        const memory = memoryPaymentIdentifiers();
+        const slow: PaymentIdentifierBinding = {...memory, release: (id) => later(undefined, 20).then(() => memory.release(id))};
+        const replaying = facilitator({"/settle": json({...SETTLED, replayed: true})});
+        const {app, seen} = seller(paywall({fetch: replaying.fetch, paymentIdentifiers: slow}));
+        const copy = identified("pay_made_up_by_the_copier_0002");
+        const first = pay(app, copy);
+        const follower = later(undefined, 5).then(() => pay(app, copy));
+        expect([(await first).status, (await follower).status]).toEqual([409, 409]);
+        expect(seen.served).toBe(0);
+        expect(await memory.first(`0x${"00".repeat(32)}`)).toBeNull();
+    });
+
+    test("bind가 던진 요청은 다른 요청이 만든, 청구되지 않은 행을 붙잡아 두지 않는다", async () => {
+        const {port, rows} = binding();
+        let calls = 0;
+        const flaky: PaymentIdentifierBinding = {
+            ...port,
+            bind: (payment) => {
+                calls += 1;
+                if (calls === 2) throw new Error("store unavailable");
+                return port.bind(payment);
+            },
+        };
+        const refusing = facilitator({"/verify": () => later(new Response(JSON.stringify({isValid: false, invalidReason: DELEGATION_REJECTED}), {headers: {"content-type": "application/json"}}), 10)});
+        const {app} = seller(paywall({fetch: refusing.fetch, paymentIdentifiers: flaky}));
+        const [first, second] = await Promise.all([pay(app, identified(IDENTIFIER)), pay(app, identified(IDENTIFIER))]);
+        expect([first.status, second.status]).toEqual([402, 500]);
+        expect(rows.size).toBe(0);
+    });
+});
+
+describe("memoryPaymentIdentifiers", () => {
+    const INTENT = `0x${"cd".repeat(32)}` as Hex;
+    const OTHER = `0x${"ef".repeat(32)}` as Hex;
+
+    test("answers new, settled and both conflicts, and names the first identifier bound to a payment", async () => {
+        const memory = memoryPaymentIdentifiers();
+        expect(await memory.bind({id: "a", fingerprint: "f", paymentIntentId: INTENT})).toEqual({kind: "new", created: true});
+        expect(await memory.bind({id: "a", fingerprint: "f", paymentIntentId: INTENT})).toEqual({kind: "new", created: false});
+        expect(await memory.bind({id: "b", fingerprint: "f", paymentIntentId: INTENT})).toEqual({kind: "new", created: true});
+        expect(await memory.first(INTENT)).toBe("a");
+        expect(await memory.bind({id: "a", fingerprint: "g", paymentIntentId: INTENT})).toEqual({kind: "conflict", reason: "fingerprint", settled: null});
+        expect(await memory.bind({id: "a", fingerprint: "f", paymentIntentId: OTHER})).toEqual({kind: "conflict", reason: "payment_intent", settled: null});
+        await memory.record({id: "a", payer: PAYER, transaction: TX});
+        expect(await memory.bind({id: "a", fingerprint: "f", paymentIntentId: INTENT})).toEqual({kind: "settled", settled: {payer: PAYER, transaction: TX}});
+        // A settled row is never released; an unsettled one is, and the next name moves up.
+        await memory.release("a");
+        expect(await memory.first(INTENT)).toBe("a");
+        await memory.release("b");
+        expect(await memory.bind({id: "b", fingerprint: "f", paymentIntentId: INTENT})).toEqual({kind: "new", created: true});
+        expect(await memory.first(OTHER)).toBeNull();
     });
 });
 
@@ -1529,7 +1666,7 @@ describe("createMapae", () => {
         const app = new Hono();
         app.get(
             "/logo",
-            mapae.paywall({payTo: PAY_TO, price: "1.00", description: "Logo"}),
+            mapae.paywall({payTo: PAY_TO, price: "1.00", description: "Logo", paymentIdentifiers: memoryPaymentIdentifiers()}),
             (c) => c.text("logo"),
         );
         app.get(

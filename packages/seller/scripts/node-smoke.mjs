@@ -3,7 +3,7 @@
 // with npm into a fresh project outside the repository and exercised under `node`.
 //
 // NEEDS THE NPM REGISTRY (network): the tarball's peers, hono and viem, are installed
-// from it. Nothing here is shipped — `files` stays ["dist", "README.md"].
+// from it. Nothing here is shipped — `files` stays ["dist", "README.md", "LICENSE"].
 //
 //   bun run smoke:node          (from packages/seller)
 //
@@ -13,7 +13,11 @@
 // with two paywalls (two different payTo) and the derived manifest, driven through
 // `app.request()`. Asserted there: an unpaid request answers 402 with the erc7710 offer
 // and a `resource.url` built from `baseUrl`; `GET /.well-known/mapae.json` lists both
-// paywalls, each with its own payTo. The Node version is printed. Exit 0 only when every
+// paywalls, each with its own payTo; a paid request is served once, served again from the
+// paywall's own binding without a second settlement, and refused without its identifier.
+// Before that, the consumer's side of the types: the tarball carries a LICENSE, its
+// declarations import nothing but hono and viem, and a strict `tsc` with `skipLibCheck`
+// off compiles a file that uses them. The Node version is printed. Exit 0 only when every
 // assertion held.
 //
 // The children run with NODE_OPTIONS cleared: a preload or flag inherited from the caller's
@@ -62,12 +66,45 @@ try {
     run(
         `npm install ${packed[0].filename} hono viem (from ${registry})`,
         "npm",
-        ["install", "--no-audit", "--no-fund", "--loglevel=error", tarball, "hono", "viem"],
+        ["install", "--no-audit", "--no-fund", "--loglevel=error", tarball, "hono", "viem", "typescript@5"],
         project,
     );
     console.log(
         `[node-smoke] installed @mapae/seller ${version(project, "@mapae/seller")}, ` +
             `hono ${version(project, "hono")}, viem ${version(project, "viem")}`,
+    );
+
+    // The declarations are what a TypeScript seller compiles against, and the workspace
+    // packages they are written from are not published: one stray import there breaks
+    // every consumer's build while the JavaScript keeps working.
+    const installed = join(project, "node_modules", "@mapae", "seller");
+    readFileSync(join(installed, "LICENSE"), "utf8");
+    const declarations = readFileSync(join(installed, "dist", "index.d.ts"), "utf8");
+    const foreign = [...declarations.matchAll(/from\s+["']([^"']+)["']/g)]
+        .map((match) => match[1])
+        .filter((specifier) => !/^(hono|viem)(\/|$)/.test(specifier));
+    if (foreign.length > 0) fail(`dist/index.d.ts imports ${foreign.join(", ")}`);
+    writeFileSync(
+        join(project, "consumer.ts"),
+        [
+            'import {Hono} from "hono";',
+            'import {mapaePaywall, memoryPaymentIdentifiers, type MapaeEnv, type PaymentExtension} from "@mapae/seller";',
+            'const extension: PaymentExtension = {info: {seller: "smoke"}};',
+            "const app = new Hono<MapaeEnv>();",
+            'app.get("/paid", mapaePaywall({',
+            '    payTo: "0x2000000000000000000000000000000000000001", price: "0.01", description: "smoke",',
+            "    extensions: {smoke: extension}, paymentIdentifiers: memoryPaymentIdentifiers(),",
+            '}), (c) => c.json({intent: c.get("mapaeReceipt").intent}));',
+            "// @ts-expect-error — an extension is an envelope, not a bare value",
+            'mapaePaywall({payTo: "0x2000000000000000000000000000000000000001", price: "0.01", description: "smoke", extensions: {smoke: 42}});',
+            "",
+        ].join("\n"),
+    );
+    run(
+        "tsc --strict --skipLibCheck false consumer.ts",
+        "npx",
+        ["tsc", "--noEmit", "--strict", "--skipLibCheck", "false", "--module", "nodenext", "--moduleResolution", "nodenext", "--target", "es2022", "consumer.ts"],
+        project,
     );
 
     copyFileSync(join(SCRIPTS_DIR, "node-smoke-server.mjs"), join(project, "server.mjs"));
