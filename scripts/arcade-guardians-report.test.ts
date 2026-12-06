@@ -238,6 +238,20 @@ describe('internal-wallet exclusion',()=>{
         expect(report.autonomous).toMatchObject({sellerReportedPaidOrders:0,sellerReportedPaidTransactions:0,completedAdmissions:2});
         expect(report.exclusions?.removed).toMatchObject({paidOrders:3,paymentTransactions:2});expect(report.exclusions?.matched.sellerPayers).toBe(1);
     });
+    test('removed distinct transactions are the union before filtering minus the union after, payments included',async()=>{
+        const listedPayer=readExclusionFile(exclusionFile([{address:payer,label:'scripted'}]));
+        const plain=await guardiansReport({...fixtures(),...scan},chain({getLogs:async()=>[]}));expect(plain.chain?.completeCounts?.distinctTransactions).toBe(2);
+        const report=await guardiansReport({...fixtures(),...scan,exclude:listedPayer},chain({getLogs:async()=>[]}));
+        expect(report.chain?.completeCounts?.distinctTransactions).toBe(0);
+        expect(report.exclusions?.removed).toMatchObject({paymentTransactions:2,distinctTransactions:2});
+        // A kept payment still holds its transaction in the union, so dropping the owner's mint and claim removes nothing distinct.
+        const owners=await guardiansReport({...fixtures(),...scan,exclude:staff()},chain());expect(owners.exclusions?.removed.distinctTransactions).toBe(0);
+        const both=await guardiansReport({...fixtures(),...scan,exclude:readExclusionFile(exclusionFile([{address:payer,label:'scripted'},{address:owner,label:'staff'}]))},chain());
+        expect(both.chain?.completeCounts?.distinctTransactions).toBe(0);expect(both.exclusions?.removed.distinctTransactions).toBe(2);
+        // An excluded payment that cannot be confirmed leaves the removed union unknown, never a guessed number.
+        const unconfirmed=await guardiansReport({...fixtures(),...scan,exclude:listedPayer},chain({getLogs:async()=>[],getTransactionReceipt:async()=>({status:'reverted',blockNumber:10n,blockHash,logs:transfer})}));
+        expect(unconfirmed.exclusions?.removed.distinctTransactions).toBeNull();
+    });
     test('a reveal is attributed by its earlier out-of-range request in the scanned blocks',async()=>{
         const old=Date.parse('2026-09-01T12:00:00+09:00');
         const c=chain({getBlock:async input=>'blockNumber'in input&&input.blockNumber===5n?{number:5n,hash:blockHash,timestamp:BigInt(old/1000)}:{number:20n,hash:blockHash,timestamp:BigInt(at('2026-10-18')/1000)},

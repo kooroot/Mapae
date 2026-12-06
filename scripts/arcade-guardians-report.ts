@@ -251,7 +251,7 @@ async function engagement(options:ReportOptions,w:Window){
 }
 type SellerExclusion={sellerActors:number;sellerPayers:number;completedAdmissions:number;paidOrders:number;paymentTransactions:number};
 function seller(path:string|undefined,start:number,now:number,listed?:Map<string,unknown>){
-    const missing={coverage:{status:'missing',reason:'seller_source_not_supplied'} as Coverage,report:null,payments:[] as Payment[],owners:[] as OwnerDay[],exclusion:null};
+    const missing={coverage:{status:'missing',reason:'seller_source_not_supplied'} as Coverage,report:null,payments:[] as Payment[],excludedPayments:[] as Payment[],owners:[] as OwnerDay[],exclusion:null};
     if(!path)return missing;
     let db:Database|undefined;
     try{
@@ -265,10 +265,12 @@ function seller(path:string|undefined,start:number,now:number,listed?:Map<string
         // Every row is validated before listed internal actors and payers are dropped.
         for(const r of allCompleted)if(!isAddress(r.owner)||!isHash(r.payment))throw failure('invalid_seller_result');
         const completed=allCompleted.filter(r=>!listedIn(listed,r.owner)),orders=allOrders.filter(o=>!listedIn(listed,o.payer));
-        const payments=new Map<string,Payment>(),allPayments=new Set<string>();
+        const payments=new Map<string,Payment>(),allPayments=new Map<string,Payment>();
         for(const o of allOrders){
             if(!isHash(o.hash)||!isAddress(o.payer)||o.amount!==ARCADE_TICKET_AMOUNT.toString())throw failure('invalid_seller_payment');
-            allPayments.add(o.hash.toLowerCase());
+            const hash=o.hash.toLowerCase() as Hex,previous=allPayments.get(hash);
+            if(previous&&previous.payer.toLowerCase()!==o.payer.toLowerCase())throw failure('conflicting_seller_payment');
+            allPayments.set(hash,{hash,payer:o.payer,amount:o.amount});
         }
         for(const o of orders){
             if(!isHash(o.hash)||!isAddress(o.payer)||o.amount!==ARCADE_TICKET_AMOUNT.toString())throw failure('invalid_seller_payment');
@@ -289,20 +291,20 @@ function seller(path:string|undefined,start:number,now:number,listed?:Map<string
             testTokenPaidVolumeBaseUnits:(BigInt(payments.size)*ARCADE_TICKET_AMOUNT).toString(),testTokenSymbol:'mUSDC',isRevenue:false,
             daily:[...days.values()].sort((a,b)=>a.day.localeCompare(b.day)),
             caveats:['Owner activity here is autonomous execution, not human DAU.','Seller paid receipts are ledger evidence; optional chain verification separately proves safe canonical transactions.'],
-        },payments:[...payments.values()],owners:completed.map(r=>({owner:r.owner.toLowerCase(),day:r.day})),
+        },payments:[...payments.values()],excludedPayments:[...allPayments.values()].filter(p=>!payments.has(p.hash)),owners:completed.map(r=>({owner:r.owner.toLowerCase(),day:r.day})),
         exclusion:listed?{sellerActors:new Set(allCompleted.filter(r=>listedIn(listed,r.owner)).map(r=>r.owner.toLowerCase())).size,
             sellerPayers:new Set(allOrders.filter(o=>listedIn(listed,o.payer)).map(o=>o.payer.toLowerCase())).size,completedAdmissions:allCompleted.length-completed.length,
             paidOrders:allOrders.length-orders.length,paymentTransactions:allPayments.size-payments.size} as SellerExclusion:null};
-    }catch{return {coverage:{status:'invalid',reason:'seller_schema_or_records_unavailable'} as Coverage,report:null,payments:[] as Payment[],owners:[] as OwnerDay[],exclusion:null};}
+    }catch{return {coverage:{status:'invalid',reason:'seller_schema_or_records_unavailable'} as Coverage,report:null,payments:[] as Payment[],excludedPayments:[] as Payment[],owners:[] as OwnerDay[],exclusion:null};}
     finally{db?.close();}
 }
 
-export async function chainActivity(options:ReportOptions,payments:Payment[],paymentSourceAvailable:boolean,start:number,now:number,client:ChainClient){
+export async function chainActivity(options:ReportOptions,payments:Payment[],paymentSourceAvailable:boolean,start:number,now:number,client:ChainClient,excludedPayments:Payment[]=[]){
     const minted=new Set<string>(),revealed=new Set<string>(),claims=new Set<string>(),paid=new Set<string>(),all=new Set<string>(),tokens=new Set<string>(),actors=new Set<string>();
     // Exclusion bookkeeping: tokens requested anywhere in the scanned blocks (any date), those requested by a listed owner, and what was dropped.
     const listed=options.exclude?.wallets,requestedTokens=new Set<string>(),internalTokens=new Set<string>(),unfiltered=new Set<string>(),unattributed=new Set<string>();
     const removed={mint:new Set<string>(),rerequest:new Set<string>(),reveal:new Set<string>(),claim:new Set<string>()},matched={mint:new Set<string>(),rerequest:new Set<string>(),claim:new Set<string>()};
-    let safeHead:bigint|null=null,scannedThrough:bigint|null=null,rangeComplete=false,paymentComplete=paymentSourceAvailable;
+    let safeHead:bigint|null=null,scannedThrough:bigint|null=null,rangeComplete=false,paymentComplete=paymentSourceAvailable,excludedComplete=true;
     const reasons:string[]=[];
     const count=()=>({mintTransactions:minted.size,mintedTokens:tokens.size,revealTransactions:revealed.size,claimTransactions:claims.size,claimActorWallets:actors.size,paymentTransactions:paymentSourceAvailable?paid.size:null,distinctTransactions:paymentSourceAvailable?all.size:null});
     try{
@@ -351,18 +353,27 @@ export async function chainActivity(options:ReportOptions,payments:Payment[],pay
         }
         rangeComplete=scannedThrough===options.toBlock;
         if(!paymentSourceAvailable)reasons.push('payment_source_missing');
+        // A confirmed payment inside the date range yields its (chainId, hash) key; one outside it yields null.
+        const confirm=async(p:Payment)=>{
+            const r=await client.getTransactionReceipt({hash:p.hash});
+            if(r.status!=='success'||r.blockNumber>safeHead!||reconcileSettlementReceipt({logs:r.logs,asset:MOCK_USDC.address,payer:p.payer,payTo:ARCADE_PAY_TO,amount:BigInt(p.amount)}).length)throw failure('unconfirmed_payment');
+            const b=await block(r.blockNumber);if(b.hash?.toLowerCase()!==r.blockHash.toLowerCase())throw failure('orphan_payment');
+            const at=Number(b.timestamp)*1000;return at<start||at>now?null:`91342:${p.hash.toLowerCase()}`;
+        };
         if(payments.length>MAX_PAYMENT_RECEIPTS){paymentComplete=false;reasons.push('payment_receipt_limit');}
         else for(const p of payments){
-            try{
-                const r=await client.getTransactionReceipt({hash:p.hash});
-                if(r.status!=='success'||r.blockNumber>safeHead||reconcileSettlementReceipt({logs:r.logs,asset:MOCK_USDC.address,payer:p.payer,payTo:ARCADE_PAY_TO,amount:BigInt(p.amount)}).length)throw failure('unconfirmed_payment');
-                const b=await block(r.blockNumber);if(b.hash?.toLowerCase()!==r.blockHash.toLowerCase())throw failure('orphan_payment');
-                const at=Number(b.timestamp)*1000;if(at<start||at>now)continue;
-                const hash=`91342:${p.hash.toLowerCase()}`;paid.add(hash);all.add(hash);unfiltered.add(hash);
-            }catch{paymentComplete=false;reasons.push('payment_unconfirmed');}
+            try{const hash=await confirm(p);if(hash){paid.add(hash);all.add(hash);unfiltered.add(hash);}}
+            catch{paymentComplete=false;reasons.push('payment_unconfirmed');}
+        }
+        // Listed payers' payments are confirmed the same way but feed only the pre-filter union, so the removed union is exact.
+        if(payments.length+excludedPayments.length>MAX_PAYMENT_RECEIPTS)excludedComplete=false;
+        else for(const p of excludedPayments){
+            try{const hash=await confirm(p);if(hash)unfiltered.add(hash);}catch{excludedComplete=false;}
         }
     }catch{reasons.push('chain_scan_unavailable_or_invalid');}
-    const complete=rangeComplete&&paymentComplete,removedUnion=[...unfiltered].filter(h=>!all.has(h)).length;
+    const complete=rangeComplete&&paymentComplete;
+    // Before minus after filtering; unknown unless both unions are complete.
+    const removedUnion=complete&&excludedComplete?[...unfiltered].filter(h=>!all.has(h)).length:null;
     const exclusion=listed?{matched:{chainMintOwners:matched.mint.size,chainRerequestOwners:matched.rerequest.size,chainClaimActors:matched.claim.size},
         removed:{mintTransactions:removed.mint.size,rerequestTransactions:removed.rerequest.size,revealTransactions:removed.reveal.size,claimTransactions:removed.claim.size,distinctTransactions:removedUnion},
         residual:{unattributedRevealTransactions:unattributed.size}}:null;
@@ -387,7 +398,7 @@ export async function guardiansReport(options:ReportOptions,client?:ChainClient)
         return [...active].filter(([owner,days])=>days.size>=2&&paid.has(owner)).length;
     })():null;
     const scanned=options.chain?await chainActivity(options,agent.payments,agent.coverage.status==='available',start,end,
-        client??createPublicClient({chain:giwaSepolia,transport:throttledHttp(giwaSepolia.rpcUrls.default.http[0],{}, {timeout:15_000,retryCount:0})})):null;
+        client??createPublicClient({chain:giwaSepolia,transport:throttledHttp(giwaSepolia.rpcUrls.default.http[0],{}, {timeout:15_000,retryCount:0})}),agent.excludedPayments):null;
     const {exclusion:chainExclusion,...chain}=scanned??{exclusion:null};
     const chainReport=scanned?chain as Omit<NonNullable<typeof scanned>,'exclusion'>:null;
     const window=w.extended?{since,through:w.through,todayPartial:w.throughPartial,rangeDeclaredByOperator:w.ranged}:{since,through:w.through,todayPartial:true};
