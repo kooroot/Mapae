@@ -416,7 +416,13 @@ export async function guardiansReport(options:ReportOptions,client?:ChainClient)
     const chainReport=scanned?chain as Omit<NonNullable<typeof scanned>,'exclusion'|'payersByDay'>:null;
     // A day with no kept payment has zero payers only when the payments were actually checked.
     const payerWallets=(day:string)=>payersByDay?(payersByDay.has(day)?payersByDay.get(day)?.size??null:0):null;
-    const autonomous=agent.report&&{...agent.report,daily:agent.report.daily.map(d=>({...d,chainVerifiedPayerWallets:payerWallets(d.day)}))};
+    // Every Seoul day of the range gets a row, so a day with no admission and no kept payment still reports its payer count (0, or null when unchecked).
+    const calendar=agent.report&&(()=>{
+        const rows=new Map(agent.report.daily.map(d=>[d.day,d]));
+        for(let day=since;day<=w.through;day=seoulDay(dayStart(day)+DAY_MS))if(!rows.has(day))rows.set(day,{day,autonomousOwnerWallets:0,chainVerifiedPayerWallets:null,completedAdmissions:0});
+        return [...rows.values()].sort((a,b)=>a.day.localeCompare(b.day));
+    })();
+    const autonomous=agent.report&&calendar&&{...agent.report,daily:calendar.map(d=>({...d,chainVerifiedPayerWallets:payerWallets(d.day)}))};
     const window=w.extended?{since,through:w.through,todayPartial:w.throughPartial,rangeDeclaredByOperator:w.ranged}:{since,through:w.through,todayPartial:true};
     const repeat=w.ranged?{repeatOperatorsLast7DaysOfRange:repeats,repeatWindow:{from:w.repeatFrom,through:w.through},repeatOperatorsUnavailableReason:repeatReason}
         :w.extended?{repeatOperatorsLast7Days:repeats,repeatOperatorsUnavailableReason:repeatReason}:{repeatOperatorsLast7Days:repeats};

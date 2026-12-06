@@ -308,9 +308,20 @@ describe('chain-verified paying wallets per Seoul day',()=>{
         const f=ledger([[tx(1),payer,'2026-10-17'],[tx(2),payer,'2026-10-18'],[tx(3),other,'2026-10-18']]);
         const file=join(dir(),'internal.json');writeFileSync(file,JSON.stringify({wallets:[{address:payer,label:'scripted'}]}));
         const report=await guardiansReport({...f,...scan,exclude:readExclusionFile(file)},receipts(f.orders));
-        expect(day(report,'2026-10-17')).toBeUndefined();expect(day(report,'2026-10-18')).toBe(1);
+        expect(day(report,'2026-10-17')).toBe(0);expect(day(report,'2026-10-18')).toBe(1);
         expect(report.exclusions?.removed.payerWallets).toBe(1);
         const plain=await guardiansReport({...f,...scan},receipts(f.orders));expect(day(plain,'2026-10-17')).toBe(1);expect(day(plain,'2026-10-18')).toBe(2);
+    });
+    test('every Seoul day of the range has a row: inactive and excluded-only days report 0 when checked, null when not',async()=>{
+        const empty=ledger([]),range={fromDay:'2026-10-17',toDay:'2026-10-18'};
+        const zero={autonomousOwnerWallets:0,completedAdmissions:0};
+        const report=await guardiansReport({...empty,...range,...scan},receipts([]));
+        expect(report.autonomous?.daily).toEqual([{day:'2026-10-17',...zero,chainVerifiedPayerWallets:0},{day:'2026-10-18',...zero,chainVerifiedPayerWallets:0}]);
+        expect((await guardiansReport({...empty,...range})).autonomous?.daily).toEqual([{day:'2026-10-17',...zero,chainVerifiedPayerWallets:null},{day:'2026-10-18',...zero,chainVerifiedPayerWallets:null}]);
+        const only=ledger([[tx(1),payer,'2026-10-17']]),file=join(dir(),'internal.json');writeFileSync(file,JSON.stringify({wallets:[{address:payer,label:'scripted'}]}));
+        const excluded=await guardiansReport({...only,...range,...scan,exclude:readExclusionFile(file)},receipts(only.orders));
+        expect(excluded.autonomous?.daily.map(d=>[d.day,d.chainVerifiedPayerWallets])).toEqual([['2026-10-17',0],['2026-10-18',0]]);
+        expect(excluded.exclusions?.removed.payerWallets).toBe(1);
     });
     test('a day whose payments are not all confirmed is null, never a smaller number',async()=>{
         const f=ledger([[tx(1),payer,'2026-10-17'],[tx(2),other,'2026-10-17'],[tx(3),payer,'2026-10-18']]);
