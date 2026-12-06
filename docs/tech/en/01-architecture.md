@@ -10,14 +10,14 @@
 | `packages/delegation` | Framework environment, caveats, signing, re-delegation, revocation, ERC-7710 | Smart Accounts Kit 1.7 |
 | `apps/facilitator-erc7710` | ERC-7710 verify/settle adapter | Bun + viem |
 | `apps/delegated-agent` | Builds a payment-specific leaf from a parent delegation | Bun |
-| `apps/delegated-seller` | ERC-7710 hosted shop — shop manifests, paywalled tickets, the orders ledger | Bun + Hono |
-| `apps/agent-mcp` | Exposes the payment loop as an MCP tool | Bun + MCP SDK (stdio) |
+| `apps/delegated-seller` | ERC-7710 hosted shop — shop manifests, paywalled tickets, the orders ledger; the marketplace's shop registration, public list (`/marketplace`) and operator CLI | Bun + Hono |
+| `apps/agent-mcp` | Exposes the payment loop and marketplace shop and item lookups as MCP tools | Bun + MCP SDK (stdio) |
 | `apps/payment-scheduler` | Buys the same seller resource at a fixed interval — slots, budget, run history and retries live in a DB, and each claim is one payment | Bun + SQLite (`@mapae/store`) |
 | `apps/revocation-submitter` | Receives an owner-signed revocation UserOp → `handleOps` — two modes: pinned (single payer, loopback) / sponsored (public, sponsor-funded deposit) | Bun + Hono |
 | `apps/account-bootstrap` | Recovers the owner from a pre-deployment signature → sponsored CREATE2 deploy of the payer account | Bun + Hono |
 | `apps/faucet` | Testnet tokens behind faucet.mapae.io: tops the payer account's tUSDC up to a target and, once the operator turns it on, sends 0.0005 GIWA Sepolia ETH to the wallet | Bun + Hono + SQLite |
 | `apps/delegation-lab` | Deployment previews, negative-path and e2e suites, fork orchestration | Bun |
-| `apps/web` | Public landing + Studio (sponsored onboarding; grant, inspect, and revoke a delegation) | TanStack Start + Cloudflare |
+| `apps/web` | Public landing + Studio (sponsored onboarding; grant, inspect, and revoke a delegation) + the marketplace (marketplace.mapae.io — browsing and the seller dashboard) | TanStack Start + Cloudflare |
 
 **Language rationale** — The delegation layer depends on MetaMask Smart
 Accounts Kit (formerly Delegation Toolkit), the ERC-7710/7715 TS SDK, which is

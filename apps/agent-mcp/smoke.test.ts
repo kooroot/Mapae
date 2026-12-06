@@ -40,7 +40,7 @@ function parseToolText(result: unknown): Record<string, unknown> {
 test("advertises the D5 automation tools and the read-only catalog", async () => {
     const {tools} = await client.listTools();
     const names = tools.map((tool) => tool.name).sort();
-    expect(names).toEqual(["mapae_list_items", "mapae_pay_for_resource", "mapae_status"]);
+    expect(names).toEqual(["mapae_list_items", "mapae_list_shops", "mapae_pay_for_resource", "mapae_status"]);
 
     const pay = tools.find((tool) => tool.name === "mapae_pay_for_resource");
     expect(pay?.inputSchema?.properties).toHaveProperty("resource");
@@ -48,6 +48,9 @@ test("advertises the D5 automation tools and the read-only catalog", async () =>
     // 사실과 그때 돌아오는 코드가 거기 없으면, 모델은 정상 거절을 고장으로 읽고
     // 같은 결제를 다시 시도한다.
     expect(pay?.description).toContain("SPEND_POLICY_REFUSED");
+    // 외부 판매자 결제가 거절되는 두 이유도 같은 까닭으로 설명에 있어야 한다.
+    expect(pay?.description).toContain("NOT_LISTED");
+    expect(pay?.description).toContain("OFFER_MISMATCH");
 });
 
 test("an unconfigured runtime returns a reason instead of killing the server", async () => {

@@ -108,7 +108,7 @@ async function boot(
     dirname: string,
     pasted: Record<string, string>,
     calls: {method: string; params?: unknown}[],
-    extra: {sellerAmount?: string} = {},
+    extra: {sellerAmount?: string; external?: {url: string; listedPayTo: string}} = {},
 ) {
     const {command, args, env} = launch(dirname, pasted);
     expect(command).toBe("node");
@@ -121,6 +121,9 @@ async function boot(
     if (extra.sellerAmount) {
         nodeArgs.push("--import", SELLER_PRELOAD);
         Object.assign(harness, {FAKE_SELLER_AMOUNT: extra.sellerAmount, FAKE_SELLER_LOG: sellerLog});
+    }
+    if (extra.external) {
+        Object.assign(harness, {FAKE_EXTERNAL_URL: extra.external.url, FAKE_LISTED_PAY_TO: extra.external.listedPayTo});
     }
     const session = await nodeSession(args[0]!, {...env, ...FAKE_URLS, ...harness}, calls, nodeArgs);
     const sellerCalls = existsSync(sellerLog)
@@ -181,7 +184,7 @@ describe("the packed extension", () => {
         expect(fields.max_payment_musdc!.default).toBe("2.50");
         expect(fields.session_budget_musdc!.required).toBe(false);
         expect(fields.session_budget_musdc!.default).toBe("10.00");
-        expect(manifest.tools.map((tool) => tool.name).sort()).toEqual(["mapae_list_items", "mapae_pay_for_resource", "mapae_status"]);
+        expect(manifest.tools.map((tool) => tool.name).sort()).toEqual(["mapae_list_items", "mapae_list_shops", "mapae_pay_for_resource", "mapae_status"]);
         expect(manifest.compatibility.runtimes.node).toBe(">=22.12.0");
     });
 
@@ -317,6 +320,24 @@ describe("the packed extension", () => {
         expect(String(body.detail)).toContain("AGENT_MAX_PAYMENT_MUSDC");
         expect(sellerCalls.length).toBe(1);
         expect(sellerCalls.every((call) => !call.signed)).toBe(true);
+        expect(alive).toBe(true);
+    }, 30_000);
+
+    test("the packed server pays another origin only on the marketplace's terms: unlisted gets no request, a foreign payTo no signature", async () => {
+        const listed = "https://shop.example.com/reports/daily";
+        const call = (resource: string) => ({method: "tools/call", params: {name: "mapae_pay_for_resource", arguments: {resource}}});
+        const {responses, alive, sellerCalls} = await boot(
+            extracted,
+            PASTED,
+            [call("https://shop.example.com/reports/weekly"), call(listed), call("http://shop.example.com/reports/daily")],
+            // The fake seller's 402 pays 0x4000…0004; the listing names somebody else.
+            {sellerAmount: "1000000", external: {url: listed, listedPayTo: "0x5000000000000000000000000000000000000005"}},
+        );
+        expect(toolBody(responses[1]!).code).toBe("NOT_LISTED");
+        expect(toolBody(responses[2]!).code).toBe("OFFER_MISMATCH");
+        expect(toolBody(responses[3]!).code).toBe("INVALID_RESOURCE");
+        // One request left for the foreign origin in all three calls: the listed URL's unsigned 402.
+        expect(sellerCalls).toEqual([{url: listed, signed: false}]);
         expect(alive).toBe(true);
     }, 30_000);
 });

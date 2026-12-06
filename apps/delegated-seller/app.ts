@@ -30,6 +30,7 @@ import type {
     RecordedPayment as StoredPayment,
     Seller,
 } from "@mapae/store";
+import type {ItemRecord, MarketplaceStore} from "./marketplace/store";
 
 /**
  * The hosted shop: one server, many sellers, every seller read from the store.
@@ -61,6 +62,7 @@ export const TRIAL_NOTICE =
     "지금은 시험 운영입니다. 들어오는 잔액은 실제 돈이 아니고, 바꿀 수 없습니다. 실제 결제가 열리면 다시 안내드립니다.";
 export const PICKUP_LINE = "자리에서 시켜 두고 가게에서 찾으세요";
 export const TICKET_LINE = "픽업 시 이 코드를 보여 주세요";
+export const EXTERNAL_LINE = "판매자가 직접 운영하는 서버에서 판매합니다. 결제는 그 서버로 바로 갑니다.";
 
 /**
  * The one stylesheet every page carries. Its hash is the only style the policy below
@@ -119,6 +121,11 @@ export interface ShopAppOptions {
     metricsToken?: string;
     readinessFetch?: typeof fetch;
     arcadeReceiptToken?: string;
+    /**
+     * Listing state for shops registered through the marketplace. Absent, every hosted
+     * shop and item is listed, as before the marketplace existed.
+     */
+    marketplace?: MarketplaceStore;
 }
 
 export interface ShopManifestItem {
@@ -128,6 +135,8 @@ export interface ShopManifestItem {
     /** Decimal token amount, two fractional digits unless the price needs more. */
     price: string;
     url: string;
+    /** An external shop's item names its own payee; a hosted item is paid to the shop's. */
+    payTo?: string;
 }
 
 export interface ShopManifest {
@@ -139,6 +148,9 @@ export interface ShopManifest {
     network: typeof GIWA_SEPOLIA_CAIP2;
     asset: string;
     facilitator: string;
+    /** Present on an external shop only: its items are sold by the seller's own server at `origin`. */
+    kind?: "external";
+    origin?: string;
     items: ShopManifestItem[];
 }
 
@@ -227,6 +239,33 @@ function shopManifest(
     };
 }
 
+/**
+ * An external shop's manifest. Each item's `url` is on the seller's server and carries
+ * the payee that server asks for; nothing under it is sold or priced here.
+ */
+function externalManifest(facilitator: string, seller: Seller, items: ItemRecord[]): ShopManifest {
+    return {
+        version: 1,
+        notice: TRIAL_NOTICE,
+        slug: seller.slug,
+        name: seller.name,
+        payTo: seller.payTo,
+        network: GIWA_SEPOLIA_CAIP2,
+        asset: MOCK_USDC.address,
+        facilitator,
+        kind: "external",
+        origin: seller.baseUrl!,
+        items: items.map((item) => ({
+            key: item.key,
+            name: item.name,
+            description: item.description,
+            price: displayAmount(item.priceBase),
+            url: item.url!,
+            payTo: item.payTo!,
+        })),
+    };
+}
+
 /** Agents get JSON unless they say otherwise; a browser's Accept says otherwise. */
 function wantsHtml(c: Context<ShopEnv>): boolean {
     const wants = accepts(c, {
@@ -272,6 +311,17 @@ function shopPage(seller: Seller, items: Item[]) {
 ${items.map((item) => html`<li>${item.name} — ${displayAmount(item.priceBase)} ${MOCK_USDC.symbol}</li>\n`)}
 </ul>
 <p>${PICKUP_LINE}</p>`,
+    );
+}
+
+function externalShopPage(seller: Seller, items: ItemRecord[]) {
+    return page(
+        seller.name,
+        html`<h1>${seller.name}</h1>
+<ul>
+${items.map((item) => html`<li>${item.name} — ${displayAmount(item.priceBase)} ${MOCK_USDC.symbol}<br>${item.url}</li>\n`)}
+</ul>
+<p>${EXTERNAL_LINE} ${seller.baseUrl}</p>`,
     );
 }
 
@@ -367,7 +417,7 @@ function readDelegation(header: string): Delegation | undefined {
         ...(identifier.kind === "present" ? {identifier: identifier.id} : {})};
 }
 
-export function createShopApp({store, mapae, baseUrl, facilitatorUrl, name, metricsToken, readinessFetch = fetch, arcadeReceiptToken}: ShopAppOptions) {
+export function createShopApp({store, mapae, baseUrl, facilitatorUrl, name, metricsToken, readinessFetch = fetch, arcadeReceiptToken, marketplace}: ShopAppOptions) {
     const app = new Hono<ShopEnv>();
     app.use("*", async (c, next) => {
         await next();
@@ -385,11 +435,23 @@ export function createShopApp({store, mapae, baseUrl, facilitatorUrl, name, metr
     });
     app.notFound((c) => c.json({error: "not_found"}, 404));
 
-    /** Only hosted sellers are served here; an external one serves itself from its `baseUrl`. */
-    const findShop = (slug: string): Seller | null => {
+    /** Only hosted sellers sell here; an external one sells from its own `baseUrl`. */
+    const hostedSeller = (slug: string): Seller | null => {
         if (!SLUG.test(slug)) return null;
         const seller = store.sellers.get(slug);
         return seller?.kind === "hosted" ? seller : null;
+    };
+
+    /**
+     * A registered shop awaiting review or suspended by the operator, and an item its
+     * owner delisted or the operator suspended, are answered exactly as ones that do not
+     * exist. A seeded shop has no marketplace row and is always listed.
+     */
+    const shopListed = (seller: Seller): boolean => (marketplace?.shopStatus(seller.slug) ?? "listed") === "listed";
+    const itemListed = (item: Item): boolean => (marketplace?.itemState(item.sellerSlug, item.key) ?? "listed") === "listed";
+    const findShop = (slug: string): Seller | null => {
+        const seller = hostedSeller(slug);
+        return seller && shopListed(seller) ? seller : null;
     };
 
     /**
@@ -524,21 +586,43 @@ export function createShopApp({store, mapae, baseUrl, facilitatorUrl, name, metr
         return c.json({...health, arcadeRecovery: !!arcadeReceiptToken, name, network: GIWA_SEPOLIA_CAIP2, paymentMethod: "erc7710", facilitator: facilitatorUrl}, health.ok ? 200 : 503);
     });
 
+    /**
+     * An external shop is shown, never sold: only one registered through the marketplace
+     * and listed there has an owner on record and a payee for each item.
+     */
+    const findExternalShop = (slug: string): Seller | null => {
+        if (!marketplace || !SLUG.test(slug)) return null;
+        const seller = store.sellers.get(slug);
+        return seller?.kind === "external" && marketplace.shopStatus(slug) === "listed" ? seller : null;
+    };
+
     app.get("/s/:slug", (c) => {
+        const external = findExternalShop(c.req.param("slug"));
+        if (external) {
+            const items = marketplace!.externalItems(external.slug);
+            return wantsHtml(c) ? c.html(externalShopPage(external, items)) : c.json(externalManifest(facilitatorUrl, external, items));
+        }
         const seller = findShop(c.req.param("slug"));
         if (!seller) return c.json({error: "unknown_shop"}, 404);
-        const items = store.items.listBySeller(seller.slug);
+        const hidden = marketplace?.hiddenItems(seller.slug);
+        const items = store.items.listBySeller(seller.slug).filter((item) => !hidden?.has(item.key));
         if (wantsHtml(c)) return c.html(shopPage(seller, items));
         return c.json(shopManifest(baseUrl, facilitatorUrl, seller, items));
     });
 
     // 404 before any price is quoted: the paywall must never offer what nothing serves.
     const lookup: MiddlewareHandler<ShopEnv, "/s/:slug/:key"> = async (c, next) => {
-        const seller = findShop(c.req.param("slug"));
+        const seller = hostedSeller(c.req.param("slug"));
         if (!seller) return c.json({error: "unknown_shop"}, 404);
         const key = c.req.param("key");
         const item = SLUG.test(key) ? store.items.get(seller.slug, key) : null;
-        if (!item) return c.json({error: "unknown_item"}, 404);
+        const shopOpen = shopListed(seller);
+        // Hidden is not for sale, and it is still owed: a header whose payment already
+        // settled here is answered its ticket from the row. Nothing is priced on that
+        // path — the paywall below finds the same row and never reaches an offer.
+        if (!shopOpen || !item || !itemListed(item)) {
+            if (!item || !paidOrder(c, seller, item)) return c.json({error: shopOpen ? "unknown_item" : "unknown_shop"}, 404);
+        }
         c.set("seller", seller);
         c.set("item", item);
         await next();
@@ -641,11 +725,14 @@ export function createShopApp({store, mapae, baseUrl, facilitatorUrl, name, metr
             asset: MOCK_USDC.address.toLowerCase(), payTo: seller.payTo.toLowerCase()});
     });
 
+    // A ticket outlives its shop's listing: the payment is settled, and the code is what
+    // the buyer holds for it. A shop that is hidden shows only that — to anyone without a
+    // code of its own it is as unknown here as everywhere else.
     app.get("/s/:slug/tickets/:code", (c) => {
-        const seller = findShop(c.req.param("slug"));
+        const seller = hostedSeller(c.req.param("slug"));
         if (!seller) return c.json({error: "unknown_shop"}, 404);
         const order = ticketOrder(seller, c.req.param("code"));
-        if (!order) return c.json({error: "unknown_ticket"}, 404);
+        if (!order) return c.json({error: shopListed(seller) ? "unknown_ticket" : "unknown_shop"}, 404);
         const item = store.items.get(order.sellerSlug, order.itemKey);
         if (!item) return c.json({error: "order_item_missing"}, 500);
         const ticket: VerifiedTicket = {...ticketFields(order, seller, item), status: order.status};

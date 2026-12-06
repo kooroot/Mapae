@@ -21,14 +21,14 @@ gate in `bun run check` refuses any mismatch between the generated output and th
 | `packages/delegation` | Framework environment, caveats, signing, re-delegation, revocation, ERC-7710 | Smart Accounts Kit 1.7 |
 | `apps/facilitator-erc7710` | ERC-7710 verify/settle adapter | Bun + viem |
 | `apps/delegated-agent` | Builds a payment-specific leaf from a parent delegation | Bun |
-| `apps/delegated-seller` | ERC-7710 hosted shop — shop manifests, paywalled tickets, the orders ledger | Bun + Hono |
-| `apps/agent-mcp` | Exposes the payment loop as an MCP tool | Bun + MCP SDK (stdio) |
+| `apps/delegated-seller` | ERC-7710 hosted shop — shop manifests, paywalled tickets, the orders ledger; the marketplace's shop registration, public list (`/marketplace`) and operator CLI | Bun + Hono |
+| `apps/agent-mcp` | Exposes the payment loop and marketplace shop and item lookups as MCP tools | Bun + MCP SDK (stdio) |
 | `apps/payment-scheduler` | Buys the same seller resource at a fixed interval — slots, budget, run history and retries live in a DB, and each claim is one payment | Bun + SQLite (`@mapae/store`) |
 | `apps/revocation-submitter` | Receives an owner-signed revocation UserOp → `handleOps` — two modes: pinned (single payer, loopback) / sponsored (public, sponsor-funded deposit) | Bun + Hono |
 | `apps/account-bootstrap` | Recovers the owner from a pre-deployment signature → sponsored CREATE2 deploy of the payer account | Bun + Hono |
 | `apps/faucet` | Testnet tokens behind faucet.mapae.io: tops the payer account's tUSDC up to a target and, once the operator turns it on, sends 0.0005 GIWA Sepolia ETH to the wallet | Bun + Hono + SQLite |
 | `apps/delegation-lab` | Deployment previews, negative-path and e2e suites, fork orchestration | Bun |
-| `apps/web` | Public landing + Studio (sponsored onboarding; grant, inspect, and revoke a delegation) | TanStack Start + Cloudflare |
+| `apps/web` | Public landing + Studio (sponsored onboarding; grant, inspect, and revoke a delegation) + the marketplace (marketplace.mapae.io — browsing and the seller dashboard) | TanStack Start + Cloudflare |
 
 **Language rationale** — The delegation layer depends on MetaMask Smart
 Accounts Kit (formerly Delegation Toolkit), the ERC-7710/7715 TS SDK, which is
@@ -326,17 +326,70 @@ that is not a smart account (once a week, one per IP and three per subnet a day,
 daily wei cap and a floor kept for mint gas). The claim ledger writes the signed bytes
 to disk before broadcasting, so a restart finishes the same transaction.
 
+### Marketplace
+
+marketplace.mapae.io is the list of shops an agent can pay, and there are two ways onto
+it. A **hosted shop** is opened by a seller who signs in with a wallet and enters a shop
+(slug, name, receiving address) and its items (name, description, a price from 0.01 to
+10.00) on `apps/delegated-seller`; what it sells is the same ticket the existing hosted
+shop sells. An **external shop** is a server the seller runs with `@mapae/seller`, listed
+here; the payment goes straight to that server, and the hosted shop service only shows its
+items. Every price is in tUSDC (testnet, not real money).
+
+There is one write path. The service's `/marketplace/*` cannot tell who is asking, so the
+web Worker proves the wallet with a SIWE session bound to its own origin and names that
+wallet to the service in `X-Mapae-Owner`, beside a bearer only the two of them hold
+(`MARKETPLACE_SERVICE_TOKEN`, at least 32 characters). The owner is always the session's
+wallet; no header, body or path the browser sends can choose it. The service decides
+names, prices, quotas (3 shops per wallet, 30 items per shop) and whether registration is
+open. Without the token the service's write routes answer 503 `disabled` and the Worker's
+seller routes answer 503 `marketplace_off`, while the public list and browsing keep
+answering.
+
+An external shop's proof of ownership is the manifest's `owner`. The Worker reads
+`/.well-known/mapae.json` from the public HTTPS origin the seller entered — following no
+redirect, within 5 seconds and 64 KiB — and lists the server only when `owner` is the
+signed-in wallet, `facilitator` is `https://facilitator.mapae.io`, and the chain and asset
+are GIWA Sepolia's tUSDC. Only someone who can change the server's code can set `owner`.
+What is listed is up to 30 entries that are a `GET` on a concrete path, priced 0.01 to
+10.00, with a one-line description; the rest are counted as left out. One origin is one
+shop. The rules for origins, paths, prices, addresses and text live in one file,
+`packages/shared/src/marketplace.ts` — the Worker that reads the manifest, the service
+that stores the listing and the buyer's MCP server that decides whether to pay all judge
+with the same functions, because a listing is only as safe as the loosest of the three.
+
+Two reads are public. `GET /marketplace/shops` returns the shop list a hundred at a time,
+and `GET /marketplace/listing?url=` returns one external item's listed price and recipient
+— what a buyer asks before paying another origin. An external shop also has a manifest at
+`GET /s/:slug`, where each item carries its URL on the seller's server and its `payTo`.
+
+The marketplace's state (who registered a shop, shop status, item state, the operator's
+switches) lives in side tables (`marketplace_*`) inside the shop's sqlite file.
+`@mapae/store` refuses a file of another schema version and does not migrate, so no
+column is added to the main schema.
+
+The operator's controls are not an HTTP route but a CLI run on the machine that holds the
+store file — `bun run marketplace <command>` from `apps/delegated-seller`. The commands are
+`status`, `shops`, `registration open|closed`, `review on|off`, `approve`, `suspend`,
+`restore` and `remove`. Both switches default to open registration and no review. The
+service reads the file on every request, so a change applies to the next request without
+a restart. A shop that is pending or suspended, and an item that is delisted or suspended,
+are answered exactly as ones that do not exist; a ticket for an order that already settled
+is still returned for its code. `remove` deletes only a shop with no orders.
+
 ### Agent automation (MCP)
 
 The payment loop converges on a single `payForDelegatedResource` in
 `packages/delegation/src/payment-client.ts`, and the CLI agent and the MCP server
 share the same implementation. Two copies of an implementation drift apart.
 
-`apps/agent-mcp` exposes two tools.
+`apps/agent-mcp` exposes four tools.
 
 | tool | Role |
 |---|---|
-| `mapae_pay_for_resource` | receive 402 → sign a leaf within the caveat → retry the request → resource |
+| `mapae_list_shops` | the marketplace's shop list — read-only |
+| `mapae_list_items` | one shop's items and the `resource` to pay with (a path for a hosted shop, a full URL for an external one) — read-only |
+| `mapae_pay_for_resource` | receive 402 → sign a leaf within the caveat → retry the request → resource. A URL on another origin is paid only when it is a listed marketplace item |
 | `mapae_status` | session key, endpoints, deployment verification state (never returns keys or the permission context) |
 
 The procedure for registering the server in an MCP client, and the environment
@@ -370,6 +423,21 @@ content-type is JSON and returned as text otherwise, with the bearer values reda
 either way. Of the content type only the media type comes back — the parameters are
 dropped, because `Content-Type` is seller text that travels as far as MCP tool output
 and a bearer value parked in a parameter must not ride along.
+
+**Paying another origin.** A URL that is not on the operator's seller origin is paid only
+when the marketplace lists it. The MCP server holds the URL to the shared rule — a public
+HTTPS origin and a concrete path — then asks the seller origin's
+`GET /marketplace/listing` through `lookupExternalListing`, and unless the answer is a 200
+for exactly that URL it sends the other server nothing (a 404 is `NOT_LISTED`). The
+recipient and price the listing returns enter the payment loop as `expected`, and offer
+selection refuses, before signing, any candidate that names another recipient or a higher
+amount: `OFFER_MISMATCH`. That server writes its own 402, receives the signed leaf and
+returns the body a model will read — the listing record is the only statement about who is
+paid and how much that the server did not write. On this path the 402 body is read up to
+64 KiB and the paid answer up to 16 KiB (a longer one comes back as its leading text with
+`truncated: true`), the result carries `source: "external"` and a caution, and a hash the
+seller reports is marked `settlement: "reported_by_seller"` — this server has not read it
+from the chain.
 
 **On-chain pre-flight.** Before signing, the agent reads the enforcer's own
 accounting directly and filters out payments that cannot succeed. The chain enforces
@@ -1026,7 +1094,13 @@ griefing spread into a settlement outage.
 | Relayer authority | Amount and recipient are fixed in the signature and cannot be changed |
 | Signature exposure in logs | Facilitator error logs never record the signature or the full payload — only chain, asset, amount, address, and nonce metadata |
 | Facilitator attack surface | The API is exposed only on loopback/private networks; the container image is pinned by digest with read-only, cap-drop, and no-new-privileges applied |
-| Redirect hijacking | Payment requests from the agent and seller refuse HTTP redirects, so the authorization in the payment header (`Payment-Signature`) never travels to another origin |
+| Redirect hijacking | Payment requests from the agent and seller refuse HTTP redirects, so the authorization in the payment header (`Payment-Signature`) never travels beyond the origin that was requested |
+| Payment to an unlisted origin | A payment request goes only to the operator's seller origin, or to an external item the marketplace lists under exactly that URL. Unless the listing lookup answers 200, nothing is sent to that server (`NOT_LISTED`) |
+| An external seller swapping its offer (another recipient, a higher amount) | The 402 is checked against the listing before signing — the same `payTo`, an amount no higher than the listed price. A mismatch is `OFFER_MISMATCH` and nothing is signed |
+| Instructions carried in an external seller's answer | The answer is read up to 16 KiB and returned with `source: "external"` and a caution. The content type is passed on only when it has a media type's shape, and a hash the seller reports is marked `reported_by_seller` |
+| Registering someone else's server as one's own shop | The manifest's `owner` must be the SIWE session's wallet. One origin, one shop |
+| Making a registration request read an internal address | The Worker reads public HTTPS domain names only — IP literals, single-label names and private suffixes are refused. It follows no redirect, sends no credential, and is bounded to 5 seconds and 64 KiB |
+| Impersonating the operator, or hiding characters, in listing text | Operator words (Mapae, GIWA, "official" and the like) and reserved shop addresses are refused, as are invisible and bidi control characters. Lengths count code points |
 | Malicious DelegationManager | Single-manager allowlist from the GIWA deployment artifacts; canonical EntryPoint and required enforcer addresses verified |
 | Permission context exposure | Excluded from Git, size-limited, never printed in logs or error detail |
 | Forged payer receipts | The canonical payer is derived from the last/root delegator in the `permissionContext`; a mismatched wire claim is refused |

@@ -282,6 +282,8 @@ export interface MapaeManifestEndpoint {
 export interface MapaeManifest {
     version: 1;
     name: string;
+    /** The operator's wallet, checksummed. Present only when the manifest was given one. */
+    owner?: Address;
     chain: "eip155:91342";
     asset: Address;
     facilitator: string;
@@ -291,6 +293,14 @@ export interface MapaeManifest {
 
 export interface ManifestOptions {
     name: string;
+    /**
+     * The public address of the wallet that operates this server, published as `owner`.
+     * Only someone who can change the server's code can set it, so a marketplace takes
+     * "the manifest's owner is the wallet that signed in" as proof that the registrant
+     * controls the server — a manifest without it cannot be listed there. An address
+     * only: a zero or malformed value, a private key included, throws at construction.
+     */
+    owner?: string;
     /** The app whose mounted paywalls the manifest lists — a Hono instance. */
     app: {routes: readonly RouterRoute[]};
 }
@@ -365,7 +375,8 @@ export interface MapaeSeller {
     paywall(options: PaywallOptions): MiddlewareHandler<MapaeEnv>;
     /**
      * Handler for `GET /.well-known/mapae.json`, listing every paywall mounted on `app`
-     * with its method, path, price, description and receiving address. The app is read
+     * with its method, path, price, description and receiving address, under the server's
+     * `name` and, when given, its operator's `owner` address. The app is read
      * once, on the first request — after every route has been mounted, whichever order
      * they were written in — and the result is kept: Hono's router refuses a new route
      * once the first request has been matched, so what that request saw is what the
@@ -399,6 +410,17 @@ function parsePayTo(value: string): Address {
     }
     const address = getAddress(trimmed);
     if (address === zeroAddress) throw new Error("payTo must not be the zero address");
+    return address;
+}
+
+/** The message never carries the value: the likeliest wrong one is a private key. */
+function parseOwner(value: string): Address {
+    const trimmed = typeof value === "string" ? value.trim() : "";
+    if (!isAddress(trimmed)) {
+        throw new Error("owner must be the operator's public wallet address, never a private key");
+    }
+    const address = getAddress(trimmed);
+    if (address === zeroAddress) throw new Error("owner must not be the zero address");
     return address;
 }
 
@@ -1296,12 +1318,14 @@ function describeRoutes(routes: readonly RouterRoute[]): MapaeManifestEndpoint[]
 function buildManifest(options: ManifestOptions, facilitator: string): (c: Context) => Response {
     const name = options.name.trim();
     if (!name) throw new Error("manifest name must not be empty");
+    const owner = options.owner === undefined ? undefined : parseOwner(options.owner);
     const {app} = options;
     let document: MapaeManifest | undefined;
     return (c) => {
         document ??= {
             version: 1,
             name,
+            ...(owner ? {owner} : {}),
             chain: NETWORK,
             asset: MOCK_USDC.address,
             facilitator,

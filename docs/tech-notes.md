@@ -21,14 +21,14 @@ GIWA Chain 위에서 에이전트가 **위임받은 한도 안에서** 정산을
 | `packages/delegation` | Framework 환경·caveat·서명·재위임·취소·ERC-7710 | Smart Accounts Kit 1.7 |
 | `apps/facilitator-erc7710` | ERC-7710 verify/settle 어댑터 | Bun + viem |
 | `apps/delegated-agent` | parent 위임에서 결제별 leaf 생성 | Bun |
-| `apps/delegated-seller` | ERC-7710 호스티드 상점 — 가게 매니페스트·유료 티켓·주문 장부 | Bun + Hono |
-| `apps/agent-mcp` | 결제 루프를 MCP tool로 노출 | Bun + MCP SDK (stdio) |
+| `apps/delegated-seller` | ERC-7710 호스티드 상점 — 가게 매니페스트·유료 티켓·주문 장부, 마켓플레이스의 가게 등록·공개 목록(`/marketplace`)과 운영자 CLI | Bun + Hono |
+| `apps/agent-mcp` | 결제 루프와 마켓플레이스 상점·상품 조회를 MCP tool로 노출 | Bun + MCP SDK (stdio) |
 | `apps/payment-scheduler` | 같은 판매자 리소스를 고정 간격으로 구매 — 슬롯·예산·실행 이력·재시도를 DB에 들고 claim 단위로 결제 | Bun + SQLite (`@mapae/store`) |
 | `apps/revocation-submitter` | owner 서명 회수 UserOp 수신 → `handleOps` — 핀(단일 payer·loopback) / 스폰서드(공개, 예치금 대납) 두 모드 | Bun + Hono |
 | `apps/account-bootstrap` | 배포 전 서명에서 owner 복원 → payer 계정 CREATE2 대납 배포 | Bun + Hono |
 | `apps/faucet` | faucet.mapae.io 뒤의 테스트넷 지급: 지불 계정 tUSDC 목표 잔액 보충, 운영자가 켜면 지갑에 GIWA Sepolia ETH 0.0005 | Bun + Hono + SQLite |
 | `apps/delegation-lab` | 배포 preview·negative-path·e2e 수트·fork 오케스트레이션 | Bun |
-| `apps/web` | 공개 랜딩 + Studio (스폰서드 온보딩·위임 발급·조회·회수) | TanStack Start + Cloudflare |
+| `apps/web` | 공개 랜딩 + Studio (스폰서드 온보딩·위임 발급·조회·회수) + 마켓플레이스(marketplace.mapae.io — 둘러보기·판매자 대시보드) | TanStack Start + Cloudflare |
 
 **언어 선택 근거** — 위임 레이어가 ERC-7710/7715 TS SDK인 MetaMask Smart
 Accounts Kit(구 Delegation Toolkit)에 의존하고 이는 TypeScript 전용이므로
@@ -299,17 +299,63 @@ HMAC한 키를 확인한 뒤 Bearer로 서비스를 부른다. 서비스는 tUSD
 원장은 서명한 바이트를 방송 전에 디스크에 남겨 재시작 뒤에도 같은 거래로
 마무리한다.
 
+### 마켓플레이스
+
+marketplace.mapae.io는 에이전트가 결제할 수 있는 상점의 목록이고, 등록 경로는 둘이다.
+**호스팅 상점**은 지갑으로 로그인한 판매자가 가게(slug·이름·수취 주소)와 상품(이름·설명·
+가격 0.01~10.00)을 적어 `apps/delegated-seller`에 올리는 것으로, 팔리는 것은 기존
+호스티드 상점과 같은 티켓이다. **외부 상점**은 판매자가 `@mapae/seller`로 직접 운영하는
+서버를 목록에 올리는 것으로, 결제는 그 서버로 바로 가고 호스티드 상점 서비스는 그
+상품을 보여 주기만 한다. 가격은 모두 tUSDC(테스트넷, 실제 돈 아님)다.
+
+쓰기 경로는 하나다. 서비스의 `/marketplace/*`는 누가 묻는지 알 수 없으므로, 웹 Worker가
+그 오리진에 묶인 SIWE 세션으로 지갑을 확인한 뒤 둘만 아는 Bearer
+(`MARKETPLACE_SERVICE_TOKEN`, 32자 이상)와 함께 `X-Mapae-Owner`로 그 지갑을 서비스에
+알린다. 소유자는 언제나 세션의 지갑이고, 브라우저가 보낸 헤더·본문·경로로는 정해지지
+않는다. 이름·가격·한도(지갑당 가게 3곳, 가게당 상품 30개)와 등록 개폐의 판정은 서비스가
+한다. 토큰이 없으면 서비스의 쓰기 경로는 503 `disabled`, Worker의 판매자 경로는 503
+`marketplace_off`로 답하고, 공개 목록과 둘러보기는 그대로 답한다.
+
+외부 상점의 소유 증명은 매니페스트의 `owner`다. Worker는 판매자가 적은 공개 HTTPS
+origin의 `/.well-known/mapae.json`을 리디렉션 없이, 5초와 64KiB 안에서 읽고, `owner`가
+로그인한 지갑과 같고 `facilitator`가 `https://facilitator.mapae.io`이며 체인과 자산이
+GIWA Sepolia의 tUSDC일 때만 등록한다. `owner`는 서버 코드를 바꿀 수 있는 사람만 넣을 수
+있다. 목록에 오르는 것은 고정 경로의 `GET`이고 가격이 0.01~10.00이며 한 줄 설명을 가진
+항목 30개까지이고, 나머지는 빠진 개수로 센다. origin 하나는 가게 하나로만 등록된다.
+origin·경로·가격·주소·글자의 규칙은 `packages/shared/src/marketplace.ts` 한 곳에 있다 —
+매니페스트를 읽는 Worker, 목록을 저장하는 서비스, 결제 여부를 정하는 구매자의 MCP 서버가
+같은 함수로 판정한다. 목록은 셋 중 가장 느슨한 판정만큼만 안전하기 때문이다.
+
+공개 읽기는 둘이다. `GET /marketplace/shops`는 상점 목록을 100곳씩 주고,
+`GET /marketplace/listing?url=`은 외부 상품 하나의 등록 가격과 수취인을 준다 — 구매자가
+다른 origin에 결제하기 전에 묻는 것이다. 외부 상점도 `GET /s/:slug`에 매니페스트가 있고,
+상품마다 판매자 서버의 URL과 `payTo`가 실린다.
+
+마켓플레이스의 상태(등록자, 가게 상태, 상품 상태, 운영자 스위치)는 상점의 sqlite 파일 안
+별도 표(`marketplace_*`)에 있다. `@mapae/store`는 스키마 버전이 다른 파일을 거절하고
+마이그레이션하지 않으므로 주 스키마에는 열을 더하지 않는다.
+
+운영자 제어는 HTTP 경로가 아니라 저장소 파일이 있는 기계에서 도는 CLI다 —
+`apps/delegated-seller`에서 `bun run marketplace <command>`. 명령은 `status`, `shops`,
+`registration open|closed`, `review on|off`, `approve`, `suspend`, `restore`, `remove`다.
+두 스위치의 기본값은 등록 열림과 검토 없음이다. 서비스는 요청마다 파일을 읽으므로 변경은
+재시작 없이 다음 요청부터 적용된다. 검토 대기·정지된 가게와 내리거나 정지된 상품은 없는
+것과 똑같이 답하고, 이미 정산된 주문의 티켓은 그 코드로 계속 조회된다. `remove`는 주문이
+없는 가게만 지운다.
+
 ### 에이전트 자동화 (MCP)
 
 결제 루프는 `packages/delegation/src/payment-client.ts`의
 `payForDelegatedResource` 하나로 수렴하며, CLI 에이전트와 MCP 서버가 같은
 구현을 공유한다. 구현이 두 벌이면 어긋난다.
 
-`apps/agent-mcp`가 노출하는 tool은 둘이다.
+`apps/agent-mcp`가 노출하는 tool은 넷이다.
 
 | tool | 역할 |
 |---|---|
-| `mapae_pay_for_resource` | 402 수신 → caveat 안에서 leaf 서명 → 재요청 → 리소스 |
+| `mapae_list_shops` | 마켓플레이스의 상점 목록 — 읽기 전용 |
+| `mapae_list_items` | 한 상점의 상품과 결제에 넘길 `resource`(호스팅 상점은 경로, 외부 상점은 전체 URL) — 읽기 전용 |
+| `mapae_pay_for_resource` | 402 수신 → caveat 안에서 leaf 서명 → 재요청 → 리소스. 다른 origin의 URL은 마켓플레이스에 등록된 상품일 때만 결제한다 |
 | `mapae_status` | 세션키·엔드포인트·배포 검증 여부 (키·permission context는 반환하지 않음) |
 
 서버를 MCP 클라이언트에 등록하는 절차와 환경 변수는
@@ -341,6 +387,18 @@ DelegationManager와 어긋나지 않는 첫 항목으로 결제한다 — 지�
 content-type은 미디어 타입뿐이다 — 파라미터는 버린다. `Content-Type`도 판매자가
 쓴 문자열이고 MCP 도구 출력까지 가므로, 거기에 주차된 bearer 값이 따라오지
 못하게 한다.
+
+**다른 origin으로의 결제.** 운영자의 판매자 origin이 아닌 URL은 마켓플레이스 등록이
+있어야만 결제된다. MCP 서버는 URL이 공개 HTTPS origin과 고정 경로로 이루어졌는지 공유
+규칙으로 본 뒤 `lookupExternalListing`으로 판매자 origin의 `GET /marketplace/listing`에
+묻고, 정확히 그 URL에 대한 200이 아니면 그 서버에 아무것도 보내지 않는다(404는
+`NOT_LISTED`). 등록이 돌려준 수취인과 가격은 `expected`로 결제 루프에 들어가고, 오퍼
+판정은 수취인이 다르거나 금액이 더 큰 후보를 서명 전에 `OFFER_MISMATCH`로 거절한다. 그
+서버는 자기 402를 직접 쓰고, 서명된 leaf를 받고, 모델이 읽을 본문을 돌려준다 — 누가 얼마를
+받는지에 대해 그 서버가 쓰지 않은 말은 등록 기록 하나뿐이다. 이 경로에서는 402 본문을
+64KiB, 유료 응답을 16KiB까지만 읽고(넘으면 앞부분을 문자열로 싣고 `truncated: true`),
+결과에 `source: "external"`과 경고 문장을 붙이며, 판매자가 실은 해시는
+`settlement: "reported_by_seller"`로 표시한다 — 이 서버가 체인에서 확인한 값이 아니다.
 
 **온체인 pre-flight.** 서명 전에 enforcer의 회계를 직접 읽어, 성공할 수 없는
 결제를 미리 거른다. 한도는 어차피 온체인이 강제하므로 이 단계의 목적은 안전이
@@ -934,7 +992,13 @@ facilitator와 같은 공개 호스트는 `/bootstrap` 경로로 온보딩 스�
 | 릴레이어 권한 | 금액·수취인이 서명에 고정되어 변경 불가 |
 | 서명 로그 노출 | facilitator 오류 로그에는 signature·전체 payload를 남기지 않고 체인·자산·금액·주소·nonce 메타데이터만 기록 |
 | facilitator 공격면 | API를 loopback/사설망에만 노출하고, 컨테이너 이미지를 digest로 고정하며 read-only·cap-drop·no-new-privileges 적용 |
-| 리다이렉트 탈취 | agent와 seller의 결제 요청은 HTTP redirect를 거부해 결제 헤더(`Payment-Signature`)의 authorization이 다른 origin으로 전달되지 않게 함 |
+| 리다이렉트 탈취 | agent와 seller의 결제 요청은 HTTP redirect를 거부해 결제 헤더(`Payment-Signature`)의 authorization이 요청한 origin 밖으로 전달되지 않게 함 |
+| 등록되지 않은 origin으로의 결제 | 결제 요청은 운영자의 판매자 origin, 또는 마켓플레이스가 정확히 그 URL로 등록한 외부 상품으로만 나간다. 등록 조회가 200이 아니면 그 서버에 아무것도 보내지 않는다(`NOT_LISTED`) |
+| 외부 판매자의 오퍼 바꿔치기 (다른 수취인, 더 큰 금액) | 서명 전에 402를 등록 내용과 대조한다 — `payTo`가 같고 금액이 등록 가격 이하. 어긋나면 `OFFER_MISMATCH`이고 서명하지 않는다 |
+| 외부 판매자 응답에 실린 지시문 | 응답은 16KiB까지만 읽고 `source: "external"`과 경고 문장을 붙여 돌려준다. content-type은 미디어 타입 모양일 때만 싣고, 판매자가 댄 해시는 `reported_by_seller`로 표시한다 |
+| 남의 서버를 자기 가게로 등록 | 매니페스트의 `owner`가 SIWE 세션의 지갑과 같아야 한다. origin 하나에 가게 하나 |
+| 등록 요청으로 내부 주소를 읽게 하기 | Worker는 공개 HTTPS 도메인만 읽는다 — IP 리터럴, 단일 라벨, 사설 접미사는 거절. 리디렉션을 따르지 않고 자격증명을 싣지 않으며 5초·64KiB로 묶는다 |
+| 목록 글자로 운영자를 사칭하거나 숨은 문자를 싣기 | 운영자 낱말(마패·GIWA·공식 등)과 예약된 가게 주소를 거절하고, 보이지 않는 문자와 방향 제어 문자를 거절한다. 길이는 코드 포인트로 센다 |
 | 악성 DelegationManager | GIWA 배포 아티팩트에서 단일 manager allowlist, canonical EntryPoint와 필수 enforcer 주소 검증 |
 | permission context 노출 | Git 제외, 크기 제한, 로그·오류 상세 미출력 |
 | payer 영수증 위조 | `permissionContext`의 마지막/root delegator를 canonical payer로 도출하고 wire claim 불일치 거절 |

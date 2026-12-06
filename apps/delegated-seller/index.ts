@@ -1,11 +1,13 @@
 import {SEASON} from "@mapae/arcade/season";
 import {createMapae} from "@mapae/seller";
 import {isLoopbackHost} from "@mapae/shared";
-import {openStore} from "@mapae/store";
+import {IN_MEMORY, openStore} from "@mapae/store";
 import {createShopApp} from "./app.js";
 import {readArcadeArtDir, readStorePath} from "./env.js";
 import {readGuardianConfig, createGuardianReader, createGuardianClaims, createCloseBlockReader} from "./guardians/runtime";
 import {createGuardianApp} from "./guardians/routes";
+import {createMarketplaceApp} from "./marketplace/routes";
+import {MarketplaceStore} from "./marketplace/store";
 import {OutingStore} from "./outings/store";
 import {OutingRunner} from "./outings/runner";
 import {createOutingPayment, readOutingConfig} from "./outings/runtime";
@@ -35,7 +37,8 @@ import {shareCardArt} from "./ranking/share-card";
  */
 const SETTLE_TIMEOUT_SECONDS = 35;
 const MIN_METRICS_TOKEN_LENGTH = 16;
-/** Outing starts carry one bounded permission; all other routes remain body-free. */
+const MIN_MARKETPLACE_TOKEN_LENGTH = 32;
+/** Outing starts carry one bounded permission; marketplace writes cap themselves lower; every other route is body-free. */
 const MAX_REQUEST_BODY_BYTES = OUTING_BODY_LIMIT;
 
 function readInteger(name: string, fallback: number, min: number, max: number): number {
@@ -115,6 +118,16 @@ function readMetricsToken(): string | undefined {
     return token;
 }
 
+/** The bearer the web Worker presents on marketplace writes. Unset, those routes answer `disabled`. */
+function readMarketplaceToken(): string | undefined {
+    const token = process.env.MARKETPLACE_SERVICE_TOKEN?.trim();
+    if (!token) return undefined;
+    if (token.length < MIN_MARKETPLACE_TOKEN_LENGTH) {
+        throw new Error(`MARKETPLACE_SERVICE_TOKEN must be at least ${MIN_MARKETPLACE_TOKEN_LENGTH} characters`);
+    }
+    return token;
+}
+
 const HOST = process.env.HOST?.trim() || "127.0.0.1";
 const PORT = readInteger("PORT", 3001, 1, 65_535);
 const IDLE_TIMEOUT_SECONDS = readInteger("IDLE_TIMEOUT_SECONDS", 45, SETTLE_TIMEOUT_SECONDS + 1, 255);
@@ -128,9 +141,13 @@ const PUBLIC_FACILITATOR_URL = readPublicFacilitatorUrl(mapae.facilitator, BASE_
 const METRICS_TOKEN = readMetricsToken();
 const ARCADE_RECEIPT_TOKEN = process.env.ARCADE_RECEIPT_TOKEN?.trim();
 if (ARCADE_RECEIPT_TOKEN !== undefined && ARCADE_RECEIPT_TOKEN.length < 32) throw new Error("ARCADE_RECEIPT_TOKEN must be at least 32 characters");
+const MARKETPLACE_SERVICE_TOKEN = readMarketplaceToken();
 const NAME = "Mapae hosted shop";
 
 const store = openStore(STORE_PATH);
+// Opened with or without the token: an operator's suspension must hold whether or not
+// registration is switched on. An in-memory shop has no file a second connection could share.
+const marketplace = STORE_PATH === IN_MEMORY ? undefined : new MarketplaceStore(STORE_PATH);
 const app = createShopApp({
     store,
     mapae,
@@ -139,7 +156,9 @@ const app = createShopApp({
     name: NAME,
     metricsToken: METRICS_TOKEN,
     arcadeReceiptToken: ARCADE_RECEIPT_TOKEN,
+    marketplace,
 });
+app.route("/marketplace", createMarketplaceApp({token: MARKETPLACE_SERVICE_TOKEN, store: marketplace, baseUrl: BASE_URL}));
 
 const outingsConfig = readOutingConfig();
 const guardianConfig = readGuardianConfig();
@@ -164,6 +183,7 @@ console.log(`  advertised  ${PUBLIC_FACILITATOR_URL}`);
 console.log(`  store       ${STORE_PATH}`);
 console.log(`  art         ${ARCADE_ART_DIR}`);
 console.log(`  shops       ${shops.length === 0 ? "none — run `bun run seed`" : shops.map((seller) => seller.slug).join(", ")}`);
+console.log(`  marketplace ${marketplace === undefined ? "disabled (in-memory store)" : MARKETPLACE_SERVICE_TOKEN === undefined ? "list only (MARKETPLACE_SERVICE_TOKEN unset)" : "enabled"}`);
 console.log(`  metrics     ${METRICS_TOKEN === undefined ? "disabled (METRICS_TOKEN unset)" : "enabled"}`);
 export default {
     hostname: HOST,

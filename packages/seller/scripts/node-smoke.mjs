@@ -13,7 +13,7 @@
 // with two paywalls (two different payTo) and the derived manifest, driven through
 // `app.request()`. Asserted there: an unpaid request answers 402 with the erc7710 offer
 // and a `resource.url` built from `baseUrl`; `GET /.well-known/mapae.json` lists both
-// paywalls, each with its own payTo; a paid request is served once, served again from the
+// paywalls, each with its own payTo, under the checksummed `owner` it was given; a paid request is served once, served again from the
 // paywall's own binding without a second settlement, and refused without its identifier.
 // Before that, the consumer's side of the types: the tarball carries a LICENSE, its
 // declarations import nothing but hono and viem, and a strict `tsc` with `skipLibCheck`
@@ -88,13 +88,15 @@ try {
         join(project, "consumer.ts"),
         [
             'import {Hono} from "hono";',
-            'import {mapaePaywall, memoryPaymentIdentifiers, type MapaeEnv, type PaymentExtension} from "@mapae/seller";',
+            'import {mapaeManifest, mapaePaywall, memoryPaymentIdentifiers, type MapaeEnv, type MapaeManifest, type PaymentExtension} from "@mapae/seller";',
             'const extension: PaymentExtension = {info: {seller: "smoke"}};',
             "const app = new Hono<MapaeEnv>();",
             'app.get("/paid", mapaePaywall({',
             '    payTo: "0x2000000000000000000000000000000000000001", price: "0.01", description: "smoke",',
             "    extensions: {smoke: extension}, paymentIdentifiers: memoryPaymentIdentifiers(),",
             '}), (c) => c.json({intent: c.get("mapaeReceipt").intent}));',
+            'app.get("/.well-known/mapae.json", mapaeManifest({name: "smoke", app, owner: "0x2000000000000000000000000000000000000001"}));',
+            'export const owner: MapaeManifest["owner"] = undefined;',
             "// @ts-expect-error — an extension is an envelope, not a bare value",
             'mapaePaywall({payTo: "0x2000000000000000000000000000000000000001", price: "0.01", description: "smoke", extensions: {smoke: 42}});',
             "",

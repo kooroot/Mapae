@@ -239,12 +239,12 @@ after a long time. Dropping a settled row costs that buyer's retry and the copy 
 a held row gives, so keep those. `first(intent)` answers by insertion order, not
 by a date a caller supplied.
 
-### `mapae.manifest({name, app})` · `mapaeManifest({name, app, facilitator?})`
+### `mapae.manifest({name, app, owner?})` · `mapaeManifest({name, app, owner?, facilitator?})`
 
 Serves, at `GET /.well-known/mapae.json`:
 
 ```json
-{"version": 1, "name": "My report API", "chain": "eip155:91342",
+{"version": 1, "name": "My report API", "owner": "0x…", "chain": "eip155:91342",
  "asset": "0xcfeb694719A09caeb80798e2011298F29CDa4e92",
  "facilitator": "https://facilitator.mapae.io",
  "endpoints": [
@@ -264,6 +264,31 @@ is what the server has. Prices, addresses and descriptions are validated when th
 is made, so a bad one stops the process at boot rather than a buyer at runtime. The public
 facilitator's 10.00 cap is not one of those checks: a price above it boots, is offered, and
 is refused when paid.
+
+`owner` is the public address of the wallet that operates the server, published
+checksummed; without the option the field is absent. Only someone who can change the
+server's code can set it, which is what makes it proof of who runs the server. A listing
+on the Mapae marketplace requires it: the marketplace lists a server only when its
+manifest's `owner` is the wallet signed in there. It is an address and never a key — a
+zero or malformed value, a private key included, stops the process at boot with a message
+that does not repeat the value.
+
+```ts
+app.get(MAPAE_MANIFEST_PATH, mapae.manifest({name: "My report API", app, owner: "0x…"}));
+```
+
+The marketplace lists less than the package lets you sell. Of a manifest's endpoints it
+keeps at most 30, and only those that are:
+
+| | |
+|---|---|
+| method | `GET` exactly — not `POST`, not the `ALL` of an `app.use()` paywall |
+| path | concrete: no `:param`, no `*`, only letters, digits and `. _ ~ -` between slashes, at most 200 characters |
+| price | `0.01` to `10.00` |
+| description | one line of 1 to 200 visible characters — no line break, tab, zero-width or bidi control character |
+
+The name must be one such line of at most 60 characters. An endpoint outside these rules
+still works as a paywall; it is skipped by the marketplace, not refused by the package.
 
 ## The facilitator
 

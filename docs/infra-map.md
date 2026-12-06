@@ -37,6 +37,7 @@ flowchart TB
     subgraph EDGE["Cloudflare 엣지"]
         LANDING["Worker mapae<br/>mapae.io 랜딩"]
         APP["Worker mapae-app<br/>app.mapae.io Studio"]
+        MARKET["Worker mapae-marketplace<br/>marketplace.mapae.io 가게 목록·판매자 대시보드"]
         DOCS["Worker mapae-docs<br/>docs.mapae.io 기술 문서"]
         OLDDOCS["Worker mapae-docs-legacy<br/>gitbook.mapae.io → 301"]
         TUNNEL["Tunnel mapae<br/>facilitator.mapae.io<br/>seller.mapae.io"]
@@ -45,7 +46,7 @@ flowchart TB
     subgraph MINI["맥미니 — 상시 운영, 전부 loopback 바인딩"]
         CFD["cloudflared<br/>경로 규칙 라우팅"]
         FAC["apps/facilitator-erc7710 :8081<br/>x402 검증·정산"]
-        SELLER["apps/delegated-seller :3001<br/>402 발행, 데모 벤더"]
+        SELLER["apps/delegated-seller :3001<br/>402 발행, 호스티드 상점, /marketplace"]
         BOOT["apps/account-bootstrap :8083<br/>계정 배포 대납"]
         FAUCET["apps/faucet :8084<br/>테스트넷 토큰 지급"]
         REVO["apps/revocation-submitter :8082<br/>회수 대납 — 라이브"]
@@ -59,6 +60,10 @@ flowchart TB
     end
 
     BROWSER --> APP
+    BROWSER --> MARKET
+    MARKET -->|"/marketplace/* (쓰기는 Bearer + X-Mapae-Owner)"| TUNNEL
+    MARKET -.->|"판매자 서버의 /.well-known/mapae.json 읽기"| EXT["외부 판매자 서버<br/>@mapae/seller"]
+    AGENT -.->|"등록된 외부 상품이면 직접 402 → Payment-Signature"| EXT
     OLDDOCS -->|"301, 경로 보존"| DOCS
     WALLET -.서명만.- BROWSER
     AGENT -->|"402 → Payment-Signature"| TUNNEL
@@ -89,12 +94,13 @@ D1–D2 EOA 흐름 개발용)와 delegation-lab(fork 시뮬레이션·e2e). 어�
 | 서비스 | 머신 | 포트 | 공개 경로 | 쓰는 지갑 | 한 줄 역할 |
 |---|---|---|---|---|---|
 | `apps/facilitator-erc7710` | 미니 | 8081 | `facilitator.mapae.io` | **정산 서명자** | ERC-7710 결제를 검증하고 `redeemDelegations`로 정산. 가스를 대신 낸다. IP당 시간 제한(`FACILITATOR_RATE_PER_HOUR`)과 payer별 일일 가스 몫(`RELAYER_PAYER_DAILY_WEI`)이 총 예산(`RELAYER_DAILY_WEI`) 앞에 선다. 거부된 정산 행은 7일·최신 5만 건만 보존 |
-| `apps/delegated-seller` | 미니 | 3001 | `seller.mapae.io` | 없음 (수취 주소는 상점 파일의 판매자 행) | 호스티드 상점. `/s/:slug` 매니페스트, `/s/:slug/:key` 402 → 티켓, `/s/:slug/tickets/:code` 티켓 재조회, `/metrics`(`METRICS_TOKEN`). 정산은 루프백 `FACILITATOR_URL`로 하고 매니페스트·`/health`가 알리는 주소는 `PUBLIC_FACILITATOR_URL`(공개 `BASE_URL`이면 필수, 없으면 기동 거부). `/health`의 준비 확인은 정산과 같은 루프백으로 하므로 공개 경로가 흔들려도 503이 되지 않는다. 공개 facilitator는 `scripts/ops/check.ts`가 밖에서 본다. 판매자·상품·주문은 `STORE_PATH`의 SQLite 파일이고 시드는 `bun run seed`. 받기만 하므로 키가 없다 |
+| `apps/delegated-seller` | 미니 | 3001 | `seller.mapae.io` | 없음 (수취 주소는 상점 파일의 판매자 행) | 호스티드 상점. `/s/:slug` 매니페스트, `/s/:slug/:key` 402 → 티켓, `/s/:slug/tickets/:code` 티켓 재조회, `/metrics`(`METRICS_TOKEN`). 마켓플레이스는 `/marketplace/*`다 — `GET /marketplace/shops`(가게 목록)와 `GET /marketplace/listing?url=`(외부 상품 하나의 등록 가격·수취인)은 공개이고, 가게·상품 쓰기(`/mine`, `/shops`, `/shops/:slug`, `/shops/:slug/items/:key`, `/external/:slug`)는 marketplace Worker만 `MARKETPLACE_SERVICE_TOKEN`(32자 이상) Bearer와 `X-Mapae-Owner`로 부른다. 토큰이 없으면 쓰기는 503 `disabled`이고 목록은 그대로 답한다. 판매자가 직접 운영하는 서버(외부 가게)는 `/s/:slug`에 목록만 실리고 결제는 그 서버로 바로 간다. 운영자 제어는 이 기계에서 `bun run marketplace <command>`(등록 개폐, 검토, 승인, 정지, 복구, 삭제)이고 재시작 없이 적용된다. 정산은 루프백 `FACILITATOR_URL`로 하고 매니페스트·`/health`가 알리는 주소는 `PUBLIC_FACILITATOR_URL`(공개 `BASE_URL`이면 필수, 없으면 기동 거부). `/health`의 준비 확인은 정산과 같은 루프백으로 하므로 공개 경로가 흔들려도 503이 되지 않는다. 공개 facilitator는 `scripts/ops/check.ts`가 밖에서 본다. 판매자·상품·주문은 `STORE_PATH`의 SQLite 파일이고 시드는 `bun run seed`. 받기만 하므로 키가 없다 |
 | `apps/account-bootstrap` | 미니 | 8083 | `facilitator.mapae.io/bootstrap` | **부트스트랩 스폰서** | 서명만 있고 배포 안 된 payer 계정을 스폰서 가스로 배포. IP당 시간 제한(`BOOTSTRAP_RATE_PER_HOUR`)이 일일 예산 앞에 선다 |
 | `apps/faucet` | 미니 | 8084 | `facilitator.mapae.io/faucet` (faucet.mapae.io Worker만 Bearer로 부른다) | **faucet 지갑** | 지불 계정에 tUSDC(테스트넷, 실제 돈 아님) 목표 잔액 보충, 운영자가 켜면 지갑에 GIWA Sepolia ETH 0.0005. 청구 원장은 `STORE_PATH` SQLite. 절차는 `apps/faucet/README.md` |
 | `apps/revocation-submitter` | 미니 | 8082 | `facilitator.mapae.io/revoke` (라이브, 2026-08-04) | **서브미터 릴레이어 + 회수 스폰서** | 오너가 서명한 회수 UserOp을 EntryPoint에 실어 보낸다 |
 | Worker `mapae` / `mapae-app` | Cloudflare | — | `mapae.io` / `app.mapae.io` | 없음 | 랜딩 / Studio. 브라우저 코드만 서빙, 키 없음. 가디언 이미지 API만 서버에서 체인을 읽는데, Worker 비밀 `GIWA_SEPOLIA_RPC_URL`(유료 전용 RPC, 공개 RPC는 Cloudflare 출구를 자주 거절)로 읽고 공개된 그림은 Cache API에 둔다 |
 | Worker faucet (`faucet.mapae.io`) | Cloudflare | — | `faucet.mapae.io` | 없음 | faucet 페이지와 `/api/faucet/*`. SIWE(이 오리진에 묶임)·Turnstile·IP/서브넷 HMAC 뒤에 faucet 서비스를 부른다. 비밀 `FAUCET_SERVICE_TOKEN`·`FAUCET_IP_SALT`·`TURNSTILE_SECRET_KEY`·`TURNSTILE_SITE_KEY` 중 하나라도 없으면 `faucet_off` |
+| Worker `mapae-marketplace` (`marketplace.mapae.io`) | Cloudflare | — | `marketplace.mapae.io` | 없음 | 마켓플레이스 페이지와 `/api/marketplace/*`. 배포는 `bun run deploy:marketplace`(wrangler env `marketplace`). 둘러보기는 `seller.mapae.io`의 공개 목록과 가게 매니페스트를 읽어 검증한 값만 돌려준다. 판매자 경로는 SIWE(이 오리진에 묶임) 뒤에 가게 서비스의 `/marketplace/*`를 부르고, 내 서버 연결은 Worker가 그 서버의 `/.well-known/mapae.json`을 읽어 `owner`가 로그인한 지갑일 때만 등록한다. 비밀 `MARKETPLACE_SERVICE_TOKEN`(`apps/delegated-seller/.env`와 같은 값, 32자 이상)이 없으면 판매자 경로만 `marketplace_off`이고 둘러보기는 그대로 동작한다 |
 | Worker `mapae-docs` | Cloudflare | — | `docs.mapae.io` | 없음 | 기술 문서. 스크립트 없이 정적 파일만 서빙 |
 | Worker `mapae-docs-legacy` | Cloudflare | — | `gitbook.mapae.io` | 없음 | GitBook 시절 주소를 경로째 301로 넘긴다. 제출 폼에 적힌 링크가 여기로 온다 |
 
@@ -281,7 +287,7 @@ sequenceDiagram
 - **환전하지 않는다. 원화를 받지도 지급하지도 않는다.** 오프램프는 Phase 4에도 "개인 거래소 계정으로 직접 판매" 안내 링크까지다. Phase 3의 답은 "지금은 바꿀 수 없습니다"다.
 - **수수료 0.** 퍼실리테이터는 무료 공개이고 Phase 3 과금은 없다. 정산 수수료를 붙이는 것은 Phase 4 검토 항목이며, 붙이면 이 선언과 아래 5.3의 질의 결과를 함께 갱신한다.
 - **정산 자산은 테스트넷 USDC(tUSDC), 즉 마패가 배포한 MockUSDC다.** `mint`가 무권한이라 누구나 발행할 수 있고, 거래소에 상장돼 있지 않다. 실가치 자산으로 정산한 거래는 없다(2026-09-01 기준).
-- **호스티드 키는 Phase 3에 없다.** 소비자의 에이전트 세션키는 브라우저 탭·소비자 기기에서 만들어지고 서버로 전송되지 않는다(3.2). 가게 등록 폼(Phase 3 계획)이 키를 만들어 주더라도 키는 브라우저 안에서 태어나 키 파일로 나가고 서버는 보관하지 않는다. Phase 4에서 서버 보관 키를 열더라도 **테스트넷 자산에만** 쓴다. 그 설계 노트는 공개 저장소 밖에 둔다.
+- **호스티드 키는 Phase 3에 없다.** 소비자의 에이전트 세션키는 브라우저 탭·소비자 기기에서 만들어지고 서버로 전송되지 않는다(3.2). 마켓플레이스(marketplace.mapae.io)의 가게 등록은 지갑 로그인 서명(SIWE)과 공개 수취 주소만 받는다 — 키를 만들지도 받지도 않고, 개인키 모양의 값은 주소가 아니라서 거절되며 저장되지 않는다. Phase 4에서 서버 보관 키를 열더라도 **테스트넷 자산에만** 쓴다. 그 설계 노트는 공개 저장소 밖에 둔다.
 - **메인넷 전환은 아래 5.3 질의의 회신이 있어야 한다.** GIWA 화이트리스트와 회신 없이 실가치 자산에 배포하지 않는다.
 
 ### 5.2 스폰서 가스 두 종류 — 왜 갈라 적나

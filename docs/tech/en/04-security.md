@@ -90,7 +90,13 @@ griefing spread into a settlement outage.
 | Relayer authority | Amount and recipient are fixed in the signature and cannot be changed |
 | Signature exposure in logs | Facilitator error logs never record the signature or the full payload — only chain, asset, amount, address, and nonce metadata |
 | Facilitator attack surface | The API is exposed only on loopback/private networks; the container image is pinned by digest with read-only, cap-drop, and no-new-privileges applied |
-| Redirect hijacking | Payment requests from the agent and seller refuse HTTP redirects, so the authorization in the payment header (`Payment-Signature`) never travels to another origin |
+| Redirect hijacking | Payment requests from the agent and seller refuse HTTP redirects, so the authorization in the payment header (`Payment-Signature`) never travels beyond the origin that was requested |
+| Payment to an unlisted origin | A payment request goes only to the operator's seller origin, or to an external item the marketplace lists under exactly that URL. Unless the listing lookup answers 200, nothing is sent to that server (`NOT_LISTED`) |
+| An external seller swapping its offer (another recipient, a higher amount) | The 402 is checked against the listing before signing — the same `payTo`, an amount no higher than the listed price. A mismatch is `OFFER_MISMATCH` and nothing is signed |
+| Instructions carried in an external seller's answer | The answer is read up to 16 KiB and returned with `source: "external"` and a caution. The content type is passed on only when it has a media type's shape, and a hash the seller reports is marked `reported_by_seller` |
+| Registering someone else's server as one's own shop | The manifest's `owner` must be the SIWE session's wallet. One origin, one shop |
+| Making a registration request read an internal address | The Worker reads public HTTPS domain names only — IP literals, single-label names and private suffixes are refused. It follows no redirect, sends no credential, and is bounded to 5 seconds and 64 KiB |
+| Impersonating the operator, or hiding characters, in listing text | Operator words (Mapae, GIWA, "official" and the like) and reserved shop addresses are refused, as are invisible and bidi control characters. Lengths count code points |
 | Malicious DelegationManager | Single-manager allowlist from the GIWA deployment artifacts; canonical EntryPoint and required enforcer addresses verified |
 | Permission context exposure | Excluded from Git, size-limited, never printed in logs or error detail |
 | Forged payer receipts | The canonical payer is derived from the last/root delegator in the `permissionContext`; a mismatched wire claim is refused |

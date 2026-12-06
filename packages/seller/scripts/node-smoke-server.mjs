@@ -10,6 +10,9 @@ const DELEGATION_MANAGER = "0x4000000000000000000000000000000000000001";
 const CAFE = "0x2000000000000000000000000000000000000001";
 const STUDIO = "0x2000000000000000000000000000000000000002";
 const BASE_URL = "https://shop.example";
+// Lower-case on purpose: the manifest must publish it checksummed.
+const OWNER = "0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266";
+const OWNER_CHECKSUMMED = "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266";
 
 /** What a facilitator's GET /supported advertises for GIWA Sepolia ERC-7710. */
 const SUPPORTED = {
@@ -75,7 +78,7 @@ try {
         mapae.paywall({payTo: STUDIO, price: "2.50", description: "Logo draft"}),
         (c) => c.json({ticket: 2}),
     );
-    app.get(MAPAE_MANIFEST_PATH, mapae.manifest({name: "node smoke", app}));
+    app.get(MAPAE_MANIFEST_PATH, mapae.manifest({name: "node smoke", app, owner: OWNER}));
 
     const unpaid = await app.request("http://127.0.0.1:3000/s/demo-cafe/americano?table=4");
     check(unpaid.status === 402, `unpaid request answers 402 (got ${unpaid.status})`);
@@ -118,6 +121,14 @@ try {
         document.version === 1 && document.chain === "eip155:91342" && document.facilitator === facilitator,
         "manifest names version 1, GIWA Sepolia and the facilitator",
     );
+    check(document.owner === OWNER_CHECKSUMMED, `manifest publishes the owner checksummed (${document.owner})`);
+    let refusal = "";
+    try {
+        mapae.manifest({name: "node smoke", app, owner: TX});
+    } catch (error) {
+        refusal = error.message;
+    }
+    check(/^owner must /.test(refusal) && !refusal.includes(TX), "a private-key-shaped owner is refused without being echoed");
     const endpoints = (document.endpoints ?? []).map((e) => [e.method, e.path, e.price, e.payTo]);
     const expected = [
         ["GET", "/s/demo-cafe/americano", "1.00", CAFE],

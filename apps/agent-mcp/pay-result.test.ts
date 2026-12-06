@@ -118,6 +118,9 @@ test("a seller receipt hash makes the payment confirmed, with an explorer link",
     expect(body.resource).toEqual({ticket: "ok"});
     expect(body.amount).toBe("1.0 mUSDC");
     expect(body.payTo).toBe(PAYEE);
+    // The operator's own seller is not third-party content: no marker, no cap, no caution.
+    expect(body).not.toHaveProperty("source");
+    expect(body).not.toHaveProperty("caution");
 });
 
 test("no hash from the seller is unconfirmed and points at the Studio receipt screen", async () => {

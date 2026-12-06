@@ -1,11 +1,13 @@
 # Mapae web surfaces
 
-하나의 TanStack Start 코드베이스를 두 개의 공개 표면으로 배포한다.
+하나의 TanStack Start 코드베이스를 네 개의 공개 표면으로 배포한다.
 
 | 공개 주소 | Cloudflare Worker | 표면 | 역할 |
 |---|---|---|---|
 | `https://mapae.io` | `mapae` | `landing` | 제품 설명, 기술 근거, Studio 진입 |
 | `https://app.mapae.io` | `mapae-app` | `app` | 스폰서드 온보딩(계정 대납 배포)과 위임 발급, permission context 기반 온체인 권한·정산·회수 상태 확인 |
+| `https://faucet.mapae.io` | `mapae-faucet` | `faucet` | 테스트넷 토큰 받기 |
+| `https://marketplace.mapae.io` | `mapae-marketplace` | `marketplace` | 가게 둘러보기, 지갑 로그인으로 호스팅 가게 열기와 내 서버 연결 |
 
 로컬 개발의 기본값은 `combined`다. `/`에서 랜딩을, `/app`에서 Studio를 함께
 확인할 수 있다.
@@ -74,13 +76,19 @@ bun run deploy:app
 # faucet.mapae.io
 bun run build:faucet
 bun run deploy:faucet
+
+# marketplace.mapae.io
+bun run build:marketplace
+bun run deploy:marketplace
 ```
 
-세 빌드 명령은 `VITE_SITE_SURFACE`와 `CLOUDFLARE_ENV`를 같이 고정한다. 따라서
+네 빌드 명령은 `VITE_SITE_SURFACE`와 `CLOUDFLARE_ENV`를 같이 고정한다. 따라서
 `mapae` Worker의 `/`는 항상 랜딩, `mapae-app` Worker의 `/`는 항상 Studio,
-`mapae-faucet` Worker의 `/`는 항상 테스트 토큰 페이지다.
+`mapae-faucet` Worker의 `/`는 항상 테스트 토큰 페이지, `mapae-marketplace` Worker의 `/`는
+항상 마켓플레이스다.
 각 환경의 `routes[].custom_domain`도 `wrangler.jsonc`에 고정되어 있어 배포할 때
-Cloudflare가 `mapae.io`, `app.mapae.io`, `faucet.mapae.io`의 DNS 레코드와 인증서를 관리한다.
+Cloudflare가 `mapae.io`, `app.mapae.io`, `faucet.mapae.io`, `marketplace.mapae.io`의 DNS 레코드와
+인증서를 관리한다.
 
 faucet은 별도 출처라서 Turnstile 스크립트(`challenges.cloudflare.com`)를 CSP에 여는
 문서는 faucet.mapae.io뿐이다(개발 서버는 `/faucet`, `/ko/faucet`). 첫 배포 전에
@@ -99,6 +107,44 @@ bunx wrangler secret put FAUCET_IP_SALT --env faucet         # 32자 이상 무�
 키를 쥔 faucet 서비스와 터널 경로 규칙은 `apps/faucet/README.md`를 따른다. 랜딩·아케이드·Studio의
 테스트 토큰 링크는 `VITE_FAUCET_URL`(기본 `https://faucet.mapae.io`, 개발 서버는 `/faucet`)을 쓴다.
 `workers.dev` 및 버전별 preview URL은 공개하지 않는다.
+
+## marketplace.mapae.io
+
+가게 목록(둘러보기)과 판매자 대시보드(판매하기)를 한 페이지에서 탭으로 전환한다. 가게는 두 종류다 —
+가게 서비스가 호스팅하는 가게와, 판매자가 `@mapae/seller`로 직접 운영하는 서버(외부 가게). 개발 서버는
+`/marketplace`, `/ko/marketplace`다. faucet과 같은 규칙으로 별도 출처이며, 이 Worker는 `/`, `/ko`,
+`/api/marketplace/*`만 답하고 나머지 주소는 `mapae.io`로 보낸다(다른 표면의 `/marketplace`는 이쪽으로 온다).
+
+브라우저는 가게 서비스(`seller.mapae.io`)를 직접 부르지 않는다. 모든 호출은 같은 출처의
+`/api/marketplace/*`를 거치므로 CSP `connect-src`는 그대로다.
+
+| 경로 | 인증 | 하는 일 |
+|---|---|---|
+| `GET /shops`, `GET /shops/:slug` | 없음 | 서비스의 `GET /marketplace/shops`와 가게 매니페스트 `GET /s/:slug`를 읽어 검증한 값만 돌려준다. 30초 edge 캐시, IP당 분당 120회 |
+| `POST /challenge`, `/login`, `/logout`, `GET /session` | SIWE | faucet과 같은 `siwe-session`. 쿠키 `__Host-mapae-market-session`(24시간), 이 출처에 묶인다 |
+| `GET /mine`, `POST /shops`, `PUT /shops/:slug`, `PUT /shops/:slug/items/:key` | 세션 | 서비스의 `/marketplace/*`로 전달한다. `Authorization: Bearer`는 Worker 비밀, `X-Mapae-Owner`는 세션의 소유자만 쓴다 |
+| `PUT /external/:slug` | 세션 | 본문은 `{origin}` 하나. Worker가 그 서버의 `/.well-known/mapae.json`을 읽고(리디렉션 미추종, 5초, 64KiB, `application/json`), `owner`가 세션의 지갑일 때만 걸러 낸 `{name, origin, endpoints}`를 서비스의 `PUT /marketplace/external/:slug`로 보낸다. 응답은 `{shop, imported, skipped}`. 새 가게 등록과 "서버에서 다시 불러오기"가 같은 경로다 |
+
+쓰기는 10분에 소유자당 30회, IP당 60회로 제한한다. 서버 연결은 Worker가 방문자가 적은 주소를 읽는
+유일한 요청이라 더 좁다 — 10분에 소유자당 10회, IP당 20회. 서버 주소는 공개 HTTPS 도메인만 받고
+(`@mapae/shared/marketplace`의 `parsePublicOrigin`), 매니페스트 거절은 `manifest_unreachable`·
+`manifest_invalid`·`facilitator_unsupported`·`owner_missing`·`owner_mismatch`·`no_listable_endpoints`
+가운데 하나로 답한다. 서비스의 거절 코드는 정해진 집합만 그대로 전달하고
+나머지는 `unavailable`로 답한다. 가격·이름·한도 판정은 서비스가 하고, 폼의 검사는 같은 규칙을 미리
+보여 주는 용도다(`src/marketplace/contract.ts`).
+
+배포 전에 비밀 하나를 넣는다. 없거나 32자 미만이면 판매자 경로만 503 `marketplace_off`로 답하고,
+둘러보기와 로그인은 그대로 동작한다.
+
+```bash
+cd apps/web
+bunx wrangler secret put MARKETPLACE_SERVICE_TOKEN --env marketplace   # apps/delegated-seller/.env와 같은 값
+```
+
+로컬에서 가게 서비스까지 함께 띄울 때는 `apps/web/.dev.vars`에 `MARKETPLACE_SERVICE_TOKEN`과
+`MARKETPLACE_DEV_UPSTREAM=http://127.0.0.1:3001`을 적는다. 이 값은 loopback 개발 서버에서만,
+loopback 주소일 때만 쓰이고 배포본은 항상 `https://seller.mapae.io`를 부른다. 다른 표면의 링크는
+`VITE_MARKETPLACE_URL`(기본 `https://marketplace.mapae.io`, 개발 서버는 `/marketplace`)을 쓴다.
 
 랜딩의 Studio CTA는 `VITE_APP_URL`, Studio의 Mapae 링크는
 `VITE_LANDING_URL`을 사용한다. 기본 프로덕션 값은 각각
@@ -149,7 +195,7 @@ JS로 CSS를 주입하므로 초기 SSR 스타일 누락을 검증할 수 없다
 
 ```bash
 node scripts/check-loading.mjs http://localhost:5202 faucet
-# 다른 빌드는 마지막 인자를 landing 또는 app으로 바꾼다.
+# 다른 빌드는 마지막 인자를 landing, app 또는 marketplace로 바꾼다.
 ```
 
 브라우저 검증도 캐시를 비우고 JavaScript 요청을 지연한 첫 화면부터 확인한다.
