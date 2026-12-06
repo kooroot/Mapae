@@ -1,6 +1,6 @@
 import {HeadContent, Scripts, createRootRoute, useRouter} from "@tanstack/react-router";
 import type {ReactNode} from "react";
-import {appUrl, faucetUrl, landingUrl, siteSurface} from "../lib/config";
+import {appUrl, faucetUrl, landingUrl, marketplaceUrl, siteSurface} from "../lib/config";
 import {LOCALE_PATH_PREFIX, localizeUrl, pick} from "../lib/i18n";
 import {arcadeSectionFromPath, arcadeSectionPath, SECTION_COPY} from "../arcade/sections";
 import {LocaleProvider, resolveLocale, useLocale} from "../lib/locale";
@@ -31,6 +31,10 @@ export const Route = createRootRoute({
         const isArcade = section !== null;
         // The faucet's own site, or its page on a combined dev server.
         const isFaucet = !isArcade && (siteSurface === "faucet" || /^(\/ko)?\/faucet\/?$/.test(pathname));
+        // Likewise the marketplace: its own site, or its page on a combined dev server.
+        const isMarketplace = !isArcade && (siteSurface === "marketplace" || /^(\/ko)?\/marketplace\/?$/.test(pathname));
+        // A single-page site names its own address; the others hang off the landing or the Studio origin.
+        const ownUrl = isFaucet ? faucetUrl : isMarketplace ? marketplaceUrl : null;
         const locale = resolveLocale();
         // Each surface publishes the same page at two addresses, so every response has
         // to say which one it is (`canonical`) and where the other lives (`alternate`).
@@ -39,11 +43,14 @@ export const Route = createRootRoute({
         // English base because that is what an unprefixed request renders for a visitor
         // carrying no cookie — which is every crawler.
         const origin = (isApp ? appUrl : landingUrl).replace(/\/$/, "");
-        const enHref = isFaucet ? localizeUrl(faucetUrl, "en") : `${origin}${section ? arcadeSectionPath(section, "en") : "/"}`;
-        const koHref = isFaucet ? localizeUrl(faucetUrl, "ko") : `${origin}${section ? arcadeSectionPath(section, "ko") : LOCALE_PATH_PREFIX}`;
+        const enHref = ownUrl ? localizeUrl(ownUrl, "en") : `${origin}${section ? arcadeSectionPath(section, "en") : "/"}`;
+        const koHref = ownUrl ? localizeUrl(ownUrl, "ko") : `${origin}${section ? arcadeSectionPath(section, "ko") : LOCALE_PATH_PREFIX}`;
         const title = isFaucet ? pick(locale, {
             en: "Mapae Faucet — Get GIWA Sepolia test tokens",
             ko: "Mapae Faucet — GIWA Sepolia 테스트 토큰 받기",
+        }) : isMarketplace ? pick(locale, {
+            en: "Mapae Marketplace — Shops an AI agent can pay",
+            ko: "Mapae Marketplace — AI 에이전트가 결제하는 가게",
         }) : section && section !== "lobby" ? `${SECTION_COPY[locale][section].label} · Mapae Arcade` : isArcade ? pick(locale, {
             en: "Mapae Arcade — Send your agent out",
             ko: "Mapae Arcade — 에이전트의 자유 시간",
@@ -56,6 +63,9 @@ export const Route = createRootRoute({
         const description = isFaucet ? pick(locale, {
             en: "Follow @mapae_io and claim test tokens for the Mapae arcade and Studio, sent to your payer account on GIWA Sepolia. Testnet only — not real money.",
             ko: "@mapae_io를 팔로우하고 마패 아케이드와 Studio에서 쓸 테스트 토큰을 GIWA Sepolia 지불 계정으로 받으세요. 테스트넷 전용이라 실제 돈이 아니에요.",
+        }) : isMarketplace ? pick(locale, {
+            en: "Browse hosted shops your AI agent can buy from, or sign in with a wallet and open your own on GIWA Sepolia. Testnet only — test tokens, not real money.",
+            ko: "AI 에이전트가 살 수 있는 호스팅 가게를 둘러보거나, 지갑으로 로그인해 GIWA Sepolia에 내 가게를 여세요. 테스트넷 전용이고 테스트 토큰이라 실제 돈이 아니에요.",
         }) : section && section !== "lobby" ? SECTION_COPY[locale][section].description : isArcade
             ? pick(locale, {
                   en: "Connect your wallet, create a guardian and send them racing, trading or stamping with a bounded GIWA Sepolia test-token allowance. Free manual practice is available.",
@@ -77,7 +87,7 @@ export const Route = createRootRoute({
                 {name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover"},
                 {title},
                 {name: "description", content: description},
-                {name: "theme-color", content: isArcade ? "#0e0c0a" : isFaucet ? "#f2ede2" : "#050505"},
+                {name: "theme-color", content: isArcade ? "#0e0c0a" : ownUrl ? "#f2ede2" : "#050505"},
                 {property: "og:title", content: title},
                 {property: "og:description", content: description},
                 {property: "og:type", content: "website"},

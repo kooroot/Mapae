@@ -54,6 +54,13 @@ export type DelegatedPaymentFailureCode =
     | "SELLER_OFFER_INVALID"
     | "FACILITATOR_UNTRUSTED"
     | "MANAGER_MISMATCH"
+    /**
+     * The offer is not the one the caller expected for this URL: another recipient, or
+     * more than the expected amount. Raised only when {@link OfferExpectation} is given —
+     * a server on another origin authors its own 402, so what a marketplace listed for the
+     * URL is the only word on who is paid and how much that the server itself did not write.
+     */
+    | "OFFER_MISMATCH"
     /** The on-chain period cap cannot cover this payment. */
     | "LIMIT_EXCEEDED"
     /**
@@ -239,6 +246,13 @@ export type PreflightVerdict =
           detail: string;
       };
 
+/** What the caller already knows this URL should cost, and whom it should pay. */
+export interface OfferExpectation {
+    payTo: Address;
+    /** Base units. An offer for less is accepted; one for more is not. */
+    maxAmount: bigint;
+}
+
 export interface DelegatedPaymentConfig {
     provider: DelegatedLeafProvider;
     /** Expected DelegationManager from the verified deployment. */
@@ -260,6 +274,19 @@ export interface DelegatedPaymentConfig {
      * that arrives after the leaf is already a bearer authorization.
      */
     preflight?: (requirements: Erc7710PaymentRequirements) => Promise<PreflightVerdict>;
+    /**
+     * Refuse, before preflight and signing, any offer that names another recipient or a
+     * higher amount. Absent for the operator's own seller, whose 402 is trusted as is.
+     */
+    expected?: OfferExpectation;
+    /**
+     * Read at most this many bytes of the paid resource. A longer body comes back as its
+     * first bytes decoded as text, with `truncated: true`, and is not parsed as JSON.
+     * Absent, the whole body is read — right for the operator's own seller, wrong for a
+     * third party whose answer goes straight into a model's context. Setting it (or
+     * `expected`) also bounds the 402 body read.
+     */
+    maxResourceBytes?: number;
     /** Injectable for tests; defaults to the global fetch. */
     fetchImpl?: typeof fetch;
     timeoutMs?: number;
@@ -273,12 +300,15 @@ export type DelegatedPaymentResult =
           transaction?: Hex;
           /**
            * The media type the seller labelled the resource with — `application/json`,
-           * `text/plain` — when it sent one. Parameters are dropped and the bearer
-           * values redacted, so this carries no seller prose.
+           * `text/plain` — when it sent one that has that shape. Parameters are dropped
+           * and anything that is not a short `type/subtype` is left out, so this carries
+           * no seller prose.
            */
           contentType?: string;
           /** Parsed when the content type is JSON, the body text otherwise. */
           resource: unknown;
+          /** Set when `maxResourceBytes` cut the body short; `resource` is then its leading text. */
+          truncated?: true;
           /** The `payment-identifier` this payment was presented under. See below. */
           paymentIdentifier: string;
       }
@@ -488,18 +518,17 @@ type OfferSelection =
     | {ok: true; accepted: Erc7710PaymentRequirements}
     | {
           ok: false;
-          code: "SELLER_OFFER_INVALID" | "FACILITATOR_UNTRUSTED" | "MANAGER_MISMATCH";
+          code: "SELLER_OFFER_INVALID" | "FACILITATOR_UNTRUSTED" | "MANAGER_MISMATCH" | "OFFER_MISMATCH";
           detail: string;
       };
 
+type OfferRules = Pick<DelegatedPaymentConfig, "trustedFacilitators" | "delegationManager" | "expected">;
+
 /**
  * One candidate from `accepts`, judged the way a single offer always was: shape, then
- * facilitator overlap, then the advertised manager.
+ * facilitator overlap, then the advertised manager, then the caller's expectation.
  */
-function judgeOffer(
-    candidate: unknown,
-    config: Pick<DelegatedPaymentConfig, "trustedFacilitators" | "delegationManager">,
-): OfferSelection {
+function judgeOffer(candidate: unknown, config: OfferRules): OfferSelection {
     let accepted: Erc7710PaymentRequirements;
     try {
         accepted = assertErc7710Offer(candidate);
@@ -540,6 +569,18 @@ function judgeOffer(
             detail: "seller advertises a different DelegationManager than the verified deployment",
         };
     }
+
+    // Judged per candidate, so the offer that gets signed is by construction one the
+    // expectation allows. The details name which term differed and nothing the seller wrote.
+    const {expected} = config;
+    if (expected !== undefined) {
+        if (getAddress(accepted.payTo) !== getAddress(expected.payTo)) {
+            return {ok: false, code: "OFFER_MISMATCH", detail: "the offer pays a different recipient than expected"};
+        }
+        if (BigInt(accepted.amount) > expected.maxAmount) {
+            return {ok: false, code: "OFFER_MISMATCH", detail: "the offer asks more than the expected amount"};
+        }
+    }
     return {ok: true, accepted};
 }
 
@@ -554,10 +595,7 @@ function judgeOffer(
  * is the actionable one — an untrusted facilitator, a foreign manager, a malformed
  * field. A list with no such candidate is a seller that does not offer this rail.
  */
-function selectOffer(
-    accepts: unknown,
-    config: Pick<DelegatedPaymentConfig, "trustedFacilitators" | "delegationManager">,
-): OfferSelection {
+function selectOffer(accepts: unknown, config: OfferRules): OfferSelection {
     if (!Array.isArray(accepts) || accepts.length === 0) {
         return {ok: false, code: "SELLER_OFFER_INVALID", detail: "402 body has no accepts"};
     }
@@ -576,15 +614,22 @@ function selectOffer(
     );
 }
 
+/** `type/subtype` in RFC 6838's restricted-name characters, each part kept short. */
+const MEDIA_TYPE = /^[a-z0-9][a-z0-9!#$&^_.+-]{0,63}\/[a-z0-9][a-z0-9!#$&^_.+-]{0,63}$/;
+
 /**
- * The media type a `Content-Type` names, without its parameters.
+ * The media type a `Content-Type` names, without its parameters — or nothing, when what
+ * is left is not a media type.
  *
  * Dropping the parameters is what keeps the header out of the result as a free-text
  * channel: `charset=utf-8` tells the caller nothing `second.text()` has not already
- * applied, and anything else a seller writes there is its own prose.
+ * applied, and anything else a seller writes there is its own prose. The shape check
+ * closes the same channel before the first `;`: a header with no parameters at all is
+ * otherwise a sentence of any length, and it reaches the caller outside the body's bound.
  */
-function mediaType(contentType: string): string {
-    return contentType.split(";")[0]!.trim().toLowerCase();
+function mediaType(contentType: string): string | undefined {
+    const type = contentType.split(";")[0]!.trim().toLowerCase();
+    return MEDIA_TYPE.test(type) ? type : undefined;
 }
 
 /** `application/json` and every `+json` structured syntax (`application/problem+json`, `…/ld+json`). */
@@ -636,6 +681,37 @@ function readSettlementReceipt(
     if (typeof transaction !== "string" || !TRANSACTION_HASH.test(transaction)) return undefined;
     return {transaction: transaction as Hex};
 }
+
+/**
+ * The first `limit` bytes of a body as text, and whether there was more.
+ *
+ * Read from the stream so an oversized answer is abandoned rather than buffered: the
+ * bound is on what this process holds, not only on what it passes along. A character
+ * split by the cut is dropped instead of becoming a replacement character.
+ */
+async function readBoundedText(response: Response, limit: number): Promise<{text: string; truncated: boolean}> {
+    const reader = response.body?.getReader();
+    if (!reader) return {text: "", truncated: false};
+    const decoder = new TextDecoder();
+    let text = "";
+    let room = limit;
+    for (;;) {
+        const {done, value} = await reader.read();
+        if (done) return {text: text + decoder.decode(), truncated: false};
+        if (value.byteLength > room) {
+            await reader.cancel().catch(() => undefined);
+            return {text: text + decoder.decode(value.subarray(0, room), {stream: true}), truncated: true};
+        }
+        room -= value.byteLength;
+        text += decoder.decode(value, {stream: true});
+    }
+}
+
+/**
+ * How much of a 402 body is read when the caller bounds the exchange. An offer is a few
+ * hundred bytes; the bound is on what a third party can make this process buffer.
+ */
+const OFFER_BODY_BYTES = 64 * 1024;
 
 /** What a failing answer's `Payment-Response` declared about itself, of what we read of it. */
 interface DeclaredRefusal {
@@ -749,12 +825,21 @@ export async function payForDelegatedResource(
         }
     }
     if (body === undefined) {
+        // The parser's message quotes the text it choked on, which is the seller's, so
+        // the reason is a fixed sentence. A caller that bounds the exchange is paying a
+        // third party, whose 402 is read under a bound like its paid answer.
         try {
-            body = (await first.json()) as PaymentRequired<Erc7710PaymentRequirements>;
-        } catch (error) {
+            if (config.expected === undefined && config.maxResourceBytes === undefined) {
+                body = (await first.json()) as PaymentRequired<Erc7710PaymentRequirements>;
+            } else {
+                const read = await readBoundedText(first, OFFER_BODY_BYTES);
+                if (read.truncated) return failure("SELLER_OFFER_INVALID", "402 body is too large to be an offer");
+                body = JSON.parse(read.text) as PaymentRequired<Erc7710PaymentRequirements>;
+            }
+        } catch {
             return failure(
                 "SELLER_OFFER_INVALID",
-                `402 offer is neither a Payment-Required header nor a JSON body: ${errorMessage(error)}`,
+                "402 offer is neither a Payment-Required header nor a JSON body",
             );
         }
     }
@@ -766,7 +851,12 @@ export async function payForDelegatedResource(
         return failure("SELLER_OFFER_INVALID", "402 body is not an object");
     }
     if (body.x402Version !== X402_VERSION) {
-        return failure("UNSUPPORTED_X402_VERSION", `unsupported x402 version ${body.x402Version}`);
+        // Seller JSON of any type and length: named only when it is a version number.
+        const version: unknown = body.x402Version;
+        return failure(
+            "UNSUPPORTED_X402_VERSION",
+            Number.isSafeInteger(version) ? `unsupported x402 version ${version}` : "unsupported x402 version",
+        );
     }
 
     const selected = selectOffer(body.accepts, config);
@@ -910,11 +1000,26 @@ export async function payForDelegatedResource(
     const contentType =
         declared === null ? undefined : mediaType(redactBearerSecrets(declared, secrets));
     let resource: unknown;
+    let truncated = false;
     try {
-        resource =
-            contentType !== undefined && isJsonMediaType(contentType)
-                ? await second.json()
-                : await second.text();
+        const json = contentType !== undefined && isJsonMediaType(contentType);
+        if (config.maxResourceBytes === undefined) {
+            resource = json ? await second.json() : await second.text();
+        } else {
+            const read = await readBoundedText(second, config.maxResourceBytes);
+            truncated = read.truncated;
+            // A cut JSON document is not JSON any more; it is returned as the text it is.
+            resource = read.text;
+            if (json && !truncated) {
+                try {
+                    resource = JSON.parse(read.text);
+                } catch {
+                    // The parser's own message quotes the text it choked on, which here is
+                    // the seller's — and the bearer header is already on the wire.
+                    return sent("MALFORMED_RESOURCE", "resource is labelled JSON and is not");
+                }
+            }
+        }
     } catch (error) {
         return sent("MALFORMED_RESOURCE", `resource could not be read: ${errorMessage(error)}`);
     }
@@ -935,6 +1040,7 @@ export async function payForDelegatedResource(
         transaction: receipt ? receipt.transaction : extractTransaction(resource),
         ...(contentType === undefined ? {} : {contentType}),
         resource,
+        ...(truncated ? {truncated} : {}),
         paymentIdentifier,
     };
 }

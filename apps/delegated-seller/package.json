@@ -6,6 +6,7 @@
     "dev": "bun run --filter @mapae/seller build && bun run --hot index.ts",
     "seed": "bun run seed.ts",
     "seed:arcade": "bun run seed-arcade.ts",
+    "marketplace": "bun run marketplace/admin.ts",
     "test": "bun test"
   },
   "dependencies": {

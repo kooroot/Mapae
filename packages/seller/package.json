@@ -1,6 +1,6 @@
 {
   "name": "@mapae/seller",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Hono paywall middleware for x402 ERC-7710 delegated payments on GIWA Sepolia (testnet).",
   "license": "MIT",
   "repository": {

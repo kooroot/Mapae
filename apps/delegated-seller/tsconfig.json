@@ -1,4 +1,4 @@
 {
   "extends": "../../packages/shared/tsconfig.json",
-  "include": ["*.ts"]
+  "include": ["*.ts", "marketplace/*.ts"]
 }

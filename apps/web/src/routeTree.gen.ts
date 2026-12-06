@@ -12,10 +12,12 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AppRouteImport } from './routes/app'
 import { Route as FaucetRouteImport } from './routes/faucet'
+import { Route as MarketplaceRouteImport } from './routes/marketplace'
 import { Route as ArcadeChar123SectionChar125RouteImport } from './routes/arcade/{-$section}'
 import { Route as KoIndexRouteImport } from './routes/ko/index'
 import { Route as KoAppRouteImport } from './routes/ko/app'
 import { Route as KoFaucetRouteImport } from './routes/ko/faucet'
+import { Route as KoMarketplaceRouteImport } from './routes/ko/marketplace'
 import { Route as KoArcadeChar123SectionChar125RouteImport } from './routes/ko/arcade/{-$section}'
 
 const IndexRoute = IndexRouteImport.update({
@@ -31,6 +33,11 @@ const AppRoute = AppRouteImport.update({
 const FaucetRoute = FaucetRouteImport.update({
   id: '/faucet',
   path: '/faucet',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const MarketplaceRoute = MarketplaceRouteImport.update({
+  id: '/marketplace',
+  path: '/marketplace',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ArcadeChar123SectionChar125Route =
@@ -54,6 +61,11 @@ const KoFaucetRoute = KoFaucetRouteImport.update({
   path: '/ko/faucet',
   getParentRoute: () => rootRouteImport,
 } as any)
+const KoMarketplaceRoute = KoMarketplaceRouteImport.update({
+  id: '/ko/marketplace',
+  path: '/ko/marketplace',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const KoArcadeChar123SectionChar125Route =
   KoArcadeChar123SectionChar125RouteImport.update({
     id: '/ko/arcade/{-$section}',
@@ -65,9 +77,11 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/app': typeof AppRoute
   '/faucet': typeof FaucetRoute
+  '/marketplace': typeof MarketplaceRoute
   '/arcade/{-$section}': typeof ArcadeChar123SectionChar125Route
   '/ko/app': typeof KoAppRoute
   '/ko/faucet': typeof KoFaucetRoute
+  '/ko/marketplace': typeof KoMarketplaceRoute
   '/ko/': typeof KoIndexRoute
   '/ko/arcade/{-$section}': typeof KoArcadeChar123SectionChar125Route
 }
@@ -75,9 +89,11 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/app': typeof AppRoute
   '/faucet': typeof FaucetRoute
+  '/marketplace': typeof MarketplaceRoute
   '/arcade/{-$section}': typeof ArcadeChar123SectionChar125Route
   '/ko/app': typeof KoAppRoute
   '/ko/faucet': typeof KoFaucetRoute
+  '/ko/marketplace': typeof KoMarketplaceRoute
   '/ko': typeof KoIndexRoute
   '/ko/arcade/{-$section}': typeof KoArcadeChar123SectionChar125Route
 }
@@ -86,9 +102,11 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/app': typeof AppRoute
   '/faucet': typeof FaucetRoute
+  '/marketplace': typeof MarketplaceRoute
   '/arcade/{-$section}': typeof ArcadeChar123SectionChar125Route
   '/ko/app': typeof KoAppRoute
   '/ko/faucet': typeof KoFaucetRoute
+  '/ko/marketplace': typeof KoMarketplaceRoute
   '/ko/': typeof KoIndexRoute
   '/ko/arcade/{-$section}': typeof KoArcadeChar123SectionChar125Route
 }
@@ -98,9 +116,11 @@ export interface FileRouteTypes {
     | '/'
     | '/app'
     | '/faucet'
+    | '/marketplace'
     | '/arcade/{-$section}'
     | '/ko/app'
     | '/ko/faucet'
+    | '/ko/marketplace'
     | '/ko/'
     | '/ko/arcade/{-$section}'
   fileRoutesByTo: FileRoutesByTo
@@ -108,9 +128,11 @@ export interface FileRouteTypes {
     | '/'
     | '/app'
     | '/faucet'
+    | '/marketplace'
     | '/arcade/{-$section}'
     | '/ko/app'
     | '/ko/faucet'
+    | '/ko/marketplace'
     | '/ko'
     | '/ko/arcade/{-$section}'
   id:
@@ -118,9 +140,11 @@ export interface FileRouteTypes {
     | '/'
     | '/app'
     | '/faucet'
+    | '/marketplace'
     | '/arcade/{-$section}'
     | '/ko/app'
     | '/ko/faucet'
+    | '/ko/marketplace'
     | '/ko/'
     | '/ko/arcade/{-$section}'
   fileRoutesById: FileRoutesById
@@ -129,9 +153,11 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AppRoute: typeof AppRoute
   FaucetRoute: typeof FaucetRoute
+  MarketplaceRoute: typeof MarketplaceRoute
   ArcadeChar123SectionChar125Route: typeof ArcadeChar123SectionChar125Route
   KoAppRoute: typeof KoAppRoute
   KoFaucetRoute: typeof KoFaucetRoute
+  KoMarketplaceRoute: typeof KoMarketplaceRoute
   KoIndexRoute: typeof KoIndexRoute
   KoArcadeChar123SectionChar125Route: typeof KoArcadeChar123SectionChar125Route
 }
@@ -157,6 +183,13 @@ declare module '@tanstack/react-router' {
       path: '/faucet'
       fullPath: '/faucet'
       preLoaderRoute: typeof FaucetRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/marketplace': {
+      id: '/marketplace'
+      path: '/marketplace'
+      fullPath: '/marketplace'
+      preLoaderRoute: typeof MarketplaceRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/arcade/{-$section}': {
@@ -187,6 +220,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof KoFaucetRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/ko/marketplace': {
+      id: '/ko/marketplace'
+      path: '/ko/marketplace'
+      fullPath: '/ko/marketplace'
+      preLoaderRoute: typeof KoMarketplaceRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/ko/arcade/{-$section}': {
       id: '/ko/arcade/{-$section}'
       path: '/ko/arcade/{-$section}'
@@ -201,9 +241,11 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AppRoute: AppRoute,
   FaucetRoute: FaucetRoute,
+  MarketplaceRoute: MarketplaceRoute,
   ArcadeChar123SectionChar125Route: ArcadeChar123SectionChar125Route,
   KoAppRoute: KoAppRoute,
   KoFaucetRoute: KoFaucetRoute,
+  KoMarketplaceRoute: KoMarketplaceRoute,
   KoIndexRoute: KoIndexRoute,
   KoArcadeChar123SectionChar125Route: KoArcadeChar123SectionChar125Route,
 }

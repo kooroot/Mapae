@@ -1,24 +1,26 @@
 import {explorerAddressUrl, explorerTxUrl, giwaSepolia, MOCK_USDC} from "@mapae/shared";
 import type {Locale} from "./i18n";
 
-export type SiteSurface = "combined" | "landing" | "app" | "faucet";
+export type SiteSurface = "combined" | "landing" | "app" | "faucet" | "marketplace";
 
 function readSiteSurface(raw: string | undefined): SiteSurface {
     const value = raw?.trim();
     if (!value) return "combined";
-    if (value === "combined" || value === "landing" || value === "app" || value === "faucet") return value;
+    if (value === "combined" || value === "landing" || value === "app" || value === "faucet" || value === "marketplace") return value;
     return "combined";
 }
 
 /**
- * One codebase, three public sites.
+ * One codebase, four public sites.
  *
- * Local development keeps `/`, `/app` and `/faucet` on one server. Production
- * builds select a surface so `mapae.io/` is the landing, `app.mapae.io/` is the
- * product root and `faucet.mapae.io/` hands out testnet tokens. The faucet is its
- * own origin on purpose: its Turnstile script never runs beside the arcade's
- * session storage. URLs stay configurable for previews without teaching
- * components about deployment environments.
+ * Local development keeps `/`, `/app`, `/faucet` and `/marketplace` on one server.
+ * Production builds select a surface so `mapae.io/` is the landing, `app.mapae.io/`
+ * is the product root, `faucet.mapae.io/` hands out testnet tokens and
+ * `marketplace.mapae.io/` lists hosted shops. The faucet is its own origin on
+ * purpose: its Turnstile script never runs beside the arcade's session storage.
+ * The marketplace is its own origin for the same kind of reason: a seller's session
+ * never shares an origin with the Studio's agent key. URLs stay configurable for
+ * previews without teaching components about deployment environments.
  */
 export const siteSurface = readSiteSurface(import.meta.env["VITE_SITE_SURFACE"]);
 export const landingUrl =
@@ -35,6 +37,10 @@ export const githubUrl =
 export const faucetUrl =
     import.meta.env["VITE_FAUCET_URL"]?.trim() ||
     (import.meta.env.DEV ? "/faucet" : "https://faucet.mapae.io");
+/** Hosted shops and their sellers live on their own site. */
+export const marketplaceUrl =
+    import.meta.env["VITE_MARKETPLACE_URL"]?.trim() ||
+    (import.meta.env.DEV ? "/marketplace" : "https://marketplace.mapae.io");
 /** GIWA's own testnet faucet: where a wallet outside this faucet's ETH rule is sent. */
 export const giwaFaucetUrl = "https://faucet.giwa.io";
 /** The builder's front door — the guide stays in the public tree on purpose. */

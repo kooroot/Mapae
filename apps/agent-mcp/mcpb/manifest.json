@@ -2,7 +2,7 @@
   "manifest_version": "0.3",
   "name": "mapae",
   "display_name": "Mapae",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "마패 에이전트 결제 — Studio에서 받은 세션 키와 permission으로 GIWA 테스트넷 mUSDC 결제를 위임 서명한다. 가스는 facilitator가 낸다.",
   "author": {
     "name": "Mapae"
@@ -36,12 +36,16 @@
   },
   "tools": [
     {
+      "name": "mapae_list_shops",
+      "description": "마켓플레이스에 올라온 상점 목록을 보여준다 — 이름, 호스티드·외부 구분, 상품 수. 결제하지 않는다."
+    },
+    {
       "name": "mapae_list_items",
-      "description": "상점이 파는 상품의 이름·가격과 결제에 넘길 경로를 보여준다. 결제하지 않는다."
+      "description": "상점이 파는 상품의 이름·가격과 결제에 넘길 경로(외부 상점은 전체 URL)를 보여준다. 결제하지 않는다."
     },
     {
       "name": "mapae_pay_for_resource",
-      "description": "마패 판매자 자원을 가져오고, 402가 오면 온체인 한도 안에서 결제 전용 ERC-7710 leaf를 서명해 다시 요청한다."
+      "description": "마패 판매자나 마켓플레이스에 등록된 외부 판매자의 자원을 가져오고, 402가 오면 온체인 한도 안에서 결제 전용 ERC-7710 leaf를 서명해 다시 요청한다. 외부 판매자는 등록된 수취인·가격과 일치할 때만 결제한다."
     },
     {
       "name": "mapae_status",

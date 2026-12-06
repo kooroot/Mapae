@@ -8,6 +8,7 @@ export * from "./deployment-record.js";
 export * from "./facilitator-contract.js";
 export * from "./faucet-policy.js";
 export * from "./live-verifier.js";
+export * from "./marketplace-listing.js";
 export * from "./oracle.js";
 export * from "./payment-client.js";
 export * from "./policy.js";

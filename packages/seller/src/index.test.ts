@@ -41,6 +41,7 @@ import {
     withDelegationSignature,
 } from "@mapae/delegation/policy";
 import {validateDelegatedPayment} from "@mapae/delegation/x402";
+import {parseMarketplaceManifest} from "@mapae/shared/marketplace";
 import {
     DEFAULT_FACILITATOR_URL,
     MAPAE_MANIFEST_PATH,
@@ -1843,6 +1844,79 @@ describe("mapaeManifest — derived from the mounted paywalls", () => {
         expect(() => mapaeManifest({name: " ", app})).toThrow(/name/);
         expect(() => mapaeManifest({name: "Shop", app, facilitator: "http://remote.example"})).toThrow(/HTTPS/);
         expect(() => createMapae().manifest({name: " ", app})).toThrow(/name/);
+    });
+
+    test("publishes the operator's owner address checksummed, and omits the field when none was given", async () => {
+        const app = new Hono();
+        app.get(MAPAE_MANIFEST_PATH, mapaeManifest({name: "Shop", app, owner: ` ${PAY_TO.toLowerCase()} `}));
+        const document = await manifest(app);
+        expect(document.owner).toBe(PAY_TO);
+        // Right after the name, where a reader looks for whose server this is.
+        expect(Object.keys(document)).toEqual(["version", "name", "owner", "chain", "asset", "facilitator", "endpoints"]);
+
+        const viaInstance = new Hono();
+        viaInstance.get(MAPAE_MANIFEST_PATH, createMapae().manifest({name: "Shop", app: viaInstance, owner: OTHER_PAY_TO}));
+        expect((await manifest(viaInstance)).owner).toBe(OTHER_PAY_TO);
+
+        const anonymous = new Hono();
+        anonymous.get(MAPAE_MANIFEST_PATH, mapaeManifest({name: "Shop", app: anonymous}));
+        expect("owner" in (await manifest(anonymous))).toBe(false);
+    });
+
+    test("the marketplace keeps a manifest's concrete GET routes inside its limits and counts the rest as skipped", async () => {
+        // Default facilitator: the marketplace lists a server only through the public one.
+        const mapae = createMapae({fetch: facilitator().fetch});
+        const app = new Hono();
+        const sell = (price: string, description: string) => mapae.paywall({payTo: PAY_TO, price, description});
+        app.get(MAPAE_MANIFEST_PATH, mapae.manifest({name: "Report shop", app, owner: OTHER_PAY_TO}));
+        app.get("/reports/daily", sell("1.0", "  Daily report "), (c) => c.text("daily"));
+        app.get("/reports/weekly", sell("10", "Weekly report"), (c) => c.text("weekly"));
+        // Each of these is a working paywall the marketplace does not list — the README says which and why.
+        app.get("/reports/:id", sell("1.00", "One report"), (c) => c.text("one"));
+        app.post("/reports", sell("1.00", "Custom report"), (c) => c.text("made"));
+        app.get("/cheap", sell("0.001", "Below the marketplace floor"), (c) => c.text("cheap"));
+        app.get("/costly", sell("10.01", "Above the marketplace cap"), (c) => c.text("costly"));
+        app.get("/multi", sell("1.00", "line one\nline two"), (c) => c.text("multi"));
+        app.get("/long", sell("1.00", "x".repeat(201)), (c) => c.text("long"));
+
+        expect(parseMarketplaceManifest(await manifest(app))).toEqual({
+            ok: true,
+            manifest: {
+                name: "Report shop",
+                owner: OTHER_PAY_TO,
+                endpoints: [
+                    {path: "/reports/daily", price: "1.00", description: "Daily report", payTo: PAY_TO},
+                    {path: "/reports/weekly", price: "10.00", description: "Weekly report", payTo: PAY_TO},
+                ],
+                skipped: 6,
+            },
+        });
+    });
+
+    test("refuses at construction an owner that is not a non-zero address, without echoing it", () => {
+        const app = new Hono();
+        const privateKeyShaped = `0x${"ab".repeat(32)}`;
+        const refused = [
+            privateKeyShaped,
+            "0x0000000000000000000000000000000000000000",
+            "not-an-address",
+            "",
+            PAY_TO.slice(0, -1),
+            // A mixed-case value whose checksum does not hold is a typo, not an address.
+            "0xF39fd6e51aad88F6F4ce6aB8827279cffFb92266",
+            7 as unknown as string,
+        ];
+        for (const owner of refused) {
+            let message = "";
+            try {
+                mapaeManifest({name: "Shop", app, owner});
+            } catch (error) {
+                message = (error as Error).message;
+            }
+            expect(message).toMatch(/^owner must /);
+            if (typeof owner === "string" && owner !== "") expect(message).not.toContain(owner);
+            expect(() => createMapae().manifest({name: "Shop", app, owner})).toThrow(/^owner must /);
+        }
     });
 });
 

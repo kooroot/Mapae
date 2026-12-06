@@ -26,6 +26,7 @@ import {
 
 const ONE = 1_000_000n;
 const METRICS_TOKEN = "boot-metrics-token-sixteen";
+const MARKETPLACE_TOKEN = "boot-marketplace-token-32-chars-long";
 const AMERICANO = "/s/demo-cafe/americano";
 const LOGO = "/s/demo-studio/logo";
 
@@ -117,6 +118,7 @@ beforeAll(async () => {
             FACILITATOR_URL: facilitatorUrl,
             STORE_PATH: storePath,
             METRICS_TOKEN,
+            MARKETPLACE_SERVICE_TOKEN: MARKETPLACE_TOKEN,
         }),
         stdout: "ignore",
         stderr: "pipe",
@@ -233,6 +235,41 @@ describe("the booted shop", () => {
         expect(small.status).toBe(404);
         const large = await fetch(`${baseUrl}/health`, {method: "POST", body: "x".repeat(65_537)});
         expect(large.status).toBe(413);
+    });
+
+    test("the marketplace is mounted, and the shop routes it sells through obey the operator's suspension", async () => {
+        // Both halves of the wiring in index.ts: the /marketplace mount, and the store handed
+        // to the shop app. Without the second a suspended shop keeps quoting prices.
+        const headers = {Authorization: `Bearer ${MARKETPLACE_TOKEN}`, "X-Mapae-Owner": PAY_TO, "Content-Type": "application/json"};
+        const send = (method: string, path: string, body: unknown) => fetch(`${baseUrl}/marketplace${path}`, {method, headers, body: JSON.stringify(body)});
+        expect((await send("POST", "/shops", {slug: "boot-books", name: "부트 책방", payTo: PAY_TO})).status).toBe(201);
+        expect((await send("PUT", "/shops/boot-books/items/poems", {name: "시집", description: "", price: "1.00", listed: true})).status).toBe(200);
+
+        const list = (await (await fetch(`${baseUrl}/marketplace/shops`)).json()) as {shops: Array<{slug: string; url: string}>};
+        expect(list.shops.map((shop) => shop.slug)).toEqual(["demo-cafe", "demo-studio", "boot-books"]);
+        expect(list.shops[2]?.url).toBe(`${baseUrl}/s/boot-books`);
+        expect((await fetch(`${baseUrl}/s/boot-books/poems`)).status).toBe(402);
+
+        const admin = (...args: string[]) => Bun.spawnSync([process.execPath, "--no-env-file", "run", "marketplace/admin.ts", ...args], {
+            cwd: import.meta.dir,
+            env: childEnv({STORE_PATH: storePath}),
+            stdout: "ignore",
+            stderr: "ignore",
+        }).exitCode;
+        expect(admin("suspend", "boot-books")).toBe(0);
+        expect((await fetch(`${baseUrl}/s/boot-books/poems`)).status).toBe(404);
+        expect((await fetch(`${baseUrl}/s/boot-books`)).status).toBe(404);
+        expect(((await (await fetch(`${baseUrl}/marketplace/shops`)).json()) as typeof list).shops.map((shop) => shop.slug)).toEqual(["demo-cafe", "demo-studio"]);
+        // Removed again, so the file holds what the operator seeded and nothing else.
+        expect(admin("remove", "boot-books")).toBe(0);
+    });
+});
+
+describe("boot refuses a marketplace token too short to be a secret", () => {
+    test("a MARKETPLACE_SERVICE_TOKEN under 32 characters", async () => {
+        expect(await bootRefusal({MARKETPLACE_SERVICE_TOKEN: "thirty-one-characters-long-0000"})).toContain(
+            "MARKETPLACE_SERVICE_TOKEN must be at least 32 characters",
+        );
     });
 });
 

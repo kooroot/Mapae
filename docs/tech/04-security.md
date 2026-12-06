@@ -85,7 +85,13 @@ facilitator와 같은 공개 호스트는 `/bootstrap` 경로로 온보딩 스�
 | 릴레이어 권한 | 금액·수취인이 서명에 고정되어 변경 불가 |
 | 서명 로그 노출 | facilitator 오류 로그에는 signature·전체 payload를 남기지 않고 체인·자산·금액·주소·nonce 메타데이터만 기록 |
 | facilitator 공격면 | API를 loopback/사설망에만 노출하고, 컨테이너 이미지를 digest로 고정하며 read-only·cap-drop·no-new-privileges 적용 |
-| 리다이렉트 탈취 | agent와 seller의 결제 요청은 HTTP redirect를 거부해 결제 헤더(`Payment-Signature`)의 authorization이 다른 origin으로 전달되지 않게 함 |
+| 리다이렉트 탈취 | agent와 seller의 결제 요청은 HTTP redirect를 거부해 결제 헤더(`Payment-Signature`)의 authorization이 요청한 origin 밖으로 전달되지 않게 함 |
+| 등록되지 않은 origin으로의 결제 | 결제 요청은 운영자의 판매자 origin, 또는 마켓플레이스가 정확히 그 URL로 등록한 외부 상품으로만 나간다. 등록 조회가 200이 아니면 그 서버에 아무것도 보내지 않는다(`NOT_LISTED`) |
+| 외부 판매자의 오퍼 바꿔치기 (다른 수취인, 더 큰 금액) | 서명 전에 402를 등록 내용과 대조한다 — `payTo`가 같고 금액이 등록 가격 이하. 어긋나면 `OFFER_MISMATCH`이고 서명하지 않는다 |
+| 외부 판매자 응답에 실린 지시문 | 응답은 16KiB까지만 읽고 `source: "external"`과 경고 문장을 붙여 돌려준다. content-type은 미디어 타입 모양일 때만 싣고, 판매자가 댄 해시는 `reported_by_seller`로 표시한다 |
+| 남의 서버를 자기 가게로 등록 | 매니페스트의 `owner`가 SIWE 세션의 지갑과 같아야 한다. origin 하나에 가게 하나 |
+| 등록 요청으로 내부 주소를 읽게 하기 | Worker는 공개 HTTPS 도메인만 읽는다 — IP 리터럴, 단일 라벨, 사설 접미사는 거절. 리디렉션을 따르지 않고 자격증명을 싣지 않으며 5초·64KiB로 묶는다 |
+| 목록 글자로 운영자를 사칭하거나 숨은 문자를 싣기 | 운영자 낱말(마패·GIWA·공식 등)과 예약된 가게 주소를 거절하고, 보이지 않는 문자와 방향 제어 문자를 거절한다. 길이는 코드 포인트로 센다 |
 | 악성 DelegationManager | GIWA 배포 아티팩트에서 단일 manager allowlist, canonical EntryPoint와 필수 enforcer 주소 검증 |
 | permission context 노출 | Git 제외, 크기 제한, 로그·오류 상세 미출력 |
 | payer 영수증 위조 | `permissionContext`의 마지막/root delegator를 canonical payer로 도출하고 wire claim 불일치 거절 |

@@ -10,6 +10,8 @@ interface __BaseEnv_Env {
 	FAUCET_IP_SALT?: string;
 	TURNSTILE_SECRET_KEY?: string;
 	TURNSTILE_SITE_KEY?: string;
+	MARKETPLACE_SERVICE_TOKEN?: string;
+	MARKETPLACE_DEV_UPSTREAM?: string;
 }
 declare namespace Cloudflare {
 	interface GlobalProps {
@@ -36,6 +38,11 @@ declare namespace Cloudflare {
 		FAUCET_IP_SALT?: string;
 		TURNSTILE_SECRET_KEY?: string;
 		TURNSTILE_SITE_KEY?: string;
+	}
+	interface MarketplaceEnv {
+		ASSETS: Fetcher;
+		ARCADE_DB: D1Database;
+		MARKETPLACE_SERVICE_TOKEN?: string;
 	}
 	interface Env extends __BaseEnv_Env {}
 }

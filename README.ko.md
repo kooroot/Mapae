@@ -11,7 +11,7 @@
 [![Network: GIWA Sepolia](https://img.shields.io/badge/network-GIWA%20Sepolia-111827)](https://docs.giwa.io/giwa-chain/en/get-started/connect-to-giwa)
 ![x402 v2](https://img.shields.io/badge/x402-v2-635BFF)
 ![ERC-7710](https://img.shields.io/badge/delegation-ERC--7710-3C3C3D)
-![Tests](https://img.shields.io/badge/tests-2173%20TS%20%2B%2078%20Foundry-16A34A)
+![Tests](https://img.shields.io/badge/tests-2657%20TS%20%2B%2078%20Foundry-16A34A)
 
 **마패는 특권의 증표가 아니라 한계의 증표다.**
 
@@ -24,6 +24,7 @@
 | [Studio](https://app.mapae.io) | 금액·주기·만료를 정해 한 번 서명합니다. 마패가 지불 계정을 만들고 가스를 냅니다. 권한을 확인하고, 같은 에이전트에게 새 권한을 주거나 회수할 수 있습니다. |
 | Claude Desktop 확장 | Studio에서 `mapae.mcpb`를 받아 설치한 뒤 Claude에게 *"마패로 아메리카노 사 줘"*라고 말합니다. 설치: [MCP 가이드](docs/mcp-guide.md) |
 | [마패 오락실](https://mapae.io/arcade) | 마패가 운영하는 첫 상점. 서명한 용돈 한도 안에서 에이전트가 입장권을 결제합니다. |
+| [마켓플레이스](https://marketplace.mapae.io) | 에이전트가 결제할 수 있는 상점 목록. 지갑으로 로그인해 호스팅 가게를 열거나, `@mapae/seller`로 운영 중인 서버를 올립니다. Claude Desktop 확장이 상점을 둘러보고 결제합니다. |
 | [Faucet](https://faucet.mapae.io) | 지불 계정에 테스트넷 토큰을 받습니다. |
 | [퍼실리테이터](https://facilitator.mapae.io/supported) | 운영 중인 x402 퍼실리테이터. 브라우저로 열면 상태 페이지가 나옵니다. |
 | [제품 시연 (64초)](https://youtu.be/oc38PcC62ho) | Studio에서 한도를 정하고, Claude Desktop에서 결제하고, 한도를 넘는 요청이 거절되는 과정입니다. |
@@ -122,7 +123,7 @@ bun run check
 의존성 권고·테스트 수 검사, 모든 TypeScript 스위트, 웹과 문서 빌드, Foundry 스위트를
 실행합니다. GitHub Actions가 모든 PR과 `main` 푸시에서 이를 돌립니다.
 
-- 회귀 검증: **2173 TypeScript tests (핵심 패키지·서비스 1462 + MCP 35 + 웹 641 + 문서 35)
+- 회귀 검증: **2657 TypeScript tests (핵심 패키지·서비스 1740 + MCP 51 + 웹 831 + 문서 35)
   + 78 Foundry tests**, `check:counts`가 실제 스위트와 대조합니다.
 
 ### 한도가 결제를 거절하는 것 보기
@@ -276,11 +277,11 @@ packages/delegation/        caveat, 서명, 재위임, 회수, ERC-7710
 packages/seller/            @mapae/seller: Hono 결제 미들웨어와 상점 manifest
 packages/store/             SQLite 상태: 정산 저널, 예산, 상점, 예약
 packages/arcade/            오락실 게임과 랭킹 로직
-apps/web/                   랜딩(mapae.io)과 Studio(app.mapae.io)
+apps/web/                   랜딩(mapae.io), Studio(app.mapae.io), 마켓플레이스(marketplace.mapae.io)
 apps/docs/                  docs.mapae.io
 apps/agent-mcp/             MCP 서버와 Claude Desktop 확장(mapae.mcpb)
 apps/delegated-agent/       결제 에이전트 런타임
-apps/delegated-seller/      호스티드 상점 (seller.mapae.io)
+apps/delegated-seller/      호스티드 상점과 마켓플레이스 서비스 (seller.mapae.io)
 apps/facilitator-erc7710/   위임 정산 (facilitator.mapae.io)
 apps/account-bootstrap/     가스 대납 지불 계정 배포
 apps/revocation-submitter/  가스 대납 권한 회수
@@ -298,7 +299,7 @@ docs/                       가이드, 런북, 배포 컨트랙트 목록
 - [기술 문서](https://docs.mapae.io)
 - [MCP 가이드](docs/mcp-guide.md): Claude Desktop 확장과 다른 MCP 클라이언트
 - [셀러 가이드](docs/seller-guide.md): `@mapae/seller`로 마패 결제 받기
-  (저장소 안의 패키지, npm에는 아직 공개 전)
+  (`npm i @mapae/seller`), 마켓플레이스에 가게 올리기
 - [회수 런북](docs/revocation-runbook.md)
 - [Arcade Guardians 릴리스](docs/arcade-guardians-release.md)
 - [예약 결제](apps/payment-scheduler/README.md)

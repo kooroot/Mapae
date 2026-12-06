@@ -9,6 +9,7 @@ import {guardianArtApi} from "./arcade/guardian-art/api";
 import {rankingApi} from "./arcade/ranking/api";
 import {shareApi} from "./arcade/share/api";
 import {faucetApi} from "./faucet/api";
+import {marketplaceApi} from "./marketplace/api";
 import type {ExecutionContext, ScheduledController} from "@cloudflare/workers-types";
 import {
     createStartHandler,
@@ -17,7 +18,7 @@ import {
 } from "@tanstack/react-start/server";
 import {createServerEntry} from "@tanstack/react-start/server-entry";
 import {createContentSecurityPolicy} from "./lib/security";
-import {faucetUrl, landingUrl, siteSurface} from "./lib/config";
+import {faucetUrl, landingUrl, marketplaceUrl, siteSurface} from "./lib/config";
 import {surfaceRedirect} from "./lib/surface-routing";
 import {arcadeProductionApi} from "./arcade/production-api";
 
@@ -45,7 +46,7 @@ const start = createStartHandler(streamWithSecurityHeaders);
 
 const entry = createServerEntry({fetch: (request, options) => {
     const url = new URL(request.url), path = url.pathname;
-    const elsewhere = surfaceRedirect(siteSurface, url, {landingUrl, faucetUrl});
+    const elsewhere = surfaceRedirect(siteSurface, url, {landingUrl, faucetUrl, marketplaceUrl});
     if (elsewhere) return elsewhere;
     if (path.startsWith("/api/arcade/guardians/")) return guardianArtApi(request, {
         collection: env.ARCADE_GUARDIAN_ADDRESS, rpcUrl: env.GIWA_SEPOLIA_RPC_URL, assets: env.ASSETS, cache: caches.open("mapae-guardian-art"),
@@ -67,6 +68,11 @@ const entry = createServerEntry({fetch: (request, options) => {
         serviceToken: env.FAUCET_SERVICE_TOKEN, ipSalt: env.FAUCET_IP_SALT, turnstileSecret: env.TURNSTILE_SECRET_KEY, siteKey: env.TURNSTILE_SITE_KEY,
         // After the answer: the tokens are already on their way, and a slow database must not hold the reply past the page's timeout.
         onClaimed: (r, owner, kind, now) => waitUntil(recordAuthenticatedEngagement(r, engagementRepository(env.ARCADE_DB), owner, kind === "eth" ? "faucet_eth_claimed" : "faucet_musdc_claimed", now).catch(() => undefined)),
+    });
+    // Every surface routes it; only the marketplace origin (or a loopback dev server) is answered.
+    if (path.startsWith("/api/marketplace/")) return marketplaceApi(request, {
+        repo: profileRepository(env.ARCADE_DB), development: import.meta.env.DEV, cache: caches.open("mapae-marketplace"),
+        serviceToken: env.MARKETPLACE_SERVICE_TOKEN, devUpstream: env.MARKETPLACE_DEV_UPSTREAM,
     });
     if (path.startsWith("/api/arcade/profile")) {
         const profiles = profileRepository(env.ARCADE_DB);
