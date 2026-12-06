@@ -22,7 +22,8 @@ const TABLES:Record<string,readonly string[]>={
 };
 const failure=(code:string)=>new Error(code);
 type Coverage={status:'available'|'missing'|'invalid';reason:string|null};
-type Payment={hash:Hex;payer:Address;amount:string};
+/** day: the Seoul day of the payment's earliest seller ledger row; an unconfirmable payment has no block time, so the ledger decides its day. */
+type Payment={hash:Hex;payer:Address;amount:string;day:string};
 type OwnerDay={owner:string;day:string};
 type ExclusionLabel=typeof EXCLUSION_LABELS[number];
 /** Operator-supplied internal wallets (staff, canaries, scripted payers), keyed by lowercase address. Never printed. */
@@ -260,7 +261,8 @@ function seller(path:string|undefined,start:number,now:number,listed?:Map<string
         if(sizes.results>MAX_IMPORT_ROWS||sizes.orders>MAX_IMPORT_ROWS)throw failure('report_row_limit');
         const allCompleted=db.query<{owner:string;day:string;payment:string},[number,number]>(`SELECT actor AS owner,
             date(created_at/1000,'unixepoch','+9 hours') AS day,payment_tx AS payment FROM arcade_guardian_results WHERE created_at>=? AND created_at<=?`).all(start,now);
-        const allOrders=db.query<{hash:string;payer:string;amount:string},[number,number]>(`SELECT tx_hash AS hash,payer,amount_base AS amount FROM orders
+        const allOrders=db.query<{hash:string;payer:string;amount:string;day:string},[number,number]>(`SELECT tx_hash AS hash,payer,amount_base AS amount,
+            date(created_at/1000,'unixepoch','+9 hours') AS day FROM orders
             WHERE seller_slug='mapae-arcade' AND status='paid' AND created_at>=? AND created_at<=?`).all(start,now);
         // Every row is validated before listed internal actors and payers are dropped.
         for(const r of allCompleted)if(!isAddress(r.owner)||!isHash(r.payment))throw failure('invalid_seller_result');
@@ -270,19 +272,22 @@ function seller(path:string|undefined,start:number,now:number,listed?:Map<string
             if(!isHash(o.hash)||!isAddress(o.payer)||o.amount!==ARCADE_TICKET_AMOUNT.toString())throw failure('invalid_seller_payment');
             const hash=o.hash.toLowerCase() as Hex,previous=allPayments.get(hash);
             if(previous&&previous.payer.toLowerCase()!==o.payer.toLowerCase())throw failure('conflicting_seller_payment');
-            allPayments.set(hash,{hash,payer:o.payer,amount:o.amount});
+            allPayments.set(hash,{hash,payer:o.payer,amount:o.amount,day:previous&&previous.day<o.day?previous.day:o.day});
         }
         for(const o of orders){
             if(!isHash(o.hash)||!isAddress(o.payer)||o.amount!==ARCADE_TICKET_AMOUNT.toString())throw failure('invalid_seller_payment');
             const hash=o.hash.toLowerCase() as Hex,previous=payments.get(hash);
             if(previous&&previous.payer.toLowerCase()!==o.payer.toLowerCase())throw failure('conflicting_seller_payment');
-            payments.set(hash,{hash,payer:o.payer,amount:o.amount});
+            payments.set(hash,{hash,payer:o.payer,amount:o.amount,day:previous&&previous.day<o.day?previous.day:o.day});
         }
         const completedPayments=new Set(completed.map(r=>r.payment.toLowerCase()));
-        const days=new Map<string,{day:string;autonomousOwnerWallets:number;completedAdmissions:number}>();
+        // chainVerifiedPayerWallets is filled in by guardiansReport from chain receipts; without chain verification it stays unknown.
+        const days=new Map<string,{day:string;autonomousOwnerWallets:number;chainVerifiedPayerWallets:number|null;completedAdmissions:number}>();
         for(const day of new Set(completed.map(r=>r.day))){
-            const rows=completed.filter(r=>r.day===day);days.set(day,{day,autonomousOwnerWallets:new Set(rows.map(r=>r.owner.toLowerCase())).size,completedAdmissions:rows.length});
+            const rows=completed.filter(r=>r.day===day);days.set(day,{day,autonomousOwnerWallets:new Set(rows.map(r=>r.owner.toLowerCase())).size,chainVerifiedPayerWallets:null,completedAdmissions:rows.length});
         }
+        // A day with payments but no completed admission still needs its payer count.
+        for(const p of payments.values())if(!days.has(p.day))days.set(p.day,{day:p.day,autonomousOwnerWallets:0,chainVerifiedPayerWallets:null,completedAdmissions:0});
         return {coverage:{status:'available',reason:null} as Coverage,report:{
             completedAdmissions:completed.length,autonomousOwnerWallets:new Set(completed.map(r=>r.owner.toLowerCase())).size,
             completedAdmissionPaymentTransactions:new Set(completed.map(r=>r.payment.toLowerCase())).size,
@@ -305,6 +310,8 @@ export async function chainActivity(options:ReportOptions,payments:Payment[],pay
     const listed=options.exclude?.wallets,requestedTokens=new Set<string>(),internalTokens=new Set<string>(),unfiltered=new Set<string>(),unattributed=new Set<string>();
     const removed={mint:new Set<string>(),rerequest:new Set<string>(),reveal:new Set<string>(),claim:new Set<string>()},matched={mint:new Set<string>(),rerequest:new Set<string>(),claim:new Set<string>()};
     let safeHead:bigint|null=null,scannedThrough:bigint|null=null,rangeComplete=false,paymentComplete=paymentSourceAvailable,excludedComplete=true;
+    // Ledger day → payers whose payment passed the receipt and safe-head checks; null once any payment of that day fails. Null overall when payments were not checked.
+    let payersByDay:Map<string,Set<string>|null>|null=null;
     const reasons:string[]=[];
     const count=()=>({mintTransactions:minted.size,mintedTokens:tokens.size,revealTransactions:revealed.size,claimTransactions:claims.size,claimActorWallets:actors.size,paymentTransactions:paymentSourceAvailable?paid.size:null,distinctTransactions:paymentSourceAvailable?all.size:null});
     try{
@@ -361,9 +368,15 @@ export async function chainActivity(options:ReportOptions,payments:Payment[],pay
             const at=Number(b.timestamp)*1000;return at<start||at>now?null:`91342:${p.hash.toLowerCase()}`;
         };
         if(payments.length>MAX_PAYMENT_RECEIPTS){paymentComplete=false;reasons.push('payment_receipt_limit');}
-        else for(const p of payments){
-            try{const hash=await confirm(p);if(hash){paid.add(hash);all.add(hash);unfiltered.add(hash);}}
-            catch{paymentComplete=false;reasons.push('payment_unconfirmed');}
+        else{
+            const byDay=new Map<string,Set<string>|null>();
+            for(const p of payments){
+                if(!byDay.has(p.day))byDay.set(p.day,new Set());
+                // A confirmed payment counts for its ledger day even when its block falls outside the date range.
+                try{const hash=await confirm(p);if(hash){paid.add(hash);all.add(hash);unfiltered.add(hash);}byDay.get(p.day)?.add(p.payer.toLowerCase());}
+                catch{paymentComplete=false;reasons.push('payment_unconfirmed');byDay.set(p.day,null);}
+            }
+            payersByDay=byDay;
         }
         // Listed payers' payments are confirmed the same way but feed only the pre-filter union, so the removed union is exact.
         if(payments.length+excludedPayments.length>MAX_PAYMENT_RECEIPTS)excludedComplete=false;
@@ -377,7 +390,7 @@ export async function chainActivity(options:ReportOptions,payments:Payment[],pay
     const exclusion=listed?{matched:{chainMintOwners:matched.mint.size,chainRerequestOwners:matched.rerequest.size,chainClaimActors:matched.claim.size},
         removed:{mintTransactions:removed.mint.size,rerequestTransactions:removed.rerequest.size,revealTransactions:removed.reveal.size,claimTransactions:removed.claim.size,distinctTransactions:removedUnion},
         residual:{unattributedRevealTransactions:unattributed.size}}:null;
-    return {exclusion,coverage:{status:complete?'complete':'incomplete',chainId:91342,safeHead:safeHead?.toString()??null,
+    return {exclusion,payersByDay,coverage:{status:complete?'complete':'incomplete',chainId:91342,safeHead:safeHead?.toString()??null,
         requestedFrom:options.fromBlock?.toString()??null,requestedTo:options.toBlock?.toString()??null,scannedThrough:scannedThrough?.toString()??null,
         rangeComplete,paymentComplete,reasons:[...new Set(reasons)],rangeDeclaredByOperator:true},
         observedConfirmed:count(),completeCounts:complete?count():null,
@@ -399,8 +412,17 @@ export async function guardiansReport(options:ReportOptions,client?:ChainClient)
     })():null;
     const scanned=options.chain?await chainActivity(options,agent.payments,agent.coverage.status==='available',start,end,
         client??createPublicClient({chain:giwaSepolia,transport:throttledHttp(giwaSepolia.rpcUrls.default.http[0],{}, {timeout:15_000,retryCount:0})}),agent.excludedPayments):null;
-    const {exclusion:chainExclusion,...chain}=scanned??{exclusion:null};
-    const chainReport=scanned?chain as Omit<NonNullable<typeof scanned>,'exclusion'>:null;
+    const {exclusion:chainExclusion,payersByDay,...chain}=scanned??{exclusion:null,payersByDay:null};
+    const chainReport=scanned?chain as Omit<NonNullable<typeof scanned>,'exclusion'|'payersByDay'>:null;
+    // A day with no kept payment has zero payers only when the payments were actually checked.
+    const payerWallets=(day:string)=>payersByDay?(payersByDay.has(day)?payersByDay.get(day)?.size??null:0):null;
+    // Every Seoul day of the range gets a row, so a day with no admission and no kept payment still reports its payer count (0, or null when unchecked).
+    const calendar=agent.report&&(()=>{
+        const rows=new Map(agent.report.daily.map(d=>[d.day,d]));
+        for(let day=since;day<=w.through;day=seoulDay(dayStart(day)+DAY_MS))if(!rows.has(day))rows.set(day,{day,autonomousOwnerWallets:0,chainVerifiedPayerWallets:null,completedAdmissions:0});
+        return [...rows.values()].sort((a,b)=>a.day.localeCompare(b.day));
+    })();
+    const autonomous=agent.report&&calendar&&{...agent.report,daily:calendar.map(d=>({...d,chainVerifiedPayerWallets:payerWallets(d.day)}))};
     const window=w.extended?{since,through:w.through,todayPartial:w.throughPartial,rangeDeclaredByOperator:w.ranged}:{since,through:w.through,todayPartial:true};
     const repeat=w.ranged?{repeatOperatorsLast7DaysOfRange:repeats,repeatWindow:{from:w.repeatFrom,through:w.through},repeatOperatorsUnavailableReason:repeatReason}
         :w.extended?{repeatOperatorsLast7Days:repeats,repeatOperatorsUnavailableReason:repeatReason}:{repeatOperatorsLast7Days:repeats};
@@ -410,7 +432,7 @@ export async function guardiansReport(options:ReportOptions,client?:ChainClient)
             sellerActors:agent.exclusion?.sellerActors??null,sellerPayers:agent.exclusion?.sellerPayers??null,
             chainMintOwners:chainExclusion?.matched.chainMintOwners??null,chainRerequestOwners:chainExclusion?.matched.chainRerequestOwners??null,chainClaimActors:chainExclusion?.matched.chainClaimActors??null},
         removed:{engagementEvents:human.exclusion?.engagementEvents??null,completedAdmissions:agent.exclusion?.completedAdmissions??null,paidOrders:agent.exclusion?.paidOrders??null,
-            paymentTransactions:agent.exclusion?.paymentTransactions??null,mintTransactions:chainExclusion?.removed.mintTransactions??null,rerequestTransactions:chainExclusion?.removed.rerequestTransactions??null,
+            paymentTransactions:agent.exclusion?.paymentTransactions??null,payerWallets:agent.exclusion?.sellerPayers??null,mintTransactions:chainExclusion?.removed.mintTransactions??null,rerequestTransactions:chainExclusion?.removed.rerequestTransactions??null,
             revealTransactions:chainExclusion?.removed.revealTransactions??null,claimTransactions:chainExclusion?.removed.claimTransactions??null,distinctTransactions:chainExclusion?.removed.distinctTransactions??null},
         residual:{unattributedRevealTransactions:chainExclusion?.residual.unattributedRevealTransactions??null},
         unfilterable:['engagement.totals','browsers that never signed in with a listed wallet']}:null;
@@ -420,7 +442,7 @@ export async function guardiansReport(options:ReportOptions,client?:ChainClient)
     return {generatedAt:new Date(now).toISOString(),timezone:'Asia/Seoul',window,
         complete:human.coverage.status==='available'&&agent.coverage.status==='available'&&chainReport?.coverage.status==='complete'&&human.rawCoverage==='retained'&&repeats!==null,
         sources:{engagement:human.coverage,seller:agent.coverage,chain:chainReport?{status:chainReport.coverage.status}:{status:'missing',reason:'chain_verification_not_requested'}},
-        engagement:human.report,autonomous:agent.report,...repeat,
+        engagement:human.report,autonomous,...repeat,
         repeatOperatorDefinition:'Authenticated foreground operator actions (operator_action, mint_started, outing_started) on at least two Seoul calendar days in the last seven, plus a completed verified paid admission in that interval.',
         ...(options.exclude?{exclusions}:{}),
         chain:chainReport,limitations:['Missing or incomplete sources are unknown, never zero.','No wallet, visitor, session, token or transaction identifiers are printed.','Collection block range coverage is operator-declared; this report cannot prove acquisition causality, unique people, anti-Sybil quality, or revenue.',cohort]};
