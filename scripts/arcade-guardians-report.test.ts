@@ -8,7 +8,7 @@ import {guardianAbi} from '../packages/arcade/src/guardian-abi';
 import {MOCK_USDC} from '../packages/shared/src/index';
 import {ARCADE_PAY_TO} from '../packages/arcade/src/tickets';
 import {TRANSFER_EVENT_TOPIC} from '../packages/delegation/src/index';
-import {guardiansReport,importEngagementSql,parseReportOptions,type ChainClient} from './arcade-guardians-report';
+import {guardiansReport,importEngagementSql,parseReportOptions,readExclusionFile,type ChainClient} from './arcade-guardians-report';
 
 const now=Date.parse('2026-10-20T12:00:00+09:00'),owner='0x1111111111111111111111111111111111111111' as Address,bot='0x2222222222222222222222222222222222222222' as Address;
 const payer='0x3333333333333333333333333333333333333333' as Address,collection='0x5555555555555555555555555555555555555555' as Address;
@@ -174,5 +174,91 @@ describe('bounded canonical chain evidence',()=>{
         for(const argv of [['--chain'],['--chain','--collection',collection,'--from-block','0'],['--from-block','1'],['--engagement-db','x','--engagement-sql','y'],['--as-of','2026-10-10']])
             expect(()=>parseReportOptions(argv)).toThrow();
         expect(parseReportOptions(['--as-of','2026-10-20T03:00:00Z',...['--chain','--collection',collection,'--from-block','1','--to-block','20']]).fromBlock).toBe(1n);
+    });
+});
+describe('explicit historical range',()=>{
+    const range={fromDay:'2026-10-10',toDay:'2026-10-19'};
+    test('a completed range older than 29 days before the cutoff is reported in full',async()=>{
+        const asOf=Date.parse('2026-11-10T12:00:00+09:00'),report=await guardiansReport({...fixtures(),asOf,...range});
+        expect(report.window).toEqual({since:'2026-10-10',through:'2026-10-19',todayPartial:false,rangeDeclaredByOperator:true});
+        expect(report.engagement?.sourceCoverage).toMatchObject({rawCoverage:'retained',retainedFrom:'2026-10-07',collectionUptimeDeclaredByOperator:true});
+        expect(report.engagement?.daily.find(d=>d.day==='2026-10-10')).toMatchObject({browser_dau:2,owner_dau:1,practice_completed:1});
+        expect(report.autonomous?.completedAdmissions).toBe(2);
+        expect(report).toMatchObject({repeatOperatorsLast7DaysOfRange:1,repeatWindow:{from:'2026-10-13',through:'2026-10-19'},repeatOperatorsUnavailableReason:null});
+        expect(report).not.toHaveProperty('repeatOperatorsLast7Days');
+        // A cohort target after the range is immature even though that day has ended before the cutoff.
+        expect(report.engagement?.cohorts.find(c=>c.day==='2026-10-19')?.d1.mature).toBe(false);
+        expect(report.engagement?.cohorts.find(c=>c.day==='2026-10-10')?.d7).toMatchObject({mature:true,returned:1});
+    });
+    test('the repeat window keeps its own seven days when the range is shorter',async()=>{
+        const report=await guardiansReport({...fixtures(),asOf:now,fromDay:'2026-10-19',toDay:'2026-10-19'});
+        expect(report.autonomous?.completedAdmissions).toBe(0);
+        expect(report).toMatchObject({repeatOperatorsLast7DaysOfRange:1,repeatWindow:{from:'2026-10-13',through:'2026-10-19'}});
+    });
+    test('raw history past the retention edge of the snapshot is unknown, never zero; ledger counts stay',async()=>{
+        const report=await guardiansReport({...fixtures(),asOf:Date.parse('2026-12-20T12:00:00+09:00'),...range});
+        expect(report.engagement).toMatchObject({daily:null,cohorts:null,matureRetention:null,funnel:null,rawEventsUnavailableReason:'raw_events_expired',sourceCoverage:{rawCoverage:'expired'}});
+        expect(report.autonomous?.completedAdmissions).toBe(2);
+        expect(report).toMatchObject({repeatOperatorsLast7DaysOfRange:null,repeatOperatorsUnavailableReason:'raw_events_expired'});
+        expect(report.complete).toBe(false);
+    });
+    test('a range ending after --as-of, a half range or a snapshot before the cutoff is rejected with a failure code',async()=>{
+        const asOf=['--as-of','2026-10-20T03:00:00Z'];
+        expect(()=>parseReportOptions([...asOf,'--from-date','2026-10-01','--to-date','2026-10-21'])).toThrow('date_range_after_cutoff');
+        for(const argv of [['--from-date','2026-10-01'],['--from-date','2026-10-05','--to-date','2026-10-01'],['--from-date','2026-02-30','--to-date','2026-03-01']])
+            expect(()=>parseReportOptions([...asOf,...argv])).toThrow('invalid_date_range');
+        expect(()=>parseReportOptions([...asOf,'--snapshot-taken-at','2026-10-19T00:00:00Z'])).toThrow('invalid_snapshot_time');
+        expect(parseReportOptions([...asOf,'--from-date','2026-10-01','--to-date','2026-10-20'])).toMatchObject({fromDay:'2026-10-01',toDay:'2026-10-20'});
+        await expect(guardiansReport({asOf:now,fromDay:'2026-10-01',toDay:'2026-10-21'})).rejects.toThrow('date_range_after_cutoff');
+        const f=fixtures(),script=new URL('./arcade-guardians-report.ts',import.meta.url).pathname;
+        const cli=Bun.spawnSync([Bun.which('bun')!,'--no-env-file',script,'--seller-db',f.sellerDb,...asOf,'--from-date','2026-10-01','--to-date','2026-10-21']);
+        expect(cli.exitCode).toBe(1);expect(cli.stdout.toString()).toBe('');expect(cli.stderr.toString()).toContain('(date_range_after_cutoff)');
+        expect(cli.stderr.toString()).toContain('--from-date');expect(cli.stderr.toString()).toContain('--exclude-wallets');
+    });
+});
+describe('internal-wallet exclusion',()=>{
+    const canary='0x4444444444444444444444444444444444444444';
+    function exclusionFile(wallets:unknown){const file=join(dir(),'internal.json');writeFileSync(file,JSON.stringify({wallets}));return file;}
+    const staff=()=>readExclusionFile(exclusionFile([{address:owner,label:'staff'},{address:canary,label:'canary'}]));
+    test('listed wallets disappear from owner-, actor- and payer-based counts and only counts are printed',async()=>{
+        const report=await guardiansReport({...fixtures(),...scan,exclude:staff()},chain());
+        expect(report.engagement?.daily.find(d=>d.day==='2026-10-10')).toMatchObject({browser_dau:1,owner_dau:0,practice_completed:0});
+        expect(report.autonomous).toMatchObject({completedAdmissions:1,autonomousOwnerWallets:1,sellerReportedPaidOrders:3});
+        expect(report.repeatOperatorsLast7Days).toBe(0);
+        expect(report.chain?.completeCounts).toMatchObject({mintTransactions:0,revealTransactions:0,claimTransactions:0,claimActorWallets:0,paymentTransactions:2});
+        expect(report.exclusions).toMatchObject({listed:2,byLabel:{staff:1,canary:1,scripted:0},
+            matched:{engagementOwners:1,engagementBrowsers:1,sellerActors:1,sellerPayers:0,chainMintOwners:1,chainClaimActors:1},
+            removed:{completedAdmissions:1,paidOrders:0,mintTransactions:1,revealTransactions:1,claimTransactions:1},residual:{unattributedRevealTransactions:0}});
+        expect(report.exclusions?.fileSha256).toMatch(/^[0-9a-f]{64}$/);
+        expect(report.limitations.join(' ')).not.toContain('Staff and operational canaries are included');
+        const output=JSON.stringify(report);for(const secret of [owner,canary,owner.toLowerCase(),payer,hash,'private-browser-a'])expect(output).not.toContain(secret);
+    });
+    test('listed payers drop their paid orders',async()=>{
+        const report=await guardiansReport({...fixtures(),exclude:readExclusionFile(exclusionFile([{address:payer,label:'scripted'}]))});
+        expect(report.autonomous).toMatchObject({sellerReportedPaidOrders:0,sellerReportedPaidTransactions:0,completedAdmissions:2});
+        expect(report.exclusions?.removed).toMatchObject({paidOrders:3,paymentTransactions:2});expect(report.exclusions?.matched.sellerPayers).toBe(1);
+    });
+    test('a reveal is attributed by its earlier out-of-range request in the scanned blocks',async()=>{
+        const old=Date.parse('2026-09-01T12:00:00+09:00');
+        const c=chain({getBlock:async input=>'blockNumber'in input&&input.blockNumber===5n?{number:5n,hash:blockHash,timestamp:BigInt(old/1000)}:{number:20n,hash:blockHash,timestamp:BigInt(at('2026-10-18')/1000)},
+            getLogs:async()=>[{...collectionLog('MintRequested'),blockNumber:5n},collectionLog('BirthRevealed',second)]});
+        const kept=await guardiansReport({...fixtures(),...scan},c);expect(kept.chain?.completeCounts).toMatchObject({mintTransactions:0,revealTransactions:1});
+        const report=await guardiansReport({...fixtures(),...scan,exclude:staff()},c);
+        expect(report.chain?.completeCounts).toMatchObject({mintTransactions:0,revealTransactions:0});
+        expect(report.exclusions).toMatchObject({removed:{mintTransactions:0,revealTransactions:1},residual:{unattributedRevealTransactions:0}});
+        const residual=await guardiansReport({...fixtures(),...scan,exclude:staff()},chain({getLogs:async()=>[collectionLog('BirthRevealed',second)]}));
+        expect(residual.chain?.completeCounts?.revealTransactions).toBe(1);expect(residual.exclusions?.residual.unattributedRevealTransactions).toBe(1);
+    });
+    test('the whole file is rejected on a bad address, a bad label or too many entries',()=>{
+        for(const wallets of [[{address:'0x12',label:'staff'}],[{address:owner,label:'friend'}],Array.from({length:10_001},()=>({address:owner,label:'staff'}))])
+            expect(()=>readExclusionFile(exclusionFile(wallets))).toThrow('invalid_exclusion_file');
+        expect(()=>parseReportOptions(['--exclude-wallets',join(dir(),'absent.json')])).toThrow('invalid_exclusion_file');
+    });
+    test('the CLI prints the excluded wallet count and no address',()=>{
+        const f=fixtures(),file=exclusionFile([{address:owner,label:'staff'}]),script=new URL('./arcade-guardians-report.ts',import.meta.url).pathname;
+        const cli=Bun.spawnSync([Bun.which('bun')!,'--no-env-file',script,'--engagement-db',f.engagementDb,'--seller-db',f.sellerDb,'--as-of',new Date(now).toISOString(),'--exclude-wallets',file]);
+        expect(cli.exitCode).toBe(2);const out=cli.stdout.toString(),report=JSON.parse(out);
+        expect(report.exclusions.listed).toBe(1);expect(report.repeatOperatorsLast7Days).toBe(0);
+        for(const secret of [owner,owner.toLowerCase(),payer,file])expect(out).not.toContain(secret);
     });
 });
