@@ -35,9 +35,9 @@
 | `chain.*.distinctTransactions` | `(chainId, transaction hash)`의 합집합. 하나의 거래가 결제·성장 등에 함께 나타나도 한 번만 센다. 난수 공개 거래는 `revealTransactions`로도 따로 표시한다. |
 | `autonomous.testTokenPaidVolumeBaseUnits` | 해시 중복을 제거한 mUSDC 입장 금액. mUSDC는 소수 6자리이며 이 값은 매출이 아니다. |
 
-기간은 오늘을 포함한 29개 서울 날짜이며 오늘은 부분 집계다. 원본 이벤트는 35일, 일별 이벤트 합계는 400일 보관한다. `engagement.totals`는 장기 이벤트 합계이고 DAU·유지율이 아니다. 실제 사람 확인, 유입 채널의 인과효과, NFT 구매 전환의 개인별 연결, 중복 계정 제거는 이 도구의 범위 밖이다.
+기간은 기본적으로 오늘을 포함한 29개 서울 날짜이며 오늘은 부분 집계다. `--from-date`·`--to-date`로 다른 기간을 지정할 수 있다(아래 5번). 원본 이벤트는 35일, 일별 이벤트 합계는 400일 보관한다. `engagement.totals`는 장기 이벤트 합계이고 DAU·유지율이 아니다. 실제 사람 확인, 유입 채널의 인과효과, NFT 구매 전환의 개인별 연결, 중복 계정 제거는 이 도구의 범위 밖이다.
 
-`complete:true`는 제공한 자료와 **명시한 블록 구간**의 확인 완료만 뜻한다. 운영 canary·팀원·개발 활동은 같은 자료에 있으면 포함된다. 본 파일럿 모집 전후의 기록과 운영자 참가 기록을 대조하고, 혼합된 집계를 투자자용 “실사용자 30명”으로 제시하지 않는다. 테스트 fixture는 운영 DB에 넣지 않는다.
+`complete:true`는 제공한 자료와 **명시한 블록 구간**의 확인 완료만 뜻한다. 운영 canary·팀원·개발 활동은 같은 자료에 있으면 포함된다. `--exclude-wallets`로 내부 지갑 목록을 주면 그 지갑 기준 집계에서 빠진다(아래 6번). 본 파일럿 모집 전후의 기록과 운영자 참가 기록을 대조하고, 혼합된 집계를 투자자용 “실사용자 30명”으로 제시하지 않는다. 테스트 fixture는 운영 DB에 넣지 않는다.
 
 ## 읽기 전용 보고서 만들기
 
@@ -75,6 +75,14 @@ Bun과 기존 저장소 의존성을 사용한다. 별도 패키지나 서버 AP
    ```
 
    공개 GIWA RPC만 읽는다. 지정 구간은 최대 100만 블록이며 2천 블록씩 조회한다. 한 구간 2만 로그 또는 결제 영수증 2천 개를 넘기면 완료로 표시하지 않는다. safe 이전의 정규 블록·성공 영수증·mUSDC의 정확한 payer/수취인/금액을 대조한다. 범위 밖 컬렉션 이벤트는 조사하지 않고 결제는 제공한 seller 원장에서 확인한다. 블록 시간으로 보고 기간 밖 이벤트도 제외한다. 전체 파일럿을 주장하려면 지정 범위가 파일럿 전체를 포함해야 한다. 제한 때문에 나눠 조사했다면 각 범위를 그대로 명시하고, 겹친 보고서의 거래·DAU·유지율을 단순 합산하지 않는다.
+
+5. 지난 기간을 보려면 `--from-date YYYY-MM-DD --to-date YYYY-MM-DD`를 함께 준다. 둘 다 서울 날짜이고 양 끝을 포함하며, `--to-date`는 `--as-of`의 서울 날짜 이하여야 한다. 하나만 주거나 순서가 바뀌면 `invalid_date_range`, `--as-of` 이후로 끝나면 `date_range_after_cutoff`로 종료 코드 `1`이다. `--to-date`가 `--as-of` 이전 날이면 완료된 날이라 `todayPartial:false`이고, 체인·seller 집계도 그 날 끝까지만 센다. `--snapshot-taken-at ISO`는 D1 추출이나 DB 사본을 만든 시각이다. 생략하면 `--as-of`이며 그보다 이를 수 없다(`invalid_snapshot_time`). 원본 이벤트는 그 시각 기준 35일만 남으므로 `engagement.sourceCoverage.retainedFrom`보다 이른 날짜에서 시작하는 기간은 `rawCoverage:"expired"`가 되고 `daily`·`cohorts`·`matureRetention`·`funnel`은 `raw_events_expired` 사유와 함께 `null`이다. 0이 아니다. `totals`와 seller·체인 집계는 그대로 나온다. 유지율 목표 날짜는 `--as-of` 날짜 전이면서 기간 안이어야 성숙으로 센다. 재방문 운영자는 `--from-date`와 상관없이 `--to-date`까지의 마지막 7일(`repeatWindow`)로 세며, 기간을 줬을 때 필드 이름은 `repeatOperatorsLast7DaysOfRange`다. 그 7일이 보존 범위를 벗어나면 `null`이다.
+
+   ```sh
+   bun --no-env-file scripts/arcade-guardians-report.ts --engagement-sql /absolute/private/guardian-pilot/engagement.sql --seller-db /absolute/private/guardian-pilot/seller.sqlite --as-of 2026-12-06T12:00:00+09:00 --snapshot-taken-at 2026-12-06T12:30:00+09:00 --from-date 2026-11-01 --to-date 2026-11-30 > /absolute/private/guardian-pilot/report-november.json
+   ```
+
+6. 팀원·운영 canary·스크립트 결제 지갑을 빼려면 `--exclude-wallets /absolute/private/guardian-pilot/internal-wallets.json`을 준다. 파일은 다른 입력처럼 개인용 디렉터리에 두고 공유하지 않는다. 형식은 `{"wallets":[{"address":"0x…","label":"staff"}]}`이고 `label`은 `staff`·`canary`·`scripted` 중 하나, 최대 1만 개다. 주소나 라벨이 하나라도 틀리면 파일 전체를 거부한다(`invalid_exclusion_file`). 같은 사람이 NFT 소유 지갑과 결제 지갑을 따로 쓰면 둘 다 적는다. 목록의 지갑은 `owner_dau`·`profile_authenticated`, seller 결과의 소유자(`autonomousOwnerWallets` 등), 결제 원장의 payer, 재방문 운영자, 체인 mint 요청·재요청·claim에서 빠진다. 목록 지갑으로 한 번이라도 로그인한 브라우저는 브라우저 집계·코호트·퍼널에서도 빠진다. 난수 공개는 같은 토큰의 요청으로 판정하며, 요청이 `--from-block` 이전이라 판정할 수 없는 공개는 남기고 `exclusions.residual.unattributedRevealTransactions`로 센다. `--from-block`을 낮추면 줄어든다. 보고서의 `exclusions`에는 목록 수·라벨별 수·일치한 지갑 수·제외한 기록 수와 파일 SHA-256만 있고 주소는 출력하지 않는다. `exclusions.removed.distinctTransactions`는 제외 전 거래 합집합(목록 payer의 결제 포함)에서 제외 후 합집합을 뺀 수이며, 어느 쪽이든 확인하지 못한 결제가 있으면 `null`이다. `engagement.totals`와 목록 지갑으로 로그인한 적 없는 내부 브라우저는 걸러낼 수 없다.
 
 종료 코드는 `0`=모든 제공·요청 범위 확인 완료, `2`=JSON은 생성했지만 소스 누락 또는 불완전, `1`=명령 사용 오류다. 체인 확인을 생략한 3번 명령은 의도적으로 `2`를 반환한다. 먼저 `sources`, `chain.coverage`, `latestObservedEventAt`, 미성숙 분모를 확인한다. 소스 누락은 `null`이며 이용자 0명으로 해석하지 않는다.
 
