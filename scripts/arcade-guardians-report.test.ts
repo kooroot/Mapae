@@ -276,3 +276,50 @@ describe('internal-wallet exclusion',()=>{
         for(const secret of [owner,owner.toLowerCase(),payer,file])expect(out).not.toContain(secret);
     });
 });
+describe('chain-verified paying wallets per Seoul day',()=>{
+    const other='0x6666666666666666666666666666666666666666' as Address;
+    const tx=(n:number)=>`0x${n.toString(16).padStart(2,'0').repeat(32)}` as Hex;
+    // Each order is (transaction, payer, Seoul day); no completed admission, so every day comes from payments alone.
+    function ledger(orders:[Hex,Address,string][]){
+        const path=dir(),sellerDb=join(path,'seller.sqlite'),s=new Database(sellerDb);
+        s.exec('CREATE TABLE arcade_guardian_results(actor TEXT,created_at INTEGER,payment_tx TEXT); CREATE TABLE orders(seller_slug TEXT,status TEXT,tx_hash TEXT,payer TEXT,amount_base TEXT,created_at INTEGER)');
+        for(const [h,p,day] of orders)s.query('INSERT INTO orders VALUES(?,?,?,?,?,?)').run('mapae-arcade','paid',h,p,'1000000',at(day));
+        s.close();return {sellerDb,asOf:now,orders};
+    }
+    const paidBy=(p:Address,h:Hex):Log=>({...transfer[0]!,topics:[TRANSFER_EVENT_TOPIC,`0x${p.slice(2).padStart(64,'0')}`,transfer[0]!.topics[2]!],transactionHash:h} as Log);
+    function receipts(orders:[Hex,Address,string][],bad:Partial<Record<Hex,'missing'|'reverted'|'unsafe'>>={}):ChainClient{
+        return chain({getLogs:async()=>[],getTransactionReceipt:async({hash:h})=>{
+            const p=orders.find(o=>o[0]===h)![1];
+            if(bad[h]==='missing')throw Error('receipt not found');
+            return {status:bad[h]==='reverted'?'reverted':'success',blockNumber:bad[h]==='unsafe'?30n:10n,blockHash,logs:[paidBy(p,h)]};
+        }});
+    }
+    const day=(report:Awaited<ReturnType<typeof guardiansReport>>,d:string)=>report.autonomous?.daily.find(r=>r.day===d)?.chainVerifiedPayerWallets;
+    test('two confirmed payments by one payer on one day count one wallet; the same payer on two days counts on each',async()=>{
+        const f=ledger([[tx(1),payer,'2026-10-17'],[tx(2),payer,'2026-10-17'],[tx(3),payer,'2026-10-18'],[tx(4),other,'2026-10-18']]);
+        const report=await guardiansReport({...f,...scan},receipts(f.orders));
+        expect(day(report,'2026-10-17')).toBe(1);expect(day(report,'2026-10-18')).toBe(2);
+        expect(report.autonomous?.daily.find(r=>r.day==='2026-10-17')).toEqual({day:'2026-10-17',autonomousOwnerWallets:0,chainVerifiedPayerWallets:1,completedAdmissions:0});
+        const output=JSON.stringify(report);for(const secret of [payer,payer.toLowerCase(),other,tx(1),tx(4)])expect(output).not.toContain(secret);
+        // Without chain verification the per-day number is unknown, never zero.
+        expect(day(await guardiansReport(f),'2026-10-17')).toBeNull();
+    });
+    test('a listed payer disappears from every day and the removed payer wallets are disclosed',async()=>{
+        const f=ledger([[tx(1),payer,'2026-10-17'],[tx(2),payer,'2026-10-18'],[tx(3),other,'2026-10-18']]);
+        const file=join(dir(),'internal.json');writeFileSync(file,JSON.stringify({wallets:[{address:payer,label:'scripted'}]}));
+        const report=await guardiansReport({...f,...scan,exclude:readExclusionFile(file)},receipts(f.orders));
+        expect(day(report,'2026-10-17')).toBeUndefined();expect(day(report,'2026-10-18')).toBe(1);
+        expect(report.exclusions?.removed.payerWallets).toBe(1);
+        const plain=await guardiansReport({...f,...scan},receipts(f.orders));expect(day(plain,'2026-10-17')).toBe(1);expect(day(plain,'2026-10-18')).toBe(2);
+    });
+    test('a day whose payments are not all confirmed is null, never a smaller number',async()=>{
+        const f=ledger([[tx(1),payer,'2026-10-17'],[tx(2),other,'2026-10-17'],[tx(3),payer,'2026-10-18']]);
+        for(const failure of ['missing','reverted','unsafe'] as const){
+            const report=await guardiansReport({...f,...scan},receipts(f.orders,{[tx(2)]:failure}));
+            expect(day(report,'2026-10-17')).toBeNull();expect(day(report,'2026-10-18')).toBe(1);
+        }
+        // A chain scan that fails before any receipt is read leaves every day unknown.
+        const broken=await guardiansReport({...f,...scan},chain({getChainId:async()=>1}));
+        expect(day(broken,'2026-10-17')).toBeNull();expect(day(broken,'2026-10-18')).toBeNull();
+    });
+});
