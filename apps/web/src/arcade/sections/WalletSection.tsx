@@ -4,7 +4,8 @@ import {explorerAddressUrl} from '../../lib/config';
 import {shortAddress} from '../../lib/dial';
 import {lazy, Suspense} from 'react';
 import type {GuardianDesk} from '../nft/useGuardianDesk';
-import {FAUCET_HINT, faucetHintUrl} from '../faucet-hint';
+import {FAUCET_HINT} from '../faucet-hint';
+import {FaucetHintLink} from '../FaucetHint';
 import {DeskGate, SectionHeading} from './SectionFrame';
 
 const ArcadeRevocations = lazy(() => import("../ArcadeRevocations").then(m => ({default: m.ArcadeRevocations})));
@@ -33,7 +34,7 @@ function Wallet({desk}: {desk: GuardianDesk}) {
                 <div><dt>{ko ? '스마트 계정 잔액' : 'Smart-account balance'}</dt><dd><strong>{giwa.balance ?? '—'} {MOCK_USDC.symbol}</strong></dd></div>
             </dl>
             <div className="arc-wallet-faucet">
-                <a className="arc-button arc-button-paper" href={faucetHintUrl(locale, 'musdc')}><Droplets size={18} aria-hidden="true" />{FAUCET_HINT[locale].action}<ArrowUpRight size={17} aria-hidden="true" /></a>
+                <FaucetHintLink className="arc-button arc-button-paper" locale={locale} kind="musdc"><Droplets size={18} aria-hidden="true" />{FAUCET_HINT[locale].action}<ArrowUpRight size={17} aria-hidden="true" /></FaucetHintLink>
                 <small>{FAUCET_HINT[locale].need} {FAUCET_HINT[locale].unlock}</small>
             </div>
         </section>

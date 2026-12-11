@@ -288,3 +288,6 @@
 }
 
 .arc-practice-cover { aspect-ratio: 2; border-radius: 9px; margin: 16px 0 10px; object-position: center 55%; }
+
+/* The faucet handoff notice (FaucetHandoff.tsx): above the page while the key connects or signs. */
+.arc-faucet-handoff{position:fixed;z-index:50;left:16px;right:16px;bottom:16px;max-width:520px;margin:0 auto}

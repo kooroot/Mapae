@@ -15,7 +15,11 @@ import {useLocale} from "../lib/locale";
  * In the arcade: `primary` where connecting is the next step, `secondary` beside a free-play primary, and `header` as the
  * compact primary in the wide header. Studio, the faucet and the marketplace each use their own primary button.
  */
-export function WalletPicker({reconnecting = false, context = "arcade", variant = "primary"}: {reconnecting?: boolean; context?: "arcade" | "studio" | "faucet" | "marketplace"; variant?: "primary" | "secondary" | "header"}) {
+/**
+ * `browserKeyHref` (the faucet) sends "play without installing" to the Arcade's own origin instead of making a key here:
+ * a key made on this origin would be a second address the Arcade never uses.
+ */
+export function WalletPicker({reconnecting = false, context = "arcade", variant = "primary", browserKeyHref}: {reconnecting?: boolean; context?: "arcade" | "studio" | "faucet" | "marketplace"; variant?: "primary" | "secondary" | "header"; browserKeyHref?: string}) {
     const {locale} = useLocale(); const ko = locale === "ko";
     const {connectors, connectAsync, isPending} = useConnect();
     const [open, setOpen] = useState(false);
@@ -61,7 +65,7 @@ export function WalletPicker({reconnecting = false, context = "arcade", variant 
                 <WalletPickerOptions locale={ko ? "ko" : "en"} wallets={wallets.map(wallet => ({uid: wallet.uid, icon: wallet.icon, label: wallet.id === "injected" ? ko ? "이 브라우저의 지갑" : "Browser wallet" : wallet.name}))}
                     busy={busy} selected={selected} error={error} mobileHref={`https://link.metamask.io/dapp/${mobileDestination}`}
                     onPick={uid => {const wallet = wallets.find(w => w.uid === uid); if (wallet) void connect(wallet);}}
-                    browserKey={browserKey && {busy: busy && selected === browserKey.uid, exportState, onPlay: () => void connect(browserKey), onExport: exportKey}} />
+                    browserKey={browserKey && {busy: busy && selected === browserKey.uid, exportState, onPlay: () => browserKeyHref ? location.assign(browserKeyHref) : void connect(browserKey), onExport: exportKey}} />
                 <p className="arc-wallet-assurance"><Check size={15} />{ko ? "연결·로그인 서명에는 결제나 가스비가 없어요" : "Connecting and signing in do not spend funds or gas"}</p>
             </Dialog.Popup>
         </Dialog.Portal>
