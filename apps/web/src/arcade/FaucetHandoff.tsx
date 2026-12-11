@@ -1,7 +1,6 @@
 import {useEffect, useState} from 'react';
-import {useConnect} from 'wagmi';
-import type {Address} from 'viem';
-import {faucetConnectedUrl, FAUCET_HANDOFF_COPY, parseArcadeFaucetRequest, signFaucetLogin, type ArcadeFaucetRequest} from '../lib/faucet-handoff';
+import {useConfig, useConnectors} from 'wagmi';
+import {FAUCET_HANDOFF_COPY, parseArcadeFaucetRequest, runArcadeHandoff, type ArcadeFaucetRequest} from '../lib/faucet-handoff';
 import {faucetUrl} from '../lib/config';
 import {localizeUrl} from '../lib/i18n';
 import {useLocale} from '../lib/locale';
@@ -13,7 +12,7 @@ import {useLocale} from '../lib/locale';
  */
 export function FaucetHandoff() {
     const {locale} = useLocale(), t = FAUCET_HANDOFF_COPY[locale];
-    const {connectors, connectAsync} = useConnect();
+    const config = useConfig(), connectors = useConnectors();
     const [request, setRequest] = useState<ArcadeFaucetRequest>();
     const [refused, setRefused] = useState(false);
     useEffect(() => {
@@ -26,16 +25,12 @@ export function FaucetHandoff() {
     useEffect(() => {
         if (!request || !browserKey) return;
         let active = true;
-        void (async () => {
-            const [owner] = (await connectAsync({connector: browserKey})).accounts as readonly Address[];
-            if (!owner) throw new Error('no_browser_key');
-            const next = request.kind === 'connect'
-                ? faucetConnectedUrl(owner, request.tab, locale, location.origin)
-                : await signFaucetLogin(await browserKey.getProvider() as Parameters<typeof signFaucetLogin>[0], {message: request.message, tab: request.tab, locale, arcade: location.origin});
-            if (active) location.assign(next);
-        })().catch(() => {if (active) setRefused(true);});
+        // runArcadeHandoff reuses the key when Web3Providers has already reconnected it (or waits for that).
+        runArcadeHandoff(config, browserKey, request, {locale, arcade: location.origin})
+            .then(next => {if (active) location.assign(next);})
+            .catch(() => {if (active) setRefused(true);});
         return () => {active = false;};
-    }, [request, browserKey]);
+    }, [request, browserKey, config]);
     if (!request) return null;
     return <div className="arc-notice arc-faucet-handoff" role="status">
         <div>

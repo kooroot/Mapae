@@ -12,6 +12,11 @@ import {
     arcadeConnectUrl, arcadeSignUrl, faucetConnectedUrl, FAUCET_HANDOFF_COPY, parseArcadeFaucetRequest, parseFaucetArrival, signFaucetLogin,
 } from "./faucet-handoff";
 import {derivePayerAccount} from "./grant";
+import {createConfig, createStorage, http} from "wagmi";
+import {connect, reconnect} from "wagmi/actions";
+import {browserKey} from "./browser-key-connector";
+import {chain} from "./config";
+import {browserKeyOwner, runArcadeHandoff} from "./faucet-handoff";
 
 const ARCADES = ["https://mapae.io", "https://app.mapae.io"];
 const FAUCET = "https://faucet.mapae.io";
@@ -162,5 +167,76 @@ describe("a walletless Arcade visitor at the faucet", () => {
             const b = typeof en[k] === "function" ? (en[k] as (s: string) => string)("0x12…34") : en[k] as string;
             expect(a.length).toBeGreaterThan(0); expect(b.length).toBeGreaterThan(0); expect(a).not.toBe(b);
         }
+    });
+});
+
+/**
+ * The product step the Arcade's handoff page runs (FaucetHandoff → runArcadeHandoff), on a real wagmi config
+ * with the real browser-key connector, in each state Web3Providers' reconnect-on-load can leave it in.
+ * Regression: `connect` on an already-reconnected browser key threw ConnectorAlreadyConnectedError and the
+ * page showed "refused" without signing.
+ */
+describe("the Arcade handoff page with a stored browser key", () => {
+    function arcadeConfig() {
+        const store = originStore(), memory = new Map<string, string>(), confirms: BrowserKeyRequest[] = [];
+        const config = createConfig({
+            chains: [chain], ssr: false, transports: {[chain.id]: http("https://rpc.invalid")},
+            storage: createStorage({storage: {getItem: k => memory.get(k) ?? null, setItem: (k, v) => {memory.set(k, v);}, removeItem: k => {memory.delete(k);}}}),
+            connectors: [browserKey({store: () => store, confirm: async r => {confirms.push(r); return true;}, fetchFn: () => {throw new Error("no RPC in this test");}})],
+        });
+        const connector = config.connectors.find(c => c.id === "browser-key")!;
+        return {config, connector, store, confirms};
+    }
+    async function seededKey() {
+        // The visitor pressed 「설치 없이 바로 놀기」 on an earlier visit: the key is stored and wagmi remembers the connector.
+        const arcade = arcadeConfig();
+        const [owner] = (await connect(arcade.config, {connector: arcade.connector})).accounts as readonly Address[];
+        return {...arcade, owner: owner!};
+    }
+    async function signRequest(owner: Address) {
+        const challenge = await faucetApi(call("/challenge", {address: owner}), deps(repo(), service().fetcher));
+        const {message} = await challenge.json() as {message: string};
+        return {kind: "sign" as const, tab: "musdc" as const, message};
+    }
+
+    for (const state of ["disconnected", "reconnected", "reconnecting"] as const) {
+        test(`signs the faucet sign-in once with the stored key when wagmi is ${state}`, async () => {
+            const seeded = await seededKey();
+            // A fresh page load on the same origin: same store, new wagmi config (same persisted wagmi storage is not needed: the connector authorizes a stored key).
+            const page = arcadeConfig();
+            const key = seeded.store.values.get(BROWSER_KEY_STORAGE_KEY)!;
+            page.store.setItem(BROWSER_KEY_STORAGE_KEY, key);
+            let pending: Promise<unknown> | undefined;
+            if (state === "reconnected") await reconnect(page.config);
+            if (state === "reconnecting") {pending = reconnect(page.config); expect(page.config.state.status).not.toBe("connected");}
+            if (state !== "disconnected") expect(page.config.state.status === "connected" || page.config.state.status === "reconnecting" || page.config.state.status === "connecting").toBe(true);
+
+            const request = await signRequest(seeded.owner);
+            const next = await runArcadeHandoff(page.config, page.connector, request, {locale: "en", arcade: "https://mapae.io"}, FAUCET);
+            await pending;
+            expect(page.confirms).toHaveLength(1);
+            expect(page.confirms[0]).toMatchObject({kind: "message", domain: "faucet.mapae.io"});
+            const signed = parseFaucetArrival(new URL(next).hash, ARCADES);
+            if (signed.kind !== "signed") throw new Error(`expected a signature, got ${signed.kind}`);
+            expect(signed.owner).toBe(seeded.owner);
+            expect(next.toLowerCase()).not.toContain(key.toLowerCase().slice(2));
+            expect(page.config.state.connections.get(page.connector.uid)?.accounts[0]).toBe(seeded.owner);
+        });
+    }
+
+    test("the connect request returns the reconnected key's address without a second connect", async () => {
+        const seeded = await seededKey();
+        await reconnect(seeded.config);
+        expect(seeded.config.state.current).toBe(seeded.connector.uid);
+        expect(await browserKeyOwner(seeded.config, seeded.connector)).toBe(seeded.owner);
+        const next = await runArcadeHandoff(seeded.config, seeded.connector, {kind: "connect", tab: "eth"}, {locale: "en", arcade: "https://app.mapae.io"}, FAUCET);
+        expect(next).toBe(faucetConnectedUrl(seeded.owner, "eth", "en", "https://app.mapae.io", FAUCET));
+        expect(seeded.confirms).toHaveLength(0);
+    });
+
+    test("the handoff component runs exactly this step", () => {
+        const source = readFileSync(new URL("../arcade/FaucetHandoff.tsx", import.meta.url), "utf8");
+        expect(source).toContain("runArcadeHandoff(config, browserKey, request");
+        expect(source).not.toContain("connectAsync");
     });
 });

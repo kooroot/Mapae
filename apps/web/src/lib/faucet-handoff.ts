@@ -1,4 +1,6 @@
 import {getAddress, isAddress, isHex, stringToHex, type Address, type Hex} from "viem";
+import {ConnectorAlreadyConnectedError, type Config, type Connector} from "wagmi";
+import {connect} from "wagmi/actions";
 import {checkFaucetSiweMessage} from "../faucet/client";
 import {appUrl, faucetUrl, landingUrl} from "./config";
 import {localizePath, localizeUrl, type Locale} from "./i18n";
@@ -108,6 +110,50 @@ export async function signFaucetLogin(provider: Provider, request: {message: str
     if (!checkFaucetSiweMessage(request.message, {owner, host: new URL(origin).host, origin})) throw new Error("not_a_faucet_login");
     const signature = await provider.request({method: "personal_sign", params: [stringToHex(request.message), owner]}) as Hex;
     return faucetReturnUrl(base, request.locale, request.tab, {owner, signature, arcade: request.arcade});
+}
+
+/**
+ * The browser key's address on this origin, whatever state wagmi is in when the handoff page opens.
+ * The app reconnects a stored key on load (`Web3Providers`), so by the time the handoff runs the key may
+ * already be the live connection, may still be reconnecting, or may not be connected yet. `connect` on an
+ * already-connected connector throws `ConnectorAlreadyConnectedError`, so: wait for any (re)connect in
+ * flight to settle, reuse the browser key's live connection when there is one, and connect only otherwise.
+ */
+export async function browserKeyOwner(config: Config, connector: Connector, settleMs = 10_000): Promise<Address> {
+    await settled(config, settleMs);
+    const live = () => config.state.connections.get(connector.uid)?.accounts[0];
+    const existing = live();
+    if (existing) return existing;
+    try {
+        const [owner] = (await connect(config, {connector})).accounts as readonly Address[];
+        if (owner) return owner;
+    } catch (error) {
+        if (!(error instanceof ConnectorAlreadyConnectedError)) throw error;
+        const raced = live();
+        if (raced) return raced;
+    }
+    throw new Error("no_browser_key");
+}
+
+function settled(config: Config, ms: number): Promise<void> {
+    const busy = () => config.state.status === "reconnecting" || config.state.status === "connecting";
+    if (!busy()) return Promise.resolve();
+    return new Promise(resolve => {
+        const done = () => {clearTimeout(timer); unsubscribe(); resolve();};
+        const timer = setTimeout(done, ms);
+        const unsubscribe = config.subscribe(state => state.status, status => {if (status !== "reconnecting" && status !== "connecting") done();});
+    });
+}
+
+/**
+ * The whole Arcade half of a handoff request: find the browser key (reusing a live connection), then
+ * either name its address back to the faucet or sign the faucet's sign-in with that key's own provider.
+ * Returns the faucet URL to go to. The component calls only this, so the test drives the product step.
+ */
+export async function runArcadeHandoff(config: Config, connector: Connector, request: ArcadeFaucetRequest, at: {locale: Locale; arcade: string}, base = faucetUrl): Promise<string> {
+    const owner = await browserKeyOwner(config, connector);
+    if (request.kind === "connect") return faucetConnectedUrl(owner, request.tab, at.locale, at.arcade, base);
+    return signFaucetLogin(await connector.getProvider() as Provider, {message: request.message, tab: request.tab, locale: at.locale, arcade: at.arcade}, base);
 }
 
 /** Arcade side of `#faucet-connect`: back to the faucet naming the key's address and this origin. */
