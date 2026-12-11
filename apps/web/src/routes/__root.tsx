@@ -117,6 +117,10 @@ export const Route = createRootRoute({
                     content:
                         "A bronze Mapae authority pass held inside owner-defined payment boundaries.",
                 },
+                // Naver Search Advisor ownership proof for https://mapae.io; the token is bound to that one site.
+                ...(siteSurface === "landing"
+                    ? [{name: "naver-site-verification", content: "d7e139a14040583b7f0c4f550d0ea981b85f47a2"}]
+                    : []),
             ],
             links: [
                 {
