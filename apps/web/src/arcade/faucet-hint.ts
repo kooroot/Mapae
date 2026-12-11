@@ -1,5 +1,8 @@
 import {MOCK_USDC} from '@mapae/shared';
+import type {Address} from 'viem';
+import {useAccount} from 'wagmi';
 import {faucetUrl} from '../lib/config';
+import {arcadeToFaucetFragment} from '../lib/faucet-handoff';
 import {localizeUrl, type Locale} from '../lib/i18n';
 
 /**
@@ -22,5 +25,20 @@ export const FAUCET_HINT: Record<Locale, {need: string; unlock: string; action: 
     },
 };
 
-/** The faucet in the reader's language, opened on the ETH tab when gas is what they are missing, and tagged as sent from the arcade. */
-export const faucetHintUrl = (locale: Locale, kind: 'eth' | 'musdc' = 'eth') => `${localizeUrl(`${faucetUrl}?ref=arcade`, locale)}${kind === 'eth' ? '#eth' : ''}`;
+/**
+ * The faucet in the reader's language, opened on the ETH tab when gas is what they are missing, and tagged as sent from the arcade.
+ * With `browserKey` (the visitor plays with the Arcade's browser key) the fragment also names that key's address and this origin,
+ * so the faucet pays the address the Arcade uses instead of making a second key (`lib/faucet-handoff.ts`). Only the address travels.
+ */
+export const faucetHintUrl = (locale: Locale, kind: 'eth' | 'musdc' = 'eth', browserKey?: {owner: Address; arcade: string}) => {
+    const base = localizeUrl(`${faucetUrl}?ref=arcade`, locale);
+    if (browserKey) return `${base}${arcadeToFaucetFragment(kind, browserKey.owner, browserKey.arcade)}`;
+    return `${base}${kind === 'eth' ? '#eth' : ''}`;
+};
+
+/** {@link faucetHintUrl} for the connected wallet: the handoff fragment only when that wallet is the browser key. */
+export function useFaucetHintUrl(locale: Locale, kind: 'eth' | 'musdc' = 'eth'): string {
+    const {address, connector} = useAccount();
+    const owner = connector?.id === 'browser-key' ? address : undefined;
+    return faucetHintUrl(locale, kind, owner && typeof location !== 'undefined' ? {owner, arcade: location.origin} : undefined);
+}

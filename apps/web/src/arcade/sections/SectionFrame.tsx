@@ -5,7 +5,8 @@ import {guardianName} from '@mapae/arcade/guardians';
 import {WalletPicker} from '../../components/WalletPicker';
 import {GuardianAvatar} from '../GuardianAvatar';
 import {FaucetHint} from '../FaucetHint';
-import {FAUCET_HINT, faucetHintUrl} from '../faucet-hint';
+import {FAUCET_HINT} from '../faucet-hint';
+import {FaucetHintLink} from '../FaucetHint';
 import {SignInCard} from '../SignInCard';
 import {TransactionRecovery} from '../nft/TransactionRecovery';
 import type {GuardianDesk} from '../nft/useGuardianDesk';
@@ -63,7 +64,7 @@ export function GuardianSwitcher({desk}: {desk: GuardianDesk}) {
 export function NftStatus({desk, phase = true}: {desk: GuardianDesk; phase?: boolean}) {
     const {ko, locale, nft} = desk;
     return <>
-        {nft.error && <div className="arc-notice nft-notice" role="alert"><CircleAlert size={16} aria-hidden="true" /><p>{nft.error}</p>{nft.gasShort && <a className="arc-button arc-button-paper" href={faucetHintUrl(locale)}>{FAUCET_HINT[locale].action}<ArrowUpRight size={16} aria-hidden="true" /></a>}<button type="button" className="arc-text-button" disabled={nft.loading || nft.busy} onClick={() => void nft.refresh()}><RefreshCw size={16} className={nft.loading ? 'arc-loading-icon' : undefined} aria-hidden="true" />{nft.loading ? (ko ? '불러오는 중…' : 'Refreshing…') : (ko ? '다시 불러오기' : 'Retry')}</button></div>}
+        {nft.error && <div className="arc-notice nft-notice" role="alert"><CircleAlert size={16} aria-hidden="true" /><p>{nft.error}</p>{nft.gasShort && <FaucetHintLink className="arc-button arc-button-paper" locale={locale} kind="eth">{FAUCET_HINT[locale].action}<ArrowUpRight size={16} aria-hidden="true" /></FaucetHintLink>}<button type="button" className="arc-text-button" disabled={nft.loading || nft.busy} onClick={() => void nft.refresh()}><RefreshCw size={16} className={nft.loading ? 'arc-loading-icon' : undefined} aria-hidden="true" />{nft.loading ? (ko ? '불러오는 중…' : 'Refreshing…') : (ko ? '다시 불러오기' : 'Retry')}</button></div>}
         {phase && nft.busy && <p role="status" className="arc-notice nft-notice is-info"><LoaderCircle size={16} className="arc-loading-icon" aria-hidden="true" />{nft.phase}</p>}
         {nft.transaction && <TransactionRecovery transaction={nft.transaction} busy={nft.busy} ko={ko} onCheck={nft.checkTransaction} />}
     </>;

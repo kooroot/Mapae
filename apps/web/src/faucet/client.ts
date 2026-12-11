@@ -97,11 +97,22 @@ export function checkFaucetSiweMessage(message: string, expected: {owner: Addres
 }
 
 export async function loginFaucet(owner: Address, sign: (message: string) => Promise<string>): Promise<void> {
+    const message = await requestFaucetChallenge(owner);
+    let signature: string;
+    try {signature = await sign(message);} catch {throw new FaucetError("signature_cancelled");}
+    await completeFaucetLogin(signature);
+}
+
+/** The faucet's sign-in message for this owner, checked before anyone is asked to sign it. */
+export async function requestFaucetChallenge(owner: Address): Promise<string> {
     const value = await request("/challenge", {method: "POST", body: {address: owner}});
     const message = value && typeof value === "object" && "message" in value && typeof value.message === "string" ? value.message : "";
     if (!checkFaucetSiweMessage(message, {owner, host: location.host, origin: location.origin})) throw new FaucetError("invalid_response");
-    let signature: string;
-    try {signature = await sign(message);} catch {throw new FaucetError("signature_cancelled");}
+    return message;
+}
+
+/** Trade a signature over the latest challenge (bound to this browser's challenge cookie) for a session. */
+export async function completeFaucetLogin(signature: string): Promise<void> {
     await request("/login", {method: "POST", body: {signature}});
 }
 

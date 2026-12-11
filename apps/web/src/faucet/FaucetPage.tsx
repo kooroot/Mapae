@@ -15,7 +15,8 @@ import {shortAddress} from "../lib/dial";
 import {localizeUrl} from "../lib/i18n";
 import {LocaleSwitch, useLocale} from "../lib/locale";
 import {ClaimPanel} from "./ClaimPanel";
-import {claimFaucet, FaucetError, loginFaucet, readFaucetAccount, readFaucetStatus} from "./client";
+import {claimFaucet, completeFaucetLogin, FaucetError, loginFaucet, logoutFaucet, readFaucetAccount, readFaucetStatus, requestFaucetChallenge} from "./client";
+import {arcadeConnectUrl, arcadeSignUrl, FAUCET_HANDOFF_COPY, parseFaucetArrival} from "../lib/faucet-handoff";
 import {FAUCET_COPY, formatAmount} from "./copy";
 import "./faucet.css";
 
@@ -38,7 +39,12 @@ const POLL_MS = 4_000, POLL_LIMIT_MS = 120_000;
 
 function FaucetScreen() {
     const {locale} = useLocale(), t = FAUCET_COPY[locale];
-    const {address, chainId, status: walletStatus} = useAccount();
+    const {address: walletAddress, chainId, status: walletStatus} = useAccount();
+    // A visitor sent by the Arcade with its browser key: the key stays on the Arcade's origin, this page only knows its address.
+    const [handoff, setHandoff] = useState<{owner: Address; arcade: string | undefined}>();
+    const [handoffError, setHandoffError] = useState(false);
+    const [leaving, setLeaving] = useState(false);
+    const address = handoff?.owner ?? walletAddress;
     const {disconnect} = useDisconnect();
     const {switchChain, isPending: switching} = useSwitchChain();
     const {signMessageAsync} = useSignMessage();
@@ -46,7 +52,15 @@ function FaucetScreen() {
 
     const [tab, setTab] = useState<FaucetKind>("musdc");
     // The arcade links straight to the ETH tab with `#eth`, read after hydration so the served markup still matches; it opens even while that tab says it is coming soon.
-    useEffect(() => {if (location.hash === "#eth") setTab("eth");}, []);
+    useEffect(() => {
+        const arrival = parseFaucetArrival(location.hash);
+        if (arrival.tab) setTab(arrival.tab);
+        if (arrival.kind === "plain") return;
+        // The fragment named an address and maybe a signature; neither stays in the address bar or history.
+        history.replaceState(null, "", `${location.pathname}${location.search}`);
+        setHandoff({owner: arrival.owner, arcade: arrival.arcade});
+        if (arrival.kind === "signed") void completeFaucetLogin(arrival.signature).then(() => refresh(arrival.owner), () => setHandoffError(true));
+    }, []);
     // Arriving is counted once per page load, under the faucet origin's own browser ID; claims are counted by the server.
     useEffect(() => {trackEngagement({event: "faucet_opened", locale});}, []);
     const [views, setViews] = useState<Views>(NO_VIEWS);
@@ -92,6 +106,7 @@ function FaucetScreen() {
     const ensureSession = async () => {
         if (!address) throw new FaucetError("login_required");
         if (signedIn) return;
+        if (handoff) throw new FaucetError("login_required");
         await loginFaucet(address, (message) => signMessageAsync({message}));
         setSignedIn(true);
         await refresh(address);
@@ -111,7 +126,28 @@ function FaucetScreen() {
         }
     };
 
-    const wallet = address ? (
+    const tHandoff = FAUCET_HANDOFF_COPY[locale];
+    const arcadeSignIn = async () => {
+        if (!handoff?.arcade) return;
+        setLeaving(true); setHandoffError(false);
+        try {location.assign(arcadeSignUrl(handoff.arcade, locale, tab, await requestFaucetChallenge(handoff.owner)));}
+        catch {setLeaving(false); setHandoffError(true);}
+    };
+    const leaveHandoff = () => {
+        if (signedIn && handoff) void logoutFaucet(handoff.owner).catch(() => {/* The session expires on its own. */});
+        setHandoff(undefined);
+    };
+    const wallet = handoff ? (
+        <div className="fct-wallet">
+            <div className="fct-wallet-row">
+                <span className="fct-chip"><i aria-hidden="true" />{tHandoff.arcadeKey(shortAddress(handoff.owner))}</span>
+                <button type="button" className="fct-text-button" onClick={leaveHandoff}>{t.disconnect}</button>
+            </div>
+            <p className="fct-hint">{tHandoff.arcadeKeyNote}</p>
+            {!signedIn && handoff.arcade && <button type="button" className="fct-action fct-action-primary fct-action-small" disabled={leaving} onClick={() => void arcadeSignIn()}>{leaving ? tHandoff.leaving : tHandoff.signIn}</button>}
+            {handoffError && <p className="fct-error" role="alert">{tHandoff.refused}</p>}
+        </div>
+    ) : address ? (
         <div className="fct-wallet">
             <div className="fct-wallet-row">
                 <span className="fct-chip"><i aria-hidden="true" />{t.connected} · <code>{shortAddress(address)}</code></span>
@@ -119,7 +155,10 @@ function FaucetScreen() {
             </div>
             {chainId !== chain.id && <div className="fct-chain"><span>{t.wrongChain}</span><button type="button" className="fct-action fct-action-secondary fct-action-small" disabled={switching} onClick={() => switchChain({chainId: chain.id})}>{t.switchChain}</button></div>}
         </div>
-    ) : <WalletPicker context="faucet" reconnecting={walletStatus === "reconnecting" || walletStatus === "connecting"} />;
+    ) : <div className="fct-wallet">
+        <WalletPicker context="faucet" browserKeyHref={arcadeConnectUrl(locale, tab)} reconnecting={walletStatus === "reconnecting" || walletStatus === "connecting"} />
+        <p className="fct-hint">{tHandoff.useArcadeKeyNote}</p>
+    </div>;
 
     const ethAmount = formatAmount(status.data?.eth.amountWei ?? String(FAUCET_ETH_AMOUNT_WEI), "eth");
     const followed = missions.includes("x_follow_mapae");
