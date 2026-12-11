@@ -18,7 +18,8 @@ import {
 } from "@tanstack/react-start/server";
 import {createServerEntry} from "@tanstack/react-start/server-entry";
 import {createContentSecurityPolicy} from "./lib/security";
-import {faucetUrl, landingUrl, marketplaceUrl, siteSurface} from "./lib/config";
+import {appUrl, faucetUrl, landingUrl, marketplaceUrl, siteSurface} from "./lib/config";
+import {crawlFile} from "./lib/crawl";
 import {surfaceRedirect} from "./lib/surface-routing";
 import {arcadeProductionApi} from "./arcade/production-api";
 
@@ -45,6 +46,9 @@ const streamWithSecurityHeaders = defineHandlerCallback((context) => {
 const start = createStartHandler(streamWithSecurityHeaders);
 
 const entry = createServerEntry({fetch: (request, options) => {
+    // Ahead of the redirect: the faucet and the marketplace send every other path to mapae.io.
+    const crawl = crawlFile(siteSurface, request, {landing: landingUrl, app: appUrl, faucet: faucetUrl, marketplace: marketplaceUrl});
+    if (crawl) return crawl;
     const url = new URL(request.url), path = url.pathname;
     const elsewhere = surfaceRedirect(siteSurface, url, {landingUrl, faucetUrl, marketplaceUrl});
     if (elsewhere) return elsewhere;

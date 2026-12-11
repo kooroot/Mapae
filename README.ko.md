@@ -11,7 +11,7 @@
 [![Network: GIWA Sepolia](https://img.shields.io/badge/network-GIWA%20Sepolia-111827)](https://docs.giwa.io/giwa-chain/en/get-started/connect-to-giwa)
 ![x402 v2](https://img.shields.io/badge/x402-v2-635BFF)
 ![ERC-7710](https://img.shields.io/badge/delegation-ERC--7710-3C3C3D)
-![Tests](https://img.shields.io/badge/tests-2681%20TS%20%2B%2078%20Foundry-16A34A)
+![Tests](https://img.shields.io/badge/tests-2688%20TS%20%2B%2078%20Foundry-16A34A)
 
 **마패는 특권의 증표가 아니라 한계의 증표다.**
 
@@ -123,7 +123,7 @@ bun run check
 의존성 권고·테스트 수 검사, 모든 TypeScript 스위트, 웹과 문서 빌드, Foundry 스위트를
 실행합니다. GitHub Actions가 모든 PR과 `main` 푸시에서 이를 돌립니다.
 
-- 회귀 검증: **2681 TypeScript tests (핵심 패키지·서비스 1754 + MCP 51 + 웹 841 + 문서 35)
+- 회귀 검증: **2688 TypeScript tests (핵심 패키지·서비스 1754 + MCP 51 + 웹 848 + 문서 35)
   + 78 Foundry tests**, `check:counts`가 실제 스위트와 대조합니다.
 
 ### 한도가 결제를 거절하는 것 보기
