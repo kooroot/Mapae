@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import {chromium} from "playwright";
+import {createSiweMessage} from "viem/siwe";
 
 // Serve either local or published static artifacts at the real origin boundaries.
 // Intercept every browser request. API, RPC and analytics calls never go live.
@@ -30,6 +31,8 @@ export async function checkHandoff(landing, faucet) {
             const page = await context.newPage();
             page.setDefaultTimeout(30_000);
             const errors = [];
+            let challenges = 0;
+            let loginAttempts = 0;
             page.on("pageerror", error => errors.push(error.message));
             await context.route("**/*", async route => {
                 const req = route.request();
@@ -39,7 +42,17 @@ export async function checkHandoff(landing, faucet) {
                 if (url.pathname === "/api/arcade/engagement") return route.fulfill({status: 202, json: {ok: true}});
                 if (url.pathname === "/api/faucet/status") return route.fulfill({json: status});
                 if (url.pathname === "/api/faucet/session") return route.fulfill({status: 401, json: {error: {code: "login_required"}}});
+                if (url.pathname === "/api/faucet/challenge") {
+                    challenges++;
+                    const message = createSiweMessage({
+                        address: req.postDataJSON().address, chainId: 91342, domain: "faucet.mapae.io",
+                        uri: faucetOrigin + "/", version: "1", nonce: "localtest" + challenges,
+                    });
+                    return route.fulfill({json: {message}});
+                }
+                if (url.pathname === "/api/faucet/login" || url.pathname === "/api/faucet/claim") loginAttempts++;
                 if (req.method() !== "GET" || url.pathname.startsWith("/api/")) return route.abort();
+                if (["image", "media", "font"].includes(req.resourceType())) return route.abort();
                 const response = await context.request.get(origin + url.pathname + url.search, {maxRedirects: 0});
                 await route.fulfill({response});
             });
@@ -72,6 +85,28 @@ export async function checkHandoff(landing, faucet) {
                 assert.match(owner, /^0x[a-fA-F0-9]{40}$/);
                 if (first) assert.equal(owner, first, "reconnection replaced the Arcade browser key");
                 first = owner;
+                // Reject in the actual Arcade dialog. The retry must keep this
+                // key and tab without carrying a message or signature back.
+                const before = challenges;
+                for (const attempt of [1, 2]) {
+                    await page.getByRole("button", {name: ko ? "아케이드에서 서명하고 로그인" : "Sign in from the Arcade"}).click();
+                    const reject = page.getByRole("button", {name: ko ? "거절" : "Reject", exact: true});
+                    if (attempt === 1) await reject.click();
+                    else {
+                        await reject.waitFor();
+                        await page.keyboard.press("Escape");
+                    }
+                    const back = page.getByRole("link", {name: ko ? "Faucet으로 돌아가기" : "Back to the faucet"});
+                    const retry = new URLSearchParams(new URL(await back.getAttribute("href"), page.url()).hash.slice(1));
+                    assert.deepEqual([...retry.keys()].sort(), ["arcade", "owner", "tab"]);
+                    assert.equal(retry.get("arcade"), arcadeOrigin);
+                    assert.equal(challenges, before + attempt);
+                    await back.click();
+                    await verifyArrival(tab);
+                    assert.equal(await page.evaluate(() => window.arrivingOwner), owner);
+                    assert.equal(loginAttempts, 0);
+                }
+                console.log("FAUCET_REJECTION_OK", ko ? "ko" : "en", tab);
                 // A direct arrival from the separate app origin must work too.
                 await page.goto("about:blank");
                 const hash = new URLSearchParams({owner, arcade: "https://app.mapae.io", tab});
@@ -84,7 +119,15 @@ export async function checkHandoff(landing, faucet) {
             assert.deepEqual(errors, []);
             await context.close();
         }
-    } finally {await browser.close();}
+    } finally {
+        // Drain intercepted requests on a failed assertion as well. Closing
+        // their request context first hides the original browser failure.
+        for (const context of browser.contexts()) {
+            for (const page of context.pages()) await page.close();
+            await context.unrouteAll({behavior: "wait"});
+        }
+        await browser.close();
+    }
 }
 
 // Standalone mode verifies the published web builds, using only public GETs.
