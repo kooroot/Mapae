@@ -24,14 +24,15 @@ attempts). Rejected requests count as failed; this is an incident signal, not
 payment conversion. No notification is sent by this command. An independent
 monitor must alert on nonzero exit / missing scheduled heartbeat; a dead Mac
 cannot report its own death. Test actual notification delivery separately.
-.github/workflows/monitor.yml is that monitor: it runs the public check at :07
-and :37 on a GitHub runner (no metrics keys). With Actions email notifications
-enabled, scheduled-run notifications go to the cron editor, or the person who
-re-enabled a disabled workflow. GitHub pauses schedules in a public repository
-after 60 days without repository activity; re-enable it from the Actions tab.
-Its local-disk row is the runner's, not the Mac's.
-apps/ops-monitor is the second monitor: a Cloudflare Worker that runs the same
-probes every five minutes and alerts over Telegram. See apps/ops-monitor/README.md.
+The primary monitor is apps/ops-monitor. A Cloudflare Worker runs every five
+minutes. It checks rendered pages and origin-specific robots and sitemaps as
+well as APIs. Its GET /health fails after 15 minutes without a completed run.
+A manual /status cannot keep this clock alive.
+
+.github/workflows/monitor.yml is an independent check. GitHub schedules it at
+:07 and :37 but the actual interval can be several hours. Check the run times
+when investigating gaps. This runner measures its own disk. Use the inventory
+on the serving Mac to verify local capacity. See apps/ops-monitor/README.md.
 
 ENCRYPTED SQLITE SNAPSHOT
 Create a private 32-byte hex key file with openssl rand -hex 32 redirected into a

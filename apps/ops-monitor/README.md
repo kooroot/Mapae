@@ -6,6 +6,7 @@ operator over Telegram. It is the only holder of the bot token.
 | Entry | What it does |
 |---|---|
 | cron `*/5 * * * *` | Runs the public probes (`src/probes.ts`, shared with `scripts/ops/check.ts`) and checks collector heartbeats, then alerts on state transitions |
+| `GET /health` | Exposes only whether a scheduled run completed in the last 15 minutes. Returns 503 before the first run, when the clock is stale, or when D1 is unavailable |
 | `POST /ingest` | Bearer `INGEST_TOKEN`. The metrics collector's hourly invariants and daily snapshot. A daily one also sends the reports below |
 | `POST /telegram` | Bot webhook. `/status`, `/report`, `/help` from `TELEGRAM_CHAT_ID` only |
 
@@ -34,6 +35,19 @@ so it stays under 4096 characters without being cut.
   Telegram accepts the message. A failed or late send goes out with the next daily
   ingest, and a re-run never sends it twice.
 - **`/report`** sends the daily report for the latest stored snapshot.
+
+## Clock and coverage
+
+This five-minute Worker is the primary monitor. It checks the rendered Arcade,
+Landing, Studio, Faucet, Marketplace and Docs pages as well as robots and sitemap
+responses on each host. A redirect or a sitemap for a different origin fails the
+check. The GitHub schedule is a best-effort independent check and can start late.
+
+Only the cron writes `monitor_runs.completed_at`, after processing the results.
+`/status` reports that time without refreshing it. A missed interval longer than
+15 minutes is reported on the next completed run. For an external check, require
+HTTP 200 and `{"ok":true}` from `/health`. Run `schema.sql` before deploying.
+No manual probe sends a payment, opens a session or writes to the seller.
 
 ## Alerting rules
 

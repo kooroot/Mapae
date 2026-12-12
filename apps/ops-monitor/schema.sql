@@ -32,3 +32,9 @@ CREATE TABLE IF NOT EXISTS weekly_reports (
     week TEXT PRIMARY KEY,
     sent_at INTEGER NOT NULL
 );
+
+-- Written only by the scheduled handler after every observation is processed.
+CREATE TABLE IF NOT EXISTS monitor_runs (
+    singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
+    completed_at INTEGER NOT NULL
+);

@@ -86,3 +86,13 @@ export async function weeklyReportSent(db: D1Like, week: string): Promise<boolea
 export async function recordWeeklyReport(db: D1Like, week: string, at: number): Promise<void> {
     await db.prepare("INSERT INTO weekly_reports (week, sent_at) VALUES (?, ?) ON CONFLICT (week) DO NOTHING").bind(week, at).run();
 }
+
+export async function lastScheduledRun(db: D1Like): Promise<number | null> {
+    const row = await db.prepare("SELECT completed_at FROM monitor_runs WHERE singleton = 1").first();
+    return isRecord(row) && isTime(row.completed_at) ? row.completed_at : null;
+}
+
+export async function recordScheduledRun(db: D1Like, now: number): Promise<void> {
+    await db.prepare(`INSERT INTO monitor_runs (singleton, completed_at) VALUES (1, ?)
+        ON CONFLICT(singleton) DO UPDATE SET completed_at = MAX(completed_at, excluded.completed_at)`).bind(now).run();
+}

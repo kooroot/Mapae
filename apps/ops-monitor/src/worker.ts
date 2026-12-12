@@ -16,7 +16,7 @@ import {MAX_INGEST_BYTES, parseDailySnapshot, parseIngest, type DailySnapshot} f
 import {runProbes, type Fetcher, type ProbeCheck} from "./probes";
 import {secretEquals, bearerMatches} from "./secret";
 import {addDays, dailyReport, escapeHtml, weekEnding, weeklyReport} from "./report";
-import {latestSnapshot, loadAlerts, loadHeartbeats, recordHeartbeat, recordWeeklyReport, saveAlerts, saveSnapshot, snapshotOn, weeklyReportSent, type D1Like, type StoredSnapshot} from "./store";
+import {lastScheduledRun, recordScheduledRun, latestSnapshot, loadAlerts, loadHeartbeats, recordHeartbeat, recordWeeklyReport, saveAlerts, saveSnapshot, snapshotOn, weeklyReportSent, type D1Like, type StoredSnapshot} from "./store";
 import {parseCommand, sendTelegram, type BotCommand} from "./telegram";
 
 export interface Deps {
@@ -54,12 +54,18 @@ export async function applyObservations(db: D1Like, observations: Observation[],
 const probeObservation = (check: ProbeCheck): Observation =>
     ({name: check.name, ok: check.ok, detail: check.ok ? undefined : check.status ? `HTTP ${check.status}` : "unreachable or timed out"});
 
+// A five-minute cron may miss two ticks. A manual /status never refreshes this clock.
+const onTime = (last: number | null, now: number) => last !== null && last <= now && now - last <= 15 * 60_000;
+
 export async function runScheduled(env: Env, deps: Deps): Promise<void> {
     const config = parseConfig(env);
     const checks = await runProbes(deps.fetch, config.metricsKeys);
     const now = deps.now();
-    const heartbeats = await loadHeartbeats(env.DB);
-    await applyObservations(env.DB, [...checks.map(probeObservation), ...heartbeatObservations(heartbeats, now)], now, notifier(config, deps));
+    const [heartbeats, last] = await Promise.all([loadHeartbeats(env.DB), lastScheduledRun(env.DB)]);
+    const observations = [...checks.map(probeObservation), ...heartbeatObservations(heartbeats, now)];
+    if (last !== null) observations.push({name: "monitor-clock", ok: onTime(last, now), detail: `previous tick ${age(now - last)}`});
+    await applyObservations(env.DB, observations, now, notifier(config, deps));
+    await recordScheduledRun(env.DB, deps.now());
 }
 
 async function readBody(request: Request, limit: number): Promise<unknown> {
@@ -109,12 +115,13 @@ function age(ms: number): string {
 export async function statusText(env: Env, config: Config, deps: Deps): Promise<string> {
     const checks = await runProbes(deps.fetch, config.metricsKeys);
     const now = deps.now();
-    const [alerts, heartbeats] = await Promise.all([loadAlerts(env.DB), loadHeartbeats(env.DB)]);
+    const [alerts, heartbeats, last] = await Promise.all([loadAlerts(env.DB), loadHeartbeats(env.DB), lastScheduledRun(env.DB)]);
     const failing = [...alerts.values()].filter((row: AlertRow) => !row.ok && !checks.some(c => c.name === row.name));
     const lines = [
-        `${checks.every(c => c.ok) && !failing.length ? "ALL OK" : "DEGRADED"} — ${new Date(now).toISOString()}`,
+        `${onTime(last, now) && checks.every(c => c.ok) && !failing.length ? "ALL OK" : "DEGRADED"} — ${new Date(now).toISOString()}`,
         ...checks.map(c => `${c.ok ? "ok  " : "FAIL"} ${c.name}${c.ok ? "" : ` (${probeObservation(c).detail})`} ${c.ms}ms`),
         ...failing.map(row => `FAIL ${row.name} since ${age(now - row.since)}`),
+        `monitor: ${last === null ? "never" : age(now - last)}`,
         `collector: hourly ${heartbeats.has("hourly") ? age(now - heartbeats.get("hourly")!) : "never"}, daily ${heartbeats.has("daily") ? age(now - heartbeats.get("daily")!) : "never"}`,
     ];
     return lines.join("\n");
@@ -174,6 +181,12 @@ async function telegramWebhook(request: Request, env: Env, config: Config, deps:
 
 export async function handleRequest(request: Request, env: Env, deps: Deps, ctx: WaitUntil): Promise<Response> {
     const {pathname} = new URL(request.url);
+    // Independent clocks (the CLI and GitHub) learn only whether the cron is current.
+    if (pathname === "/health" && request.method === "GET") {
+        let ok = false;
+        try {ok = onTime(await lastScheduledRun(env.DB), deps.now());} catch { /* No successful observation. */ }
+        return Response.json({ok}, {status: ok ? 200 : 503, headers: {"Cache-Control": "no-store"}});
+    }
     if (pathname !== "/ingest" && pathname !== "/telegram") return json(404, {error: "not_found"});
     if (request.method !== "POST") return json(405, {error: "method_not_allowed"});
     let config: Config;

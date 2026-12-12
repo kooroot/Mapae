@@ -3,6 +3,7 @@ import {expect, test} from "bun:test";
 import {readFileSync} from "node:fs";
 import type {Env} from "./config";
 import type {Fetcher} from "./probes";
+import {healthyResponse} from "./probe-fixture";
 import type {D1Like, D1Statement} from "./store";
 import {snapshotFixture} from "./snapshot-fixture";
 import {handleRequest, runScheduled, type Deps} from "./worker";
@@ -38,17 +39,7 @@ function fixture(options: {down?: string[]; telegramUp?: boolean} = {}) {
             return Response.json({ok: true});
         }
         if (options.down?.some(d => url.includes(d))) return new Response("", {status: 503});
-        if (url.endsWith("/health")) return Response.json({ok: true});
-        if (url.endsWith("/profile/session")) return Response.json({error: {code: "login_required"}}, {status: 401});
-        if (url.endsWith("/stamp")) return Response.json({accepts: [{network: "eip155:91342", amount: "1000000", asset: "0xcfeb694719A09caeb80798e2011298F29CDa4e92"}]}, {status: 402});
-        if (url.endsWith("/faucet/status")) return Response.json({
-            musdc: {enabled: true, targetBase: "1000000000", windowMs: 86_400_000, missions: ["x_follow_mapae"]},
-            eth: {enabled: true, amountWei: "500000000000000", windowMs: 604_800_000, missions: ["x_follow_mapae"]},
-            siteKey: "0x4AAAAAAA-site",
-        });
-        if (url.endsWith("seller.mapae.io/metrics")) return Response.json({orders: {}});
-        if (url.endsWith("facilitator.mapae.io/metrics")) return Response.json({budget: {remainingWei: "90", limitWei: "100"}, last24h: {failed: 0, total: 0}});
-        return new Response("<html>");
+        return healthyResponse(url);
     };
     const env: Env = {DB: d1, ...SECRETS};
     const deps: Deps = {fetch: fetcher, now: () => clock.now};
@@ -216,4 +207,25 @@ test("/report skips a stored snapshot this Worker can no longer read", async () 
     f.db.query("INSERT INTO snapshots (day, kind, json, created_at) VALUES ('2026-10-12', 'daily', '{\"toBlock\":7}', 1)").run();
     await f.telegram({update_id: 1, message: {chat: {id: 42}, text: "/report"}});
     expect(f.sent).toEqual(["The latest snapshot (2026-10-12) is in a shape this Worker cannot read."]);
+});
+
+test("only a completed cron refreshes /health and a missed interval is reported on resume", async () => {
+    const f = fixture();
+    const health = () => handleRequest(new Request("https://ops.example/health"), f.env, f.deps, {waitUntil() {}});
+    expect((await health()).status).toBe(503);
+    await f.tick();
+    expect((await health()).status).toBe(200);
+    f.clock.now += 15 * 60_000;
+    expect((await health()).status).toBe(200);
+    f.clock.now += 1;
+    expect((await health()).status).toBe(503);
+    await f.telegram({update_id: 1, message: {chat: {id: 42}, text: "/status"}});
+    expect(f.sent[0]).toContain("DEGRADED");
+    expect((await health()).status).toBe(503);
+    await f.tick();
+    expect(f.sent.at(-1)).toContain("FAIL monitor-clock");
+    expect((await health()).status).toBe(200);
+    f.clock.now += 5 * 60_000;
+    await f.tick();
+    expect(f.sent.at(-1)).toContain("RECOVERED monitor-clock");
 });

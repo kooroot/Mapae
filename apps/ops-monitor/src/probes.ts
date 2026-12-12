@@ -10,16 +10,31 @@ import {MOCK_USDC} from "../../../packages/shared/src/token";
 import {GIWA_SEPOLIA_CAIP2} from "../../../packages/shared/src/chain";
 import {parseFaucetStatus} from "../../../packages/delegation/src/faucet-policy";
 
-export type ProbeKind = "health" | "profile" | "ticket" | "page" | "faucet";
+export type ProbeKind = "health" | "profile" | "ticket" | "faucet" | "page" | "robots" | "sitemap";
+interface ProbeTarget {name: string; url: string; kind: ProbeKind; marker?: string}
+const sites = ["landing", "app", "marketplace", "faucet", "docs"];
+const searchFiles = sites.flatMap((site): ProbeTarget[] => {
+    const origin = site === "landing" ? "https://mapae.io" : `https://${site}.mapae.io`;
+    return [
+        {name: `${site}-robots`, url: `${origin}/robots.txt`, kind: "robots"},
+        {name: `${site}-sitemap`, url: `${origin}/sitemap.xml`, kind: "sitemap"},
+    ];
+});
 
-export const PROBE_TARGETS = [
-    {name: "web", url: "https://mapae.io/ko/arcade", kind: "page"},
+export const PROBE_TARGETS: readonly ProbeTarget[] = [
+    {name: "web", url: "https://mapae.io/ko/arcade", kind: "page", marker: "arc-room-cabinet"},
+    {name: "landing", url: "https://mapae.io/ko", kind: "page", marker: "home-hero"},
+    {name: "studio", url: "https://app.mapae.io/ko", kind: "page", marker: "studio-shell"},
+    {name: "marketplace", url: "https://marketplace.mapae.io/ko", kind: "page", marker: "mkt-workspace"},
+    {name: "faucet-page", url: "https://faucet.mapae.io/ko", kind: "page", marker: "fct-workspace"},
+    {name: "docs", url: "https://docs.mapae.io/operations/seller-guide", kind: "page", marker: 'id="content" class="doc"'},
+    ...searchFiles,
     {name: "seller", url: "https://seller.mapae.io/health", kind: "health"},
     {name: "facilitator", url: "https://facilitator.mapae.io/health", kind: "health"},
     {name: "profile-auth", url: "https://mapae.io/api/arcade/profile/session", kind: "profile"},
     {name: "ticket", url: "https://mapae.io/api/arcade/giwa/stamp", kind: "ticket"},
     {name: "faucet", url: "https://faucet.mapae.io/api/faucet/status", kind: "faucet"},
-] as const satisfies readonly {name: string; url: string; kind: ProbeKind}[];
+];
 
 export const METRICS_SERVICES = ["seller", "facilitator"] as const;
 export type MetricsKeys = Record<(typeof METRICS_SERVICES)[number], string>;
@@ -39,8 +54,20 @@ const TIMEOUT_MS = 15_000;
 const isRecord = (value: unknown): value is Record<string, unknown> =>
     !!value && typeof value === "object" && !Array.isArray(value);
 
-export function validProbe(kind: ProbeKind, response: Response, value: unknown): boolean {
-    if (kind === "page") return response.status === 200;
+export function validProbe(kind: ProbeKind, response: Response, value: unknown, target?: ProbeTarget): boolean {
+    if (kind === "page" || kind === "robots" || kind === "sitemap") {
+        if (response.status !== 200 || typeof value !== "string" || !target) return false;
+        if (kind === "page") {
+            const body = value.indexOf("<body");
+            return body >= 0 && !!target.marker && value.includes(target.marker, body);
+        }
+        const origin = new URL(target.url).origin;
+        if (kind === "robots") return value.split(/\r?\n/).includes(`Sitemap: ${origin}/sitemap.xml`);
+        const links = [...value.matchAll(/<loc>([^<]+)<\/loc>/g)].map(match => match[1]!);
+        const second = origin === "https://docs.mapae.io" ? "/readme.ko" : "/ko";
+        return value.includes("<urlset") && links.includes(origin + "/") && links.includes(origin + second)
+            && new Set(links).size === links.length && links.every(link => link.startsWith(origin + "/"));
+    }
     // A faucet tab the service turned off (an empty wallet, a broken mint) is red.
     if (kind === "faucet") {
         if (response.status !== 200) return false;
@@ -92,14 +119,16 @@ async function judge(name: string, response: Response, start: number, decide: ()
 }
 
 export async function runProbes(fetcher: Fetcher, metricsKeys?: MetricsKeys): Promise<ProbeCheck[]> {
-    const publicChecks = PROBE_TARGETS.map(async ({name, url, kind}): Promise<ProbeCheck> => {
+    const publicChecks = PROBE_TARGETS.map(async (target): Promise<ProbeCheck> => {
+        const {name, url, kind} = target;
         const start = Date.now();
         try {
             const response = await fetchProbe(fetcher, url);
             return await judge(name, response, start, async () => {
                 // A non-JSON body (a proxy's HTML 503) fails the probe but keeps its status for the alert.
-                const value: unknown = kind === "page" ? (await response.body?.cancel(), null) : await response.json().catch(() => null);
-                return validProbe(kind, response, value);
+                const value: unknown = kind === "page" || kind === "robots" || kind === "sitemap"
+                    ? await response.text() : await response.json().catch(() => null);
+                return validProbe(kind, response, value, target);
             });
         } catch {
             return {name, ok: false, status: 0, ms: Date.now() - start};
