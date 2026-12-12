@@ -2,8 +2,8 @@
 
 마패의 호스팅 seller는 `@mapae/seller`를 사용한다. 이 가이드는 별도 서버나 에이전트를
 공식 x402 스택으로 연결하려는 개발자를 위한 것이다. 실제 구현은
-[`reference-x402.ts`](../packages/delegation/examples/reference-x402.ts), 검증은
-[`x402-reference.test.ts`](../packages/delegation/src/x402-reference.test.ts)에 있다.
+[`reference-x402.ts`](https://github.com/kooroot/Mapae/blob/main/packages/delegation/examples/reference-x402.ts), 검증은
+[`x402-reference.test.ts`](https://github.com/kooroot/Mapae/blob/main/packages/delegation/src/x402-reference.test.ts)에 있다.
 
 ## 검증한 조합
 
