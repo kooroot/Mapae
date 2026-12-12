@@ -72,3 +72,22 @@ export async function recordAuthenticatedEngagement(request: Request, repo: Enga
     const e: StoredEngagement = {id: crypto.randomUUID(), visitor: visitor.hash, session: visitor.session, owner: owner.toLowerCase(), event, game: null, runId: null, result: null, locale: 'und', at: now, day: seoulDay(now), trust: 'server_authenticated'};
     await repo.record(e);
 }
+
+/** Public liveness only. Counts stay in D1. The fixed cache key bounds reads per edge location. */
+export async function cleanupHealth(repo: EngagementRepository, now: number, cache?: Promise<Cache>) {
+    const key = 'https://mapae.io/api/arcade/engagement/health';
+    const edge = await cache?.catch(() => undefined);
+    const hit = await edge?.match(key);
+    if (hit) return hit;
+    try {
+        const run = await repo.lastCleanup();
+        // A daily run gets two hours of scheduling slack. Page before one
+        // cleanup alone consumes a tenth of the daily free read allowance.
+        const ok = !!run && run.ran_at <= now && now - run.ran_at <= 26 * 3_600_000 && run.rows_read < 500_000;
+        const response = Response.json({ok}, {status: ok ? 200 : 503, headers: {'Cache-Control': 'public, max-age=60'}});
+        await edge?.put(key, response.clone()).catch(() => undefined);
+        return response;
+    } catch {
+        return json({ok: false}, 503);
+    }
+}

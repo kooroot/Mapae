@@ -23,3 +23,11 @@ CREATE TRIGGER IF NOT EXISTS arcade_engagement_count AFTER INSERT ON arcade_enga
   INSERT INTO arcade_engagement_daily(day,event,trust,count) VALUES (NEW.day,NEW.event,NEW.trust,1)
   ON CONFLICT(day,event,trust) DO UPDATE SET count=count+1;
 END;
+
+-- A single aggregate from the last successful scheduled retention batch.
+CREATE TABLE IF NOT EXISTS arcade_engagement_cleanup (
+  singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
+  ran_at INTEGER NOT NULL, rows_read INTEGER NOT NULL, rows_written INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS arcade_engagement_visitor_expiry ON arcade_engagement_visitors(expires_at);
+CREATE INDEX IF NOT EXISTS arcade_engagement_limit_expiry ON arcade_engagement_limits(expires_at);

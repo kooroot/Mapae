@@ -22,6 +22,10 @@ Secure/HttpOnly/SameSite 쿠키에 담고 D1에는 토큰 해시를 보관한다
 참여 이벤트를 처리한다. Faucet은 `/api/faucet/*`과 `/api/arcade/engagement`만,
 Marketplace는 `/api/marketplace/*`만 처리한다. 만료 데이터 정리는 Landing에서만
 매일 15:17 UTC에 실행한다. 이벤트를 수집할 때는 전체 정리 작업을 실행하지 않는다.
+`arcade_engagement_cleanup`에 마지막 정리 시간과 D1 배치의 읽기·쓰기 행 수만 남긴다.
+`GET https://mapae.io/api/arcade/engagement/health`는 성공 여부만 반환한다.
+아직 실행되지 않았거나 26시간이 지났거나 한 번에 50만 행 이상을 읽으면 503이다.
+전체 DB의 시간대별 읽기량은 `bunx wrangler d1 insights mapae-arcade-profiles --env landing --time-period 6h --sort-by reads --limit 100`으로 쿼리별로 확인한다.
 
 새 D1은 `apps/web`에서 기본 스키마와 참여 이벤트 스키마를 모두 적용한다.
 `wrangler.jsonc`에서 네 환경의 DB UUID가 같은지 확인한 뒤 운영 DB에 한 번만 적용한다.

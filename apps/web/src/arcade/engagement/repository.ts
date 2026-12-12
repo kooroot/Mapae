@@ -37,8 +37,12 @@ export function engagementRepository(db: EngagementDatabase) {
                 .bind(e.id, e.visitor, e.session, e.owner, e.event, e.game, e.runId, e.result, e.locale, e.at, e.day, e.trust).first();
             return row ? 'inserted' : 'duplicate';
         },
+        async lastCleanup() {
+            return db.prepare('SELECT ran_at, rows_read, rows_written FROM arcade_engagement_cleanup WHERE singleton = 1')
+                .first<{ran_at: number; rows_read: number; rows_written: number}>();
+        },
         async cleanup(now: number) {
-            await db.batch([
+            const results = await db.batch([
                 db.prepare('DELETE FROM arcade_engagement_events WHERE at < ?').bind(now - RAW_RETENTION_MS),
                 db.prepare('DELETE FROM arcade_engagement_visitors WHERE expires_at <= ?').bind(now),
                 // A source outlives its visitor until the visitor's last event ages out, so those events keep their label.
@@ -47,6 +51,14 @@ export function engagementRepository(db: EngagementDatabase) {
                 db.prepare('DELETE FROM arcade_engagement_limits WHERE expires_at <= ?').bind(now),
                 db.prepare('DELETE FROM arcade_engagement_daily WHERE day < ?').bind(seoulDay(now - 400 * DAY_MS)),
             ]);
+            // Persist only after the whole batch succeeded. A stale marker is
+            // preferable to declaring a partially failed run healthy.
+            const reads = results.reduce((sum, r) => sum + r.meta.rows_read, 0);
+            const writes = results.reduce((sum, r) => sum + r.meta.rows_written, 0);
+            await db.prepare(`INSERT INTO arcade_engagement_cleanup(singleton, ran_at, rows_read, rows_written)
+                VALUES(1, ?, ?, ?) ON CONFLICT(singleton) DO UPDATE SET
+                ran_at=excluded.ran_at, rows_read=excluded.rows_read, rows_written=excluded.rows_written
+                WHERE excluded.ran_at > ran_at`).bind(now, reads, writes).run();
         },
         async daily(since: string) {
             return (await db.prepare(`SELECT day,

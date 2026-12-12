@@ -2,7 +2,7 @@ import {env, waitUntil} from "cloudflare:workers";
 import {outingsApi} from "./arcade/profile/outings";
 import {profileApi, profileSessionOwner} from "./arcade/profile/api";
 import {profileRepository} from "./arcade/profile/repository";
-import {engagementApi, recordAuthenticatedEngagement} from "./arcade/engagement/api";
+import {cleanupHealth, engagementApi, recordAuthenticatedEngagement} from "./arcade/engagement/api";
 import {engagementRepository} from "./arcade/engagement/repository";
 import {guardiansApi} from "./arcade/profile/guardians";
 import {guardianArtApi} from "./arcade/guardian-art/api";
@@ -55,6 +55,9 @@ const entry = createServerEntry({fetch: (request, options) => {
     if (path.startsWith("/api/arcade/guardians/")) return guardianArtApi(request, {
         collection: env.ARCADE_GUARDIAN_ADDRESS, rpcUrl: env.GIWA_SEPOLIA_RPC_URL, assets: env.ASSETS, cache: caches.open("mapae-guardian-art"),
     });
+    if (siteSurface === "landing" && path === "/api/arcade/engagement/health" && request.method === "GET") {
+        return cleanupHealth(engagementRepository(env.ARCADE_DB), Date.now(), caches.open("mapae-cleanup-health"));
+    }
     if (path === "/api/arcade/engagement") return engagementApi(request, engagementRepository(env.ARCADE_DB), {
         development: import.meta.env.DEV, resolveOwner: r => profileSessionOwner(r, profileRepository(env.ARCADE_DB)),
     });

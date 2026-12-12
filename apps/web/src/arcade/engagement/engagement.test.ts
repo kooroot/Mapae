@@ -2,7 +2,7 @@ import {Database} from 'bun:sqlite';
 import {describe, expect, test} from 'bun:test';
 import type {D1Database} from '@cloudflare/workers-types';
 import {readFileSync} from 'node:fs';
-import {engagementApi, recordAuthenticatedEngagement} from './api';
+import {cleanupHealth, engagementApi, recordAuthenticatedEngagement} from './api';
 import {createEngagementClient} from './client';
 import {engagementRepository} from './repository';
 import {engagementReport} from './report';
@@ -15,7 +15,7 @@ function fixture() {
         const values = args as (string | number | null)[];
         return {bind: (...next: unknown[]) => prepare(sql, next), first: async () => db.query(sql).get(...values), run: async () => db.query(sql).run(...values), all: async () => ({results: db.query(sql).all(...values)})};
     }
-    const d1 = {prepare, batch: async (items: {run: () => Promise<unknown>}[]) => {const result: unknown[] = []; db.exec('BEGIN'); try {for (const item of items) result.push(await item.run()); db.exec('COMMIT'); return result;} catch (e) {db.exec('ROLLBACK'); throw e;}}} as unknown as Pick<D1Database, 'prepare' | 'batch'>;
+    const d1 = {prepare, batch: async (items: {run: () => Promise<unknown>}[]) => {const result: unknown[] = []; db.exec('BEGIN'); try {for (const item of items) {const {changes} = await item.run() as {changes: number}; result.push({meta: {rows_read: 3, rows_written: changes}});} db.exec('COMMIT'); return result;} catch (e) {db.exec('ROLLBACK'); throw e;}}} as unknown as Pick<D1Database, 'prepare' | 'batch'>;
     return {db, repo: engagementRepository(d1)};
 }
 const input = (extra: object = {}) => ({version: 1, id: crypto.randomUUID(), event: 'guardian_cta', locale: 'ko', source: 'direct', ...extra});
@@ -220,4 +220,21 @@ describe('bounded first-party engagement', () => {
         expect(bodies.map(body => body.event)).toEqual(['landing_viewed', 'arcade_entered', 'guardian_cta', 'guardian_cta']);
         expect(new Set(bodies.map(body => body.source))).toEqual(new Set(['telegram']));
     });
+});
+
+test("the cleanup heartbeat advances only after success and reports no private counts", async () => {
+    const {repo, db} = fixture();
+    expect((await cleanupHealth(repo, NOW)).status).toBe(503);
+    await repo.cleanup(NOW);
+    expect(await repo.lastCleanup()).toEqual({ran_at: NOW, rows_read: 15, rows_written: 0});
+    const healthy = await cleanupHealth(repo, NOW + DAY_MS);
+    expect(healthy.status).toBe(200);
+    expect(await healthy.json<unknown>()).toEqual({ok: true});
+    expect((await cleanupHealth(repo, NOW + 26 * 3_600_000 + 1)).status).toBe(503);
+    db.exec("UPDATE arcade_engagement_cleanup SET rows_read = 500000");
+    expect((await cleanupHealth(repo, NOW)).status).toBe(503);
+    db.exec("DROP TABLE arcade_engagement_limits");
+    await expect(repo.cleanup(NOW + DAY_MS)).rejects.toThrow();
+    expect((await repo.lastCleanup())?.ran_at).toBe(NOW);
+    db.close();
 });
