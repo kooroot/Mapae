@@ -10,6 +10,6 @@
     "@mapae/shared": "workspace:*"
   },
   "devDependencies": {
-    "wrangler": "^4.45.0"
+    "wrangler": "^4.173.1"
   }
 }

@@ -15,7 +15,7 @@
     "@mapae/shared": "workspace:*",
     "@mapae/arcade": "workspace:*",
     "@mapae/store": "workspace:*",
-    "hono": "^4",
-    "viem": "^2.55.8"
+    "hono": "^4.13.24",
+    "viem": "2.55.8"
   }
 }
