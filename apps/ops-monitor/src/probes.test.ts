@@ -48,11 +48,20 @@ test("facilitator metrics are validated, not cast", () => {
 test("stale cleanup, redirects, a foreign sitemap, an empty SSR shell and public QA shops fail independently", async () => {
     const checks = await runProbes(async url => {
         if (url === "https://mapae.io/api/arcade/engagement/health") return Response.json({ok: false}, {status: 503});
-        if (url.endsWith("/marketplace/shops")) return Response.json({shops: [{slug: "demo-cafe"}, {slug: "release-check-42"}]});
+        if (url.endsWith("/api/marketplace/shops")) return Response.json({shops: [{slug: "demo-cafe"}, {slug: "release-check-42"}]});
         if (url === "https://app.mapae.io/sitemap.xml") return healthyResponse("https://mapae.io/sitemap.xml");
         if (url === "https://marketplace.mapae.io/robots.txt") return new Response(null, {status: 307});
         if (url === "https://faucet.mapae.io/ko") return new Response("<html><head>fct-workspace</head><body></body></html>");
         return healthyResponse(url);
     });
     expect(checks.filter(c => !c.ok).map(c => c.name).sort()).toEqual(["app-sitemap", "engagement-cleanup", "faucet-page", "marketplace-robots", "public-shops"]);
+});
+
+test("a filtered web directory cannot conceal a broken or unfiltered seller directory", async () => {
+    for (const shops of [[], [{slug: "demo-cafe"}, {slug: "release-check-42"}]]) {
+        const checks = await runProbes(async url => url === "https://seller.mapae.io/marketplace/shops"
+            ? Response.json({shops}) : healthyResponse(url));
+        expect(checks.find(c => c.name === "public-shops")?.ok).toBe(true);
+        expect(checks.filter(c => !c.ok).map(c => c.name)).toEqual(["seller-shops"]);
+    }
 });

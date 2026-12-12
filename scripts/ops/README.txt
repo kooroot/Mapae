@@ -28,6 +28,8 @@ Exit 1 means an unhealthy/missing dependency, incorrect token quote, exposed
 profile, a faucet tab turned off (ETH off usually means the faucet wallet fell
 below its floor), or local disk below 10%/5 GiB. Local disk means the machine
 executing this command. It does not infer the remote server's disk space.
+Check public-shops and seller-shops separately. A healthy web directory can
+filter a release fixture that is still listed by the seller service.
 Optional operator metrics:
   bun scripts/ops/check.ts --metrics-key-file /private/path/metrics.json
 The chmod-600 JSON file contains existing seller and facilitator metrics tokens:

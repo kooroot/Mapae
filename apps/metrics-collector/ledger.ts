@@ -29,15 +29,6 @@ function withReadOnly<T>(path: string, read: (db: Database) => T): T {
 
 const plural = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
 
-/**
- * Every item `ledgerInvariants` reports. The collector sends each of them every hour, even
- * when the stores cannot be read: the Worker treats a failing item that disappears from a
- * payload as retired and clears it, so dropping these on a read failure would announce a
- * recovery for exactly the invariants nobody can see any more.
- */
-export const LEDGER_ITEMS = ["pending-intents", "settled-without-order", "order-settlement-mismatch", "unattributed-settlements",
-    "pending-bindings", "full-reconciliation", "settlement-errors-24h", "relayer-budget"] as const;
-
 /** Keep the last daily audit separate from the hourly window. An unresolved
  * historical mismatch remains red until a new full audit clears it. The
  * collector writes only its own aggregate checkpoint, never the service DBs. */

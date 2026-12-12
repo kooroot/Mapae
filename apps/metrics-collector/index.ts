@@ -13,13 +13,13 @@ import type {Database} from "bun:sqlite";
 import {throttledHttp} from "@mapae/delegation";
 import {giwaSepolia} from "@mapae/shared/chain";
 import {redactForLog} from "@mapae/shared/errors";
-import type {DailySnapshot, IngestItem} from "@mapae/shared/ops-ingest";
+import {LEDGER_ITEMS, type DailySnapshot, type IngestItem} from "@mapae/shared/ops-ingest";
 import {createPublicClient, formatEther, type Address} from "viem";
 import {buildClassifier, loadCohort, loadDeployment, type Deployment} from "./addresses";
 import {parseConfig, type Config} from "./config";
 import {indexChain, openMetricsDb, readChainEvents, type ChainSource} from "./indexer";
 import {postIngest, type Fetch} from "./ingest";
-import {internalPayees, LEDGER_ITEMS, ledgerDaily, ledgerInvariants} from "./ledger";
+import {internalPayees, ledgerDaily, ledgerInvariants} from "./ledger";
 import {computeChainMetrics, computeRetention, DAY_MS, kstDay, kstDayStart} from "./metrics";
 import {viemChainSource} from "./viem-source";
 

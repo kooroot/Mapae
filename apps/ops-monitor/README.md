@@ -41,8 +41,9 @@ so it stays under 4096 characters without being cut.
 This five-minute Worker is the primary monitor. It checks the rendered Arcade,
 Landing, Studio, Faucet, Marketplace and Docs pages as well as robots and sitemap
 responses on each host. A redirect or a sitemap for a different origin fails the
-check. An empty Marketplace directory or a release fixture in its first page
-also fails. The independent GitHub schedule can start late. It loads the
+check. The Marketplace and seller directories are probed separately. An empty
+first page or a release fixture on either page fails its check, even if the web
+filter hides the seller's error. The independent GitHub schedule can start late. It loads the
 published pages in Chromium to verify the Arcade browser-key handoff for both
 languages and token tabs. It intercepts every API request, never signs a
 message and keeps the disposable key only in the browser context.
@@ -69,8 +70,10 @@ No manual probe sends a payment, opens a session or writes to the seller.
 - Collector heartbeats: `collector-heartbeat-hourly` fails after 2 h without an hourly
   ingest, `collector-heartbeat-daily` after 26 h. A kind that has never sent anything
   does not alert. The first ingest turns the check on.
-- Hourly items are stored as `hourly:<name>`. An item that was failing and then stops
-  arriving is resolved as "no longer reported", so it does not send reminders forever.
+- Hourly items are stored as `hourly:<name>`. Each missing ledger check, ledger
+  readability result or facilitator signer balance is a failure until a passing
+  observation arrives. The heartbeat still records receipt of the partial report.
+  Removing an optional wallet resolves its old alert as "no longer reported".
 
 ## `/ingest` contract
 

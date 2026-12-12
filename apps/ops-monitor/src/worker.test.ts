@@ -1,6 +1,7 @@
 import {Database} from "bun:sqlite";
 import {expect, test} from "bun:test";
 import {readFileSync} from "node:fs";
+import {REQUIRED_HOURLY_ITEMS} from "@mapae/shared/ops-ingest";
 import type {Env} from "./config";
 import type {Fetcher} from "./probes";
 import {healthyResponse} from "./probe-fixture";
@@ -11,6 +12,7 @@ import {handleRequest, runScheduled, type Deps} from "./worker";
 const TOKEN = "123456:" + "A".repeat(35);
 const SECRETS = {TELEGRAM_BOT_TOKEN: TOKEN, TELEGRAM_CHAT_ID: "42", TELEGRAM_WEBHOOK_SECRET: "w".repeat(32), INGEST_TOKEN: "i".repeat(32), SELLER_METRICS_TOKEN: "s".repeat(16), FACILITATOR_METRICS_TOKEN: "f".repeat(16)};
 const H = 60 * 60_000;
+const healthyHourly = REQUIRED_HOURLY_ITEMS.map(name => ({name, ok: true}));
 
 /** The real schema on bun:sqlite behind the five D1 calls the Worker makes. */
 function fakeD1(): {db: Database; d1: D1Like} {
@@ -85,25 +87,43 @@ test("ingest authenticates, validates, records heartbeats and judges hourly item
     expect((await f.ingest({kind: "hourly", items: [{name: "bad name", ok: true}]})).status).toBe(400);
     expect(f.db.query("SELECT * FROM heartbeats").all()).toEqual([]);
 
-    expect((await f.ingest({kind: "hourly", items: [{name: "pending-intents", ok: false, detail: "2 older than 5m"}]})).status).toBe(200);
-    expect(f.sent).toEqual(["[mapae ops]\nFAIL hourly:pending-intents — 2 older than 5m"]);
-    // The collector stops reporting the item: it resolves instead of reminding forever.
-    f.clock.now += H; await f.ingest({kind: "hourly", items: []});
-    expect(f.sent.at(-1)).toBe("[mapae ops]\nRECOVERED hourly:pending-intents after 60m — no longer reported");
+    const optional = {name: "wallet-bootstrap-sponsor", ok: false, detail: "balance unreadable"};
+    expect((await f.ingest({kind: "hourly", items: [...healthyHourly, optional]})).status).toBe(200);
+    expect(f.sent).toEqual(["[mapae ops]\nFAIL hourly:wallet-bootstrap-sponsor — balance unreadable"]);
+    f.clock.now += H; await f.ingest({kind: "hourly", items: healthyHourly});
+    expect(f.sent.at(-1)).toBe("[mapae ops]\nRECOVERED hourly:wallet-bootstrap-sponsor after 60m — no longer reported");
 
     expect((await f.ingest({kind: "daily", day: "2026-10-12", snapshot: {toBlock: 7}})).status).toBe(400);
     expect((await f.ingest({kind: "daily", day: "2026-10-12", snapshot: snapshotFixture("2026-10-12")})).status).toBe(200);
     expect(f.db.query("SELECT kind, at FROM heartbeats ORDER BY kind").all()).toEqual([{kind: "daily", at: f.clock.now}, {kind: "hourly", at: f.clock.now}]);
 });
 
+test("a missing reconciliation check fails at first ingest and stays failed until explicitly healthy", async () => {
+    const f = fixture();
+    const missing = {kind: "hourly", items: healthyHourly.filter(i => i.name !== "full-reconciliation")};
+    expect((await f.ingest(missing)).status).toBe(200);
+    expect(f.sent).toEqual(["[mapae ops]\nFAIL hourly:full-reconciliation — missing from hourly report"]);
+    f.clock.now += H;
+    await f.ingest(missing);
+    expect(f.sent.at(-1)).toContain("STILL FAILING hourly:full-reconciliation");
+    f.clock.now += H;
+    await f.ingest({kind: "hourly", items: healthyHourly});
+    expect(f.sent.at(-1)).toBe("[mapae ops]\nRECOVERED hourly:full-reconciliation after 2h");
+    f.clock.now += H;
+    await f.ingest({kind: "hourly", items: []});
+    expect(f.sent.at(-1)?.split("\n").length).toBe(REQUIRED_HOURLY_ITEMS.length + 1);
+    expect(f.sent.at(-1)).toContain("FAIL hourly:pending-bindings");
+    expect(f.sent.at(-1)).toContain("FAIL hourly:unattributed-settlements");
+});
+
 test("a silent collector raises a heartbeat alert after 2h, and clears when it reports again", async () => {
     const f = fixture();
-    await f.ingest({kind: "hourly", items: []});
+    await f.ingest({kind: "hourly", items: healthyHourly});
     f.clock.now += 2 * H; await f.tick();
     expect(f.sent).toEqual([]);
     f.clock.now += 5 * 60_000; await f.tick();
     expect(f.sent).toEqual(["[mapae ops]\nFAIL collector-heartbeat-hourly — last hourly ingest 2h5m ago"]);
-    await f.ingest({kind: "hourly", items: []});
+    await f.ingest({kind: "hourly", items: healthyHourly});
     f.clock.now += 5 * 60_000; await f.tick();
     expect(f.sent.at(-1)).toContain("RECOVERED collector-heartbeat-hourly");
 });

@@ -4,14 +4,13 @@ import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {ROOT_AUTHORITY} from "@mapae/delegation/delegation-status";
 import {openStore} from "@mapae/store";
-import {parseIngest} from "@mapae/shared/ops-ingest";
+import {LEDGER_ITEMS, REQUIRED_HOURLY_ITEMS, parseIngest} from "@mapae/shared/ops-ingest";
 import {getAddress, keccak256, toHex, type Address} from "viem";
 import {loadCohort, loadDeployment} from "./addresses";
 import {parseConfig} from "./config";
 import {dailySnapshot, hourlyItems} from "./index";
 import {openMetricsDb, type ChainSource} from "./indexer";
 import {postIngest, type Fetch} from "./ingest";
-import {LEDGER_ITEMS} from "./ledger";
 
 const TOKEN = "t".repeat(40);
 const SIGNER = "0x5eA109EDC7E89b6A752032Aa2B6F1092e081E7eC";
@@ -86,7 +85,8 @@ test("hourly items: an unreadable ledger and an unreadable balance are failures,
 
     const broken = await hourlyItems(parseConfig(env({BOOTSTRAP_ADDRESS: `0x${"5".repeat(40)}`, FACILITATOR_STORE_PATH: join(dir, "absent.sqlite")})), Date.now(), async () => 10n ** 18n);
     expect(broken.find(i => i.name === "ledger-readable")).toEqual({name: "ledger-readable", ok: false, detail: "facilitator or seller store unreadable"});
-    // The same names every hour, readable or not: the Worker clears a failing item that goes missing.
+    // A complete report still distinguishes a read failure from a missing observation.
+    expect(items.map(i => i.name).sort()).toEqual([...REQUIRED_HOURLY_ITEMS, "wallet-bootstrap-sponsor"].sort());
     expect(broken.map(i => i.name).sort()).toEqual(items.map(i => i.name).sort());
     for (const name of LEDGER_ITEMS) expect(broken.find(i => i.name === name)).toEqual({name, ok: false, detail: "not measured: ledger unreadable"});
     expect(parseIngest({kind: "hourly", items: broken})).not.toBeNull();

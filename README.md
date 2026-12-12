@@ -11,7 +11,7 @@ GIWA, and Mapae pays the gas for account creation, settlement and revocation.
 [![Network: GIWA Sepolia](https://img.shields.io/badge/network-GIWA%20Sepolia-111827)](https://docs.giwa.io/giwa-chain/en/get-started/connect-to-giwa)
 ![x402 v2](https://img.shields.io/badge/x402-v2-635BFF)
 ![ERC-7710](https://img.shields.io/badge/delegation-ERC--7710-3C3C3D)
-![Tests](https://img.shields.io/badge/tests-2711%20TS%20%2B%2079%20Foundry-16A34A)
+![Tests](https://img.shields.io/badge/tests-2713%20TS%20%2B%2079%20Foundry-16A34A)
 
 **Mapae is not a symbol of unlimited authority. It is a proof of where authority
 ends.**
@@ -130,7 +130,7 @@ logging, storage, dependency-advisory and test-count checks, every TypeScript
 suite, the web and docs builds, and the Foundry suite. GitHub Actions runs it on
 every pull request and push to `main`.
 
-- Regression suite: **2711 TypeScript tests (1768 core packages and services + 51 MCP + 857 web + 35 docs)
+- Regression suite: **2713 TypeScript tests (1770 core packages and services + 51 MCP + 857 web + 35 docs)
   + 79 Foundry tests**, checked against the suites by `check:counts`.
 
 For release checks, install Chromium once and run the following from the root.

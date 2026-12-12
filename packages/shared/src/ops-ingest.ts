@@ -19,6 +19,11 @@ const ITEM_NAME = /^[a-z0-9][a-z0-9-]{0,47}$/;
 /** Printable, single-line: a detail ends up inside a Telegram message line. */
 const DETAIL = /^[^\x00-\x1f\x7f]*$/;
 
+/** Every hourly collector reports these checks, even when the ledgers are unreadable. */
+export const LEDGER_ITEMS = ["pending-intents", "settled-without-order", "order-settlement-mismatch", "unattributed-settlements",
+    "pending-bindings", "full-reconciliation", "settlement-errors-24h", "relayer-budget"] as const;
+export const REQUIRED_HOURLY_ITEMS = [...LEDGER_ITEMS, "ledger-readable", "wallet-facilitator-signer"] as const;
+
 /**
  * The journal's words for a redemption the delegation's own limits refused, and the label
  * each gets in a report. The facilitator writes them to `settlement_events.error_code`

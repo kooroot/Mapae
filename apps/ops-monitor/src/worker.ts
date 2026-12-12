@@ -12,7 +12,7 @@
  */
 import {alertMessage, heartbeatObservations, transition, type AlertRow, type Observation} from "./alerts";
 import {ConfigError, parseConfig, type Config, type Env} from "./config";
-import {MAX_INGEST_BYTES, parseDailySnapshot, parseIngest, type DailySnapshot} from "@mapae/shared/ops-ingest";
+import {MAX_INGEST_BYTES, REQUIRED_HOURLY_ITEMS, parseDailySnapshot, parseIngest, type DailySnapshot} from "@mapae/shared/ops-ingest";
 import {runProbes, type Fetcher, type ProbeCheck} from "./probes";
 import {secretEquals, bearerMatches} from "./secret";
 import {addDays, dailyReport, escapeHtml, weekEnding, weeklyReport} from "./report";
@@ -43,8 +43,7 @@ const notifier = (config: Config, deps: Deps) => async (text: string, html = fal
  * send fails, rows that carried a notification are not persisted, so the next tick sees
  * the same transition and tries again instead of believing the operator was told.
  */
-export async function applyObservations(db: D1Like, observations: Observation[], now: number, notify: (text: string) => Promise<boolean>): Promise<void> {
-    const previous = await loadAlerts(db);
+async function applyObservations(db: D1Like, previous: Map<string, AlertRow>, observations: Observation[], now: number, notify: (text: string) => Promise<boolean>): Promise<void> {
     const transitions = observations.map(o => transition(previous.get(o.name) ?? null, o, now));
     const message = alertMessage(transitions, previous, now);
     const delivered = message === null || await notify(message);
@@ -61,10 +60,10 @@ export async function runScheduled(env: Env, deps: Deps): Promise<void> {
     const config = parseConfig(env);
     const checks = await runProbes(deps.fetch, config.metricsKeys);
     const now = deps.now();
-    const [heartbeats, last] = await Promise.all([loadHeartbeats(env.DB), lastScheduledRun(env.DB)]);
+    const [heartbeats, last, previous] = await Promise.all([loadHeartbeats(env.DB), lastScheduledRun(env.DB), loadAlerts(env.DB)]);
     const observations = [...checks.map(probeObservation), ...heartbeatObservations(heartbeats, now)];
     if (last !== null) observations.push({name: "monitor-clock", ok: onTime(last, now), detail: `previous tick ${age(now - last)}`});
-    await applyObservations(env.DB, observations, now, notifier(config, deps));
+    await applyObservations(env.DB, previous, observations, now, notifier(config, deps));
     await recordScheduledRun(env.DB, deps.now());
 }
 
@@ -95,13 +94,19 @@ async function ingest(request: Request, env: Env, config: Config, deps: Deps, ct
         // collector-heartbeat alert a day later. The snapshot is what the ingest promises.
         ctx.waitUntil(sendReports(env.DB, payload.snapshot, now, notifier(config, deps)).catch(() => console.error("daily_report_failed")));
     } else {
-        const reported = new Set(payload.items.map(i => `${HOURLY_PREFIX}${i.name}`));
-        // An item the collector stopped sending would otherwise remind every hour forever.
-        const dropped = [...(await loadAlerts(env.DB)).values()]
-            .filter(row => row.name.startsWith(HOURLY_PREFIX) && !reported.has(row.name) && !row.ok)
+        // An incomplete report still carries useful observations. A missing required
+        // check must fail even on first ingest, and must never clear an open incident.
+        const reported = new Map(payload.items.map(i => [i.name, i]));
+        for (const name of REQUIRED_HOURLY_ITEMS) {
+            if (!reported.has(name)) reported.set(name, {name, ok: false, detail: "missing from hourly report"});
+        }
+        // Optional wallets can leave the collector configuration.
+        const previous = await loadAlerts(env.DB);
+        const dropped = [...previous.values()]
+            .filter(row => row.name.startsWith(HOURLY_PREFIX) && !reported.has(row.name.slice(HOURLY_PREFIX.length)) && !row.ok)
             .map((row): Observation => ({name: row.name, ok: true, detail: "no longer reported"}));
-        const observations = payload.items.map(i => ({...i, name: `${HOURLY_PREFIX}${i.name}`}));
-        await applyObservations(env.DB, [...observations, ...dropped], now, notifier(config, deps));
+        const observations = [...reported.values()].map(i => ({...i, name: `${HOURLY_PREFIX}${i.name}`}));
+        await applyObservations(env.DB, previous, [...observations, ...dropped], now, notifier(config, deps));
     }
     await recordHeartbeat(env.DB, payload.kind, now);
     return json(200, {ok: true});

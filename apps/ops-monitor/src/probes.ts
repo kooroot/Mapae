@@ -29,6 +29,8 @@ export const PROBE_TARGETS: readonly ProbeTarget[] = [
     {name: "studio", url: "https://app.mapae.io/ko", kind: "page", marker: "studio-shell"},
     {name: "marketplace", url: "https://marketplace.mapae.io/ko", kind: "page", marker: "mkt-workspace"},
     {name: "public-shops", url: "https://marketplace.mapae.io/api/marketplace/shops", kind: "shops"},
+    // The web directory filters fixtures itself, so it cannot verify the seller's own list.
+    {name: "seller-shops", url: "https://seller.mapae.io/marketplace/shops", kind: "shops"},
     {name: "faucet-page", url: "https://faucet.mapae.io/ko", kind: "page", marker: "fct-workspace"},
     {name: "docs", url: "https://docs.mapae.io/operations/seller-guide", kind: "page", marker: 'id="content" class="doc"'},
     ...searchFiles,
