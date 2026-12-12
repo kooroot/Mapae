@@ -67,7 +67,7 @@ export function ArcadeInvitation() {
     const title = guest ? GREETINGS[guest][locale] : t.title;
     return <aside className="arcade-invitation-widget" aria-label={t.region} data-minimized={minimized}>
         <a className="arcade-invitation" href={locale === "ko" ? "/ko/arcade" : "/arcade"}
-            aria-label={minimized ? t.label : `${title} — ${t.label}`} data-guest={guest} data-ready={ready}>
+            aria-label={minimized ? t.label : undefined} data-guest={guest} data-ready={ready}>
             <span className="arcade-invitation-art" aria-hidden="true">
                 {guest && <img className="arcade-invitation-friend" src={guardianAsset(guest, 256)} width={256} height={256} alt="" decoding="async" onLoad={() => setReady(true)} />}
             </span>

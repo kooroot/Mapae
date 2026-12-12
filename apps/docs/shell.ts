@@ -23,7 +23,7 @@ function sidebar(all: DocPage[], current: DocPage): string {
     let open = false;
 
     for (const page of all) {
-        if (page.section !== section) {
+        if (!open || page.section !== section) {
             if (open) out.push("</ul>");
             section = page.section;
             if (section) out.push(`<h2>${escapeHtml(section)}</h2>`);
@@ -77,7 +77,7 @@ export function renderPage(params: {
     const next = index >= 0 ? siblings[index + 1] : undefined;
     const counterpartSource = page.source === "README.md" ? "README.ko.md" : page.source === "README.ko.md" ? "README.md" : page.source.startsWith("tech/en/") ? page.source.replace("tech/en/", "tech/") : page.source.startsWith("tech/") ? page.source.replace("tech/", "tech/en/") : undefined;
     const counterpart = all.find(item => item.source === counterpartSource);
-    const localeLink = counterpart ? `<a href="/${counterpart.url}" lang="${counterpart.locale}" aria-label="${ko ? 'Read this page in English' : '이 문서 한국어로 읽기'}">${ko ? "English" : "한국어"}</a>` : "";
+    const localeLink = counterpart ? `<a href="/${counterpart.url}" lang="${counterpart.locale}" hreflang="${counterpart.locale}">${ko ? "English" : "한국어"}</a>` : "";
     const pageLink = (item: DocPage | undefined, label: string) => item ? `<a href="/${item.url}"><small>${label}</small><strong>${escapeHtml(item.title)}</strong></a>` : "<span></span>";
     const root = relativeRoot(page.url);
     const canonical = `${SITE_URL}/${page.url}`;
@@ -98,6 +98,7 @@ export function renderPage(params: {
 <link rel="icon" href="${root}favicon.ico" sizes="any">
 <link rel="icon" href="${root}favicon.png" type="image/png" sizes="192x192">
 <link rel="stylesheet" href="${root}assets/docs.css">
+<link rel="stylesheet" href="${root}assets/fonts/pretendard.css">
 </head>
 <body>
 <a class="skip" href="#content">${ko ? "본문으로 바로 가기" : "Skip to content"}</a>

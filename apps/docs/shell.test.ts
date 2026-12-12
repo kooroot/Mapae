@@ -10,6 +10,11 @@ test("reading navigation preserves the current chapter across languages and link
         const html = renderPage({page, all, body: "<h1>Errors</h1>", hasDiagram: false});
         const opposite = page.locale === "ko" ? "tech-english" : "tech";
         expect(html).toContain(`href="/${opposite}/03-error-model"`);
+        expect(html).toContain(page.locale === "ko" ? 'hreflang="en">English</a>' : 'hreflang="ko">한국어</a>');
+        const contents = html.split('<div id="docs-contents">')[1]!.split("</div>")[0]!;
+        expect(contents).toStartWith("<ul>");
+        expect(contents.match(/<li>/g)).toHaveLength(all.length);
+        expect(contents.replace(/<ul>[\s\S]*?<\/ul>/g, "")).not.toContain("<li>");
         const navigation = html.split('class="doc-pagination"')[1]!.split("</nav>")[0]!;
         const prefix = page.locale === "ko" ? "tech" : "tech-english";
         expect(navigation).toContain(`href="/${prefix}/02-payment-flows"`);
@@ -24,7 +29,7 @@ test("navigation escapes document names and does not invent missing translations
     const html = renderPage({page, all: all.map(p => p.url === page.url ? page : p), body: "<p>Guide</p>", hasDiagram: false});
     expect(html).not.toContain('<img src=x');
     expect(html).toContain('&lt;img');
-    expect(html).not.toContain('Read this page in English');
+    expect(html).not.toContain('hreflang=');
     expect(html).toContain('<details class="docs-nav">');
     expect(html).toContain('src="../../assets/navigation.js"');
 });

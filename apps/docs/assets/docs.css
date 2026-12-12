@@ -2,9 +2,18 @@
    Obsidian and bronze, the same identity as the landing and Studio — but a reading
    surface rather than a product one, so the palette is flatter and nothing animates. */
 
-@import url("./fonts.css");
+/* Load the local Pretendard subsets directly from the page alongside this
+   stylesheet. Latin code uses Plex Mono, Korean uses the body face. */
+@font-face {
+    font-family: "IBM Plex Mono";
+    src: url("./fonts/plex-mono-regular.woff2") format("woff2");
+    font-weight: 400 500;
+    font-display: swap;
+}
 
 :root {
+    --sans: "Pretendard Variable", system-ui, -apple-system, sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
     --ground: #0b0a09;
     --raised: #121110;
     --well: #171614;
