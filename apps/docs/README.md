@@ -59,7 +59,7 @@ bun run deploy:docs:legacy  # gitbook.mapae.io 리다이렉트 Worker 배포 (�
 
 ## 빌드 산출물
 
-- 페이지마다 `<url>/index.html` — 확장자 없는 주소가 리라이트 규칙 없이 풀린다.
+- 페이지마다 `<url>/index.html`을 생성한다. `drop-trailing-slash`로 끝에 슬래시가 없는 기본 주소와 사이트맵의 첫 요청이 200을 반환한다.
 - 페이지마다 `<url>.md`(루트는 `index.md`) — 상대 링크를 게시 주소로 바꾼 원문 마크다운.
 - `llms.txt` — 전체 페이지의 마크다운 주소 목록.
 - `_headers` — CSP는 `script-src 'self'`. Mermaid를 CDN 대신 설치된 패키지의 ESM entrypoint에서

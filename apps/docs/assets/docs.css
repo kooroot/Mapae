@@ -286,6 +286,10 @@ html[lang="ko"] body,
     line-height: 1.6;
 }
 
+.doc pre:focus-visible {
+    outline: 2px solid var(--text);
+    outline-offset: 2px;
+}
 .doc pre code {
     overflow-wrap: normal;
     padding: 0;

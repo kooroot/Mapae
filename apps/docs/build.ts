@@ -101,8 +101,7 @@ async function main(): Promise<void> {
         if (hasDiagram) diagrams += 1;
         searchIndex.push({title: page.title, url: `/${page.url}`, locale: page.locale, text: markdown.replace(/```[\s\S]*?```/g, " ").replace(/[#*_`|>]/g, " ").replace(/\s+/g, " ").trim()});
         // Directory-style output: `/tech/01-architecture` is a directory holding
-        // `index.html`, which is what makes the extensionless URL resolve without a
-        // rewrite rule — and what makes the eighteen paths identical to GitBook's.
+        // `index.html`. Wrangler serves it at the canonical slashless path.
         write(page.url === "" ? "index.html" : `${page.url}/index.html`,
             renderPage({page, all, body: html, hasDiagram}));
         // The same page as markdown, one `.md` past its URL. An agent reading the HTML has

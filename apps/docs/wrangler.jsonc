@@ -5,7 +5,7 @@
     "observability": {"enabled": true},
     "workers_dev": false,
     "preview_urls": false,
-    // No `main`: the book is eighteen files and a stylesheet, so there is nothing for a
+    // No `main`: the book is static HTML and assets, so there is nothing for a
     // Worker script to decide. Cloudflare serves the directory and runs no code — the
     // cheapest thing to operate and the hardest to break. The one thing that did need a
     // decision — forwarding the old `gitbook.mapae.io` host — lives in its own Worker
@@ -13,9 +13,8 @@
     "assets": {
         "directory": "./dist",
         // The published URLs are extensionless (`/tech/01-architecture`), and each is a
-        // directory holding `index.html`. This mode resolves that without a redirect, so
-        // the address a reader typed is the address they keep.
-        "html_handling": "auto-trailing-slash",
+        // directory holding `index.html`. Serve canonical links and sitemap URLs directly.
+        "html_handling": "drop-trailing-slash",
         "not_found_handling": "404-page"
     },
     "routes": [

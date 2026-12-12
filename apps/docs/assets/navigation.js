@@ -49,3 +49,12 @@ input.addEventListener('input', () => {
         }
     }, 150);
 });
+
+// Include horizontally scrolling code in the tab order only while it overflows.
+const codeOverflow = new ResizeObserver(entries => {
+    for (const {target} of entries) {
+        if (target.scrollWidth > target.clientWidth) target.tabIndex = 0;
+        else target.removeAttribute('tabindex');
+    }
+});
+document.querySelectorAll('.doc pre:not(.mermaid)').forEach(block => codeOverflow.observe(block));
