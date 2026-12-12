@@ -108,7 +108,7 @@ MockUSDC는 [`0xcfeb…e92`](https://sepolia-explorer.giwa.io/address/0xcfeb6947
 
 - [Bun](https://bun.sh/) 1.4.5
 - [Node.js](https://nodejs.org/) 24.24.0 (`.nvmrc` 참고)
-- [Foundry](https://book.getfoundry.sh/getting-started/installation)
+- [Foundry 1.10.1](https://book.getfoundry.sh/getting-started/installation)
 
 ### 설치와 검증
 
@@ -128,6 +128,17 @@ bun run check
 
 - 회귀 검증: **2706 TypeScript tests (핵심 패키지·서비스 1764 + MCP 51 + 웹 856 + 문서 35)
   + 78 Foundry tests**, `check:counts`가 실제 스위트와 대조합니다.
+
+운영 빌드를 확인할 때는 Chromium을 한 번 설치한 뒤 다음 명령을 실행합니다.
+
+```bash
+(cd apps/web && ./node_modules/.bin/playwright install --only-shell chromium)
+bun run check:release
+```
+
+네 사이트의 빌드와 배포 사전 검사, 한영 20개 페이지, 검색 파일, 로컬 D1 정리,
+브라우저 키로 Faucet에 돌아오는 과정과 Docs를 검증합니다. GitHub CI를 수동으로
+실행하면 공개 RPC에서 상태를 읽는 로컬 Anvil 포크에서 계정 생성·회수 대납도 검사합니다.
 
 ### 한도가 결제를 거절하는 것 보기
 

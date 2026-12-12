@@ -10,11 +10,19 @@ if (surface === 'landing') for (const locale of ['', '/ko']) {
     pages.push([`${locale}/arcade`, '.arc-room']);
     for (const section of ['guardians', 'outings', 'ranking', 'journal', 'wallet']) pages.push([`${locale}/arcade/${section}`, '.nft-arcade']);
 }
+const published = surface === 'landing' ? 'https://mapae.io' : `https://${surface}.mapae.io`;
+async function read(path) {
+    const response = await fetch(new URL(path, origin), {redirect: 'manual'});
+    assert.equal(response.status, 200, path);
+    return response.text();
+}
+assert.ok((await read('/robots.txt')).includes(`Sitemap: ${published}/sitemap.xml`));
+const links = [...(await read('/sitemap.xml')).matchAll(/<loc>([^<]+)<\/loc>/g)].map(match => match[1]);
+assert.deepEqual(links.sort(), pages.map(([path]) => published + path).sort());
+console.log('SEARCH_OK', surface, links.length);
 for (const [path, selector] of pages) {
     const url = new URL(path, origin);
-    const response = await fetch(url);
-    assert.equal(response.status, 200, url.href);
-    const html = await response.text();
+    const html = await read(path);
     assert.ok(html.slice(html.indexOf('<body')).includes(selector.slice(1)), `${path}: page content missing from SSR`);
     const head = html.slice(0, html.indexOf('</head>'));
     const links = [...head.matchAll(/<link\b[^>]*>/g)].map(([tag]) => tag).filter(tag => /rel="stylesheet"/.test(tag));

@@ -171,7 +171,7 @@ command runs from `apps/ops-monitor`. The steps keep each secret out of shell ar
    runs. A failing probe shows up within five minutes.
 
 To run it locally, copy `.dev.vars.example` to `.dev.vars`, then use `bun run dev` and
-`curl "http://localhost:8787/__scheduled?cron=*/5+*+*+*+*"`. With real values in
+`curl "http://localhost:8787/cdn-cgi/local/scheduled?cron=*/5+*+*+*+*"`. With real values in
 `.dev.vars`, that local run sends real Telegram messages.
 
 If the Worker later moves to `ops.mapae.io`, keep the `global_fetch_strictly_public`

@@ -1,0 +1,86 @@
+// Exercise the actual Worker artifacts. Wrangler and all browser traffic stay local.
+import assert from "node:assert/strict";
+import {execFileSync, spawn} from "node:child_process";
+import {cpSync, existsSync, mkdtempSync, readFileSync, rmSync} from "node:fs";
+import {tmpdir} from "node:os";
+import {join, resolve} from "node:path";
+import {stripVTControlCharacters} from "node:util";
+import {checkHandoff} from "./check-handoff.mjs";
+
+const web = resolve(import.meta.dirname, "..");
+const docs = resolve(web, "../docs");
+const temp = mkdtempSync(join(tmpdir(), "mapae-release-"));
+const wrangler = join(web, "node_modules/.bin/wrangler");
+const env = {
+    ...process.env, CI: "true", NO_COLOR: "1", WRANGLER_SEND_METRICS: "false",
+    VITE_BOOTSTRAP_URL: "https://facilitator.mapae.io",
+    VITE_REVOCATION_SUBMITTER_PUBLIC_URL: "https://facilitator.mapae.io",
+    VITE_DOCS_URL: "https://docs.mapae.io",
+};
+const run = (command, args, cwd = web) => execFileSync(command, args, {cwd, env, stdio: "inherit"});
+const workers = new Set();
+function stopWorkers() {
+    for (const child of workers) {
+        try {process.kill(-child.pid, "SIGTERM");} catch (e) {if (e.code !== "ESRCH") throw e;}
+    }
+    workers.clear();
+}
+for (const signal of ["SIGTERM", "SIGINT"]) process.once(signal, () => {stopWorkers(); process.exit(1);});
+
+async function preview(config, state) {
+    const args = ["dev", "--config", config, "--local", "--ip", "127.0.0.1", "--port", "0", "--inspector-port", "0", "--persist-to", state];
+    const child = spawn(wrangler, args, {cwd: temp, env, detached: true, stdio: ["ignore", "pipe", "pipe"]});
+    workers.add(child);
+    let log = "";
+    return new Promise((resolve, reject) => {
+        const fail = reason => {clearTimeout(timeout); reject(new Error(`${reason}\n${log}`));};
+        const timeout = setTimeout(() => fail("Worker startup timed out"), 60_000);
+        child.once("error", fail);
+        child.once("exit", code => {workers.delete(child); fail(`Wrangler exited with ${code}`);});
+        for (const stream of [child.stdout, child.stderr]) stream.on("data", chunk => {
+            log = (log + stripVTControlCharacters(chunk.toString())).slice(-8192);
+            const ready = log.match(/Ready on (http:\/\/127\.0\.0\.1:\d+)/);
+            if (ready) {clearTimeout(timeout); resolve(ready[1]);}
+        });
+    });
+}
+
+try {
+    let landing;
+    for (const site of ["landing", "app", "marketplace", "faucet"]) {
+        const output = join(web, "dist");
+        rmSync(output, {recursive: true, force: true});
+        run("bun", ["run", `build:${site}`]);
+        const bundle = join(output, "client/mapae.mcpb");
+        assert.equal(existsSync(bundle), site === "app");
+        assert.equal(existsSync(join(web, "public/mapae.mcpb")), false);
+        if (site === "app") assert.ok(readFileSync(bundle).equals(readFileSync(join(web, "../agent-mcp/mcpb/dist/mapae.mcpb"))));
+        run(wrangler, ["deploy", "--env", site, "--dry-run"]);
+        const dir = join(temp, site);
+        cpSync(output, dir, {recursive: true});
+        const config = join(dir, "server/wrangler.json"), state = join(dir, "state");
+        if (site === "landing") {
+            for (const file of ["schema/arcade.sql", "src/arcade/engagement/schema.sql"]) {
+                run(wrangler, ["d1", "execute", "ARCADE_DB", "--config", config, "--local", "--persist-to", state, "--file", join(web, file)], temp);
+            }
+        }
+        const origin = await preview(config, state);
+        run(process.execPath, ["scripts/check-loading.mjs", origin, site]);
+        if (site === "landing") {
+            landing = origin;
+            const health = origin + "/api/arcade/engagement/health";
+            assert.equal((await fetch(health)).status, 503);
+            assert.equal((await fetch(origin + "/cdn-cgi/local/scheduled?cron=17+15+*+*+*")).status, 200);
+            assert.equal((await fetch(health)).status, 200);
+            console.log("LOCAL_CLEANUP_OK");
+        }
+        if (site === "faucet") await checkHandoff(landing, origin);
+    }
+    run("bun", ["run", "build"], docs);
+    run(wrangler, ["deploy", "--dry-run"], docs);
+    const book = await preview(join(docs, "wrangler.jsonc"), join(temp, "docs-state"));
+    run(process.execPath, ["check-site.mjs", book], docs);
+} finally {
+    stopWorkers();
+    rmSync(temp, {recursive: true, force: true});
+}

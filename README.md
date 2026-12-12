@@ -111,7 +111,7 @@ failing transaction is sent. The negative-path suite below shows each refusal.
 
 - [Bun](https://bun.sh/) 1.4.5
 - [Node.js](https://nodejs.org/) 24.24.0 (see `.nvmrc`)
-- [Foundry](https://book.getfoundry.sh/getting-started/installation)
+- [Foundry 1.10.1](https://book.getfoundry.sh/getting-started/installation)
 
 ### Install and verify
 
@@ -132,6 +132,18 @@ every pull request and push to `main`.
 
 - Regression suite: **2706 TypeScript tests (1764 core packages and services + 51 MCP + 856 web + 35 docs)
   + 78 Foundry tests**, checked against the suites by `check:counts`.
+
+For release checks, install Chromium once and run the following from the root.
+
+```bash
+(cd apps/web && ./node_modules/.bin/playwright install --only-shell chromium)
+bun run check:release
+```
+
+This builds and dry-runs all four Workers, checks 20 localized pages, search files,
+local D1 cleanup, the browser-key handoff to the faucet and the Docs site.
+A manual GitHub CI run also exercises sponsored onboarding and revocation on
+local Anvil forks that read state from the public GIWA RPC.
 
 ### See the limits refuse a payment
 

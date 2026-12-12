@@ -70,6 +70,11 @@ bun run dev
 `build:app`만 빌드 마지막에 `dist/client/mapae.mcpb`를 만든다. 과거 빌드가 남긴
 `public/mapae.mcpb`가 있다면 생성된 파일을 제거한다. `deploy:*`도 각 빌드를 실행한다.
 
+배포 전에는 이 폴더에서 `./node_modules/.bin/playwright install --only-shell chromium`으로
+Chromium을 준비하고 저장소 루트에서 `bun run check:release`를 실행한다. 기존 `dist`를
+매번 비운 뒤 각각 빌드한다. 임시 D1에서 정리 전후의 상태를 확인하며 브라우저는 로컬
+Worker에만 연결한다. 테스트용 브라우저 키는 컨텍스트 종료와 함께 사라진다.
+
 ```bash
 # mapae.io
 bun run build:landing

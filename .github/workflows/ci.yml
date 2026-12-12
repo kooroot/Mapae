@@ -64,7 +64,9 @@ jobs:
         env:
           CI: "true"
           NO_COLOR: "1"
-        run: bun run check
+        run: |
+          bun run check
+          bun run check:copy
 
       - name: Run hermetic delegation negative paths
         env:
@@ -75,3 +77,33 @@ jobs:
 
       - name: Run hermetic settlement recovery
         run: bun run test:e2e:recovery
+
+      - name: Exercise the packed seller SDK under Node
+        working-directory: packages/seller
+        run: bun run smoke:node
+
+      - name: Run local Arcade settlement and recovery
+        working-directory: apps/arcade-service
+        run: bun run test:evm
+
+      - name: Install Chromium for the local Worker tests
+        working-directory: apps/web
+        run: ./node_modules/.bin/playwright install --with-deps --only-shell chromium
+
+      - name: Verify all four production builds, their handoff, local D1 cleanup and Docs
+        run: bun run check:release
+
+      - name: Package the scheduled monitor
+        working-directory: apps/ops-monitor
+        run: ./node_modules/.bin/wrangler deploy --dry-run
+
+      # Forks read public GIWA state. Keep external availability out of PR checks.
+      - name: Test sponsored onboarding on a local GIWA fork
+        if: github.event_name == 'workflow_dispatch'
+        working-directory: apps/delegation-lab
+        run: bun --no-env-file run bootstrap-e2e.ts
+
+      - name: Test sponsored revocation on a local GIWA fork
+        if: github.event_name == 'workflow_dispatch'
+        working-directory: apps/delegation-lab
+        run: bun --no-env-file run revocation-submitter-e2e.ts

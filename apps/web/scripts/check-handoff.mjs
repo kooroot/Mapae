@@ -1,0 +1,72 @@
+import assert from "node:assert/strict";
+import {chromium} from "playwright";
+
+// Keep the real origin boundaries, the built JS and the browser key. Every
+// browser request is intercepted. No live wallet, RPC, faucet or analytics.
+export async function checkHandoff(landing, faucet) {
+    const arcadeOrigin = "https://mapae.io";
+    const faucetOrigin = "https://faucet.mapae.io";
+    const local = new Map([[arcadeOrigin, landing], [faucetOrigin, faucet]]);
+    const status = {
+        siteKey: "test",
+        musdc: {enabled: true, targetBase: "1000000000", windowMs: 86_400_000, missions: ["x_follow_mapae"]},
+        eth: {enabled: true, amountWei: "500000000000000", windowMs: 604_800_000, missions: []},
+    };
+    const browser = await chromium.launch();
+    try {
+        for (const ko of [true, false]) {
+            const context = await browser.newContext({
+                serviceWorkers: "block", reducedMotion: "reduce", viewport: {width: ko ? 390 : 1440, height: 940},
+            });
+            const page = await context.newPage();
+            page.setDefaultTimeout(15_000);
+            const errors = [];
+            page.on("pageerror", error => errors.push(error.message));
+            await context.route("**/*", async route => {
+                const req = route.request();
+                const url = new URL(req.url());
+                const origin = local.get(url.origin);
+                if (!origin) return route.abort();
+                if (url.pathname === "/api/arcade/engagement") return route.fulfill({status: 202, json: {ok: true}});
+                if (url.pathname === "/api/faucet/status") return route.fulfill({json: status});
+                if (url.pathname === "/api/faucet/session") return route.fulfill({status: 401, json: {error: {code: "login_required"}}});
+                if (req.method() !== "GET" || url.pathname.startsWith("/api/")) return route.abort();
+                const response = await context.request.get(origin + url.pathname + url.search, {maxRedirects: 0});
+                await route.fulfill({response});
+            });
+            // Observe only the public address at the instant of navigation,
+            // before the faucet removes the fragment from browser history.
+            await page.addInitScript(() => {
+                window.arrivingOwner = new URLSearchParams(location.hash.slice(1)).get("owner");
+            });
+            const base = faucetOrigin + (ko ? "/ko" : "/");
+            async function verifyArrival(tab) {
+                await page.getByRole("button", {name: ko ? "아케이드에서 서명하고 로그인" : "Sign in from the Arcade"}).waitFor();
+                assert.equal(page.url(), base);
+                assert.equal((await page.locator('.fct-tab[data-active] strong').innerText()).toLowerCase(), tab);
+            }
+            let first;
+            for (const tab of ["eth", "musdc"]) {
+                await page.goto(base);
+                await page.getByRole("tab", {name: tab === "eth" ? /^ETH/ : /^mUSDC/}).click();
+                await page.getByRole("button", {name: ko ? "지갑 연결" : "Connect wallet", exact: true}).click();
+                await page.getByRole("button", {name: ko ? /설치 없이 바로 놀기/ : /Play without installing/}).click();
+                await verifyArrival(tab);
+                const owner = await page.evaluate(() => window.arrivingOwner);
+                assert.match(owner, /^0x[a-fA-F0-9]{40}$/);
+                if (first) assert.equal(owner, first, "reconnection replaced the Arcade browser key");
+                first = owner;
+                // A direct arrival from the separate app origin must work too.
+                await page.goto("about:blank");
+                const hash = new URLSearchParams({owner, arcade: "https://app.mapae.io", tab});
+                await page.goto(base + "#" + hash);
+                await verifyArrival(tab);
+                console.log("FAUCET_HANDOFF_OK", ko ? "ko" : "en", tab);
+            }
+            await page.close();
+            await context.unrouteAll({behavior: "wait"});
+            assert.deepEqual(errors, []);
+            await context.close();
+        }
+    } finally {await browser.close();}
+}
