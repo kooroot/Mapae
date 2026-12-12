@@ -1,5 +1,5 @@
 /**
- * The `/ingest` contract between apps/metrics-collector (sender, on the Mac mini) and
+ * The `/ingest` contract between apps/metrics-collector (sender) and
  * apps/ops-monitor (receiver, the Cloudflare Worker). One module both import, so a field
  * the collector adds and the Worker refuses is a type error or a failing test, not a
  * silent 400 at 3 a.m.

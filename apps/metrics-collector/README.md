@@ -1,7 +1,8 @@
 # metrics-collector
 
-Runs on the Mac mini under launchd. It reads the facilitator and seller stores
-read-only, indexes three Framework events from GIWA, and sends the results to the
+Run one collector where the authoritative seller and facilitator databases
+are available. The collector reads both stores in read-only mode, indexes
+three Framework events from GIWA, and sends the results to the
 `apps/ops-monitor` Worker at `POST /ingest`. It knows nothing about Telegram. The Worker
 is the only sender.
 
@@ -113,19 +114,19 @@ bun run index.ts daily
 bun test                                  # also part of the root `bun run test:ts`
 ```
 
-## launchd (operator approval required)
+## Scheduling
 
-`launchd/` holds the two agents. Like the other plists on the mini, they are handwritten
-with short lines and no DOCTYPE, because long pasted lines corrupted every generated
-version. Replace `USER` and the checkout path, then check each file with `plutil -lint`
-before you load it. A long command pasted into the mini's terminal wraps and breaks the
-same way, so every command below is short. If you skip that check and a placeholder is left in, `launchctl`
-reports only `Load failed: 5`.
-`StartCalendarInterval` uses the Mac's local time zone, so 00:30 means KST only if the
-mini is set to Seoul.
+Use the active service scheduler to run `hourly` every hour and `daily` at
+00:30 Asia/Seoul. Confirm the current jobs and their working directory first.
+A second collector will duplicate reports. Running either command with the
+production ingest URL and token sends data to the Worker and can trigger alerts.
 
-Run these from the repository root on the mini, one line at a time. The three `sed`
-lines replace the checkout path, the bun path and the home directory, in that order.
+## Local launchd setup on macOS
+
+Use the plists only when the collector itself runs on macOS and has the active
+stores mounted. A Mac used to administer a remote service does not need its own
+collector. The calendar interval uses the Mac's local time zone. The example
+below assumes Asia/Seoul. Replace every placeholder before loading either job.
 
 ```bash
 REPO=$(pwd); D=~/Library/LaunchAgents

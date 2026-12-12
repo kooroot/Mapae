@@ -6,11 +6,12 @@
  * that drifted is always the one paging you. Local-disk space stays in the CLI — a Worker
  * has no disk, and the remote server's disk is not something an outside probe can see.
  */
+import {isReleaseCheckShop} from "../../../packages/shared/src/marketplace";
 import {MOCK_USDC} from "../../../packages/shared/src/token";
 import {GIWA_SEPOLIA_CAIP2} from "../../../packages/shared/src/chain";
 import {parseFaucetStatus} from "../../../packages/delegation/src/faucet-policy";
 
-export type ProbeKind = "health" | "profile" | "ticket" | "faucet" | "page" | "robots" | "sitemap";
+export type ProbeKind = "health" | "shops" | "profile" | "ticket" | "faucet" | "page" | "robots" | "sitemap";
 interface ProbeTarget {name: string; url: string; kind: ProbeKind; marker?: string}
 const sites = ["landing", "app", "marketplace", "faucet", "docs"];
 const searchFiles = sites.flatMap((site): ProbeTarget[] => {
@@ -26,6 +27,7 @@ export const PROBE_TARGETS: readonly ProbeTarget[] = [
     {name: "landing", url: "https://mapae.io/ko", kind: "page", marker: "home-hero"},
     {name: "studio", url: "https://app.mapae.io/ko", kind: "page", marker: "studio-shell"},
     {name: "marketplace", url: "https://marketplace.mapae.io/ko", kind: "page", marker: "mkt-workspace"},
+    {name: "public-shops", url: "https://marketplace.mapae.io/api/marketplace/shops", kind: "shops"},
     {name: "faucet-page", url: "https://faucet.mapae.io/ko", kind: "page", marker: "fct-workspace"},
     {name: "docs", url: "https://docs.mapae.io/operations/seller-guide", kind: "page", marker: 'id="content" class="doc"'},
     ...searchFiles,
@@ -79,6 +81,8 @@ export function validProbe(kind: ProbeKind, response: Response, value: unknown, 
     // The profile endpoint must refuse an anonymous caller; a 200 here means private data is public.
     if (kind === "profile") return response.status === 401 && isRecord(value) && JSON.stringify(value.error) === '{"code":"login_required"}';
     if (!isRecord(value)) return false;
+    if (kind === "shops") return response.status === 200 && Array.isArray(value.shops) && value.shops.length > 0
+        && value.shops.every(shop => isRecord(shop) && typeof shop.slug === "string" && !!shop.slug && !isReleaseCheckShop(shop.slug));
     if (kind === "health") return response.status === 200 && value.ok === true;
     if (response.status !== 402 || !Array.isArray(value.accepts)) return false;
     return value.accepts.some(v => isRecord(v) && v.network === GIWA_SEPOLIA_CAIP2 && v.amount === "1000000"

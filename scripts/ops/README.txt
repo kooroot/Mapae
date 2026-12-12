@@ -1,13 +1,26 @@
-Mapae single-host operations tools
+Mapae operations tools
 
-All commands run from the repository root using the lockfile-pinned dependencies.
-Do not run a second funded facilitator instance to test these tools.
+Use the authorized management connection to reach the serving environment.
+Run store operations inside the active backend environment with the actual
+persistent volumes mounted. Confirm the running revision, executable or
+image, runtime version, service identity and absolute store paths first.
+A checkout on a management computer can have its own stale data. Do not
+start another funded facilitator, seller or collector for verification.
 
-READ-ONLY INVENTORY (run on the actual serving Mac)
+Commands below assume the repository root and the frozen lockfile.
+Run database checks against an identified store only. Never create a store
+or run a seed command to work around a missing production file.
+
+LOCAL MACOS INVENTORY
   python3 scripts/ops/inventory.py
-Lists launchd labels, selected paths, listeners and local disk space. It never
-prints EnvironmentVariables or process arguments. A missing service is not a
-reason to kill the listener. Resolve its actual system/gui domain first.
+This checks only the Mac executing it. It lists launchd service paths, listeners
+(including Faucet on 8084), free space and hashes of configured Bun, Node and
+cloudflared binaries. It never invokes a configured binary or prints its
+environment or arguments. A live PID must have runningFileConfirmed=true to
+associate the hash with a running process. A missing or false value is
+inconclusive. Never treat this output as evidence of a remote runtime.
+Use the active hosting environment's process or deployment information to
+verify the serving runtime and disk space.
 
 PUBLIC CHECK (may run on another existing computer, independently of the server)
   bun scripts/ops/check.ts
@@ -20,9 +33,9 @@ Optional operator metrics:
 The chmod-600 JSON file contains existing seller and facilitator metrics tokens:
   {"seller":"...", "facilitator":"..."}
 It checks remaining gas budget above 10% and <20% failed attempts (at least 20
-attempts). Rejected requests count as failed; this is an incident signal, not
-payment conversion. No notification is sent by this command. An independent
-monitor must alert on nonzero exit / missing scheduled heartbeat; a dead Mac
+attempts). This incident signal counts rejected requests as failed. The daily
+broadcast success rate uses a separate denominator. No notification is sent by this command. An independent
+monitor must alert on nonzero exit / missing scheduled heartbeat; a stopped host
 cannot report its own death. Test actual notification delivery separately.
 The primary monitor is apps/ops-monitor. A Cloudflare Worker runs every five
 minutes. It checks rendered pages and origin-specific robots and sitemaps as
@@ -31,12 +44,13 @@ A manual /status cannot keep this clock alive.
 
 .github/workflows/monitor.yml is an independent check. GitHub schedules it at
 :07 and :37 but the actual interval can be several hours. Check the run times
-when investigating gaps. This runner measures its own disk. Use the inventory
-on the serving Mac to verify local capacity. See apps/ops-monitor/README.md.
+when investigating gaps. Its browser check exercises both Faucet tabs in English
+and Korean with all API calls intercepted. This runner measures its own disk.
+See apps/ops-monitor/README.md.
 
 ENCRYPTED SQLITE SNAPSHOT
 Create a private 32-byte hex key file with openssl rand -hex 32 redirected into a
-new chmod-600 file. Keep a second copy of that key OFF the serving Mac, separate
+new chmod-600 file. Keep a second copy of that key OFF the serving host, separate
 from backup files. Never paste it into an issue, chat, log or shell argument.
   bun scripts/ops/backup.ts backup /absolute/service.sqlite /backup/new.enc /private/key
   bun scripts/ops/backup.ts drill /backup/new.enc /private/key

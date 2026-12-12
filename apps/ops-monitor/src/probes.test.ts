@@ -45,12 +45,13 @@ test("facilitator metrics are validated, not cast", () => {
     expect(metricsHealthy("seller", {orders: null})).toBe(false);
 });
 
-test("a redirect, foreign sitemap and empty SSR shell all fail even if the site responds", async () => {
+test("a redirect, a foreign sitemap, an empty SSR shell or a public QA shop fails the probe", async () => {
     const checks = await runProbes(async url => {
+        if (url.endsWith("/marketplace/shops")) return Response.json({shops: [{slug: "demo-cafe"}, {slug: "release-check-42"}]});
         if (url === "https://app.mapae.io/sitemap.xml") return healthyResponse("https://mapae.io/sitemap.xml");
         if (url === "https://marketplace.mapae.io/robots.txt") return new Response(null, {status: 307});
         if (url === "https://faucet.mapae.io/ko") return new Response("<html><head>fct-workspace</head><body></body></html>");
         return healthyResponse(url);
     });
-    expect(checks.filter(c => !c.ok).map(c => c.name).sort()).toEqual(["app-sitemap", "faucet-page", "marketplace-robots"]);
+    expect(checks.filter(c => !c.ok).map(c => c.name).sort()).toEqual(["app-sitemap", "faucet-page", "marketplace-robots", "public-shops"]);
 });

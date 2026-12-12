@@ -79,7 +79,7 @@ export type CollectorKind = (typeof COLLECTOR_KINDS)[number];
 export const HEARTBEAT_MAX_AGE_MS: Record<CollectorKind, number> = {hourly: 2 * 60 * 60_000, daily: 26 * 60 * 60_000};
 
 /**
- * The Mac mini cannot report its own death, so the Worker infers it from silence.
+ * A stopped collector cannot report a missed run. The Worker detects a missing heartbeat.
  *
  * A kind with no heartbeat at all yields no observation: before the collector's first
  * ingest there is nothing to be late against, and alerting from deploy time would page

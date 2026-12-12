@@ -4,6 +4,7 @@ export const ticket = {accepts: [{network: "eip155:91342", amount: "1000000", as
 export const healthyResponse = (url: string): Response => {
     if (url.endsWith("/health")) return Response.json({ok: true});
     if (url.endsWith("/profile/session")) return Response.json({error: {code: "login_required"}}, {status: 401});
+    if (url.endsWith("/marketplace/shops")) return Response.json({shops: [{slug: "demo-cafe"}]});
     if (url.endsWith("/stamp")) return Response.json(ticket, {status: 402});
     if (url.endsWith("/faucet/status")) return Response.json({
         musdc: {enabled: true, targetBase: "1000000000", windowMs: 86_400_000, missions: ["x_follow_mapae"]},

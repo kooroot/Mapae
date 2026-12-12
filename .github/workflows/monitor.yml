@@ -1,8 +1,7 @@
 name: Monitor
 
-# The public probes from a machine that is not the serving Mac, which cannot report its own
-# death. A red run is the alert: GitHub mails a failed scheduled run to whoever last changed
-# the cron below. Off the hour on purpose — scheduled runs at :00 queue the longest.
+# An independent check from outside the serving environment. GitHub can delay
+# scheduled runs. The five-minute Worker remains the primary monitor.
 on:
   schedule:
     - cron: "7,37 * * * *"
@@ -27,6 +26,12 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+
       - name: Set up Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
@@ -39,3 +44,9 @@ jobs:
         env:
           NO_COLOR: "1"
         run: bun scripts/ops/check.ts
+
+      - name: Check the live Arcade and Faucet handoff with stubbed APIs
+        working-directory: apps/web
+        run: |
+          ./node_modules/.bin/playwright install --with-deps --only-shell chromium
+          node scripts/check-handoff.mjs

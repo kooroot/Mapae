@@ -1,11 +1,11 @@
 /**
- * apps/metrics-collector — run by launchd on the Mac mini.
+ * apps/metrics-collector — one scheduled collector with read-only access to both ledgers.
  *
  *   bun run index.ts hourly   ledger invariants + funded-wallet balances → /ingest
  *   bun run index.ts daily    index the chain, compute the snapshot     → /ingest (+ file)
  *
  * It knows nothing about Telegram. The Worker is the only sender, so de-duplication and
- * the heartbeat judgement ("this Mac has gone quiet") live in one place, off this host.
+ * the heartbeat judgement ("the collector has gone quiet") live in one place, off this host.
  */
 import {mkdirSync, writeFileSync} from "node:fs";
 import {join} from "node:path";

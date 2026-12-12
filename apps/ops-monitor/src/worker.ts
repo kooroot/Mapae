@@ -2,12 +2,12 @@
  * apps/ops-monitor — the one place that decides and sends Mapae alerts.
  *
  *   scheduled (every 5 min)  public probes + collector heartbeats → alert state → Telegram
- *   POST /ingest             the Mac mini collector's hourly invariants and daily snapshot;
+ *   POST /ingest             the collector's hourly invariants and daily snapshot;
  *                            a daily one also sends the daily report, and the weekly once its Sunday is on file
  *   POST /telegram           bot webhook: /status, /report, /help from the allowed chat
  *
- * It runs outside the Mac mini on purpose: a dead host cannot report its own death, so
- * the Worker infers it from probes failing and heartbeats going quiet. And it is the only
+ * The Worker runs outside the backend and detects outages from failed probes
+ * and missing heartbeats. It is the only
  * holder of the bot token, so de-duplication and heartbeat judgement happen in one place.
  */
 import {alertMessage, heartbeatObservations, transition, type AlertRow, type Observation} from "./alerts";

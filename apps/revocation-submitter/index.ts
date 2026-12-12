@@ -219,7 +219,7 @@ if (relayer.address !== expectedRelayer) {
 }
 
 // Checked in *both* modes, because the relayer broadcasts `handleOps` in both. The
-// facilitator entry is the one that matters on the mini: the facilitator is a separate
+// facilitator entry matters across hosts. The facilitator is a separate
 // OS process settling payments from its own signer, so sharing that key here does not
 // stall a revocation — it stalls settlement, which is the outage nobody would attribute
 // to this service. The variables are optional so a host that runs only this service

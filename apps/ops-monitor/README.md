@@ -1,6 +1,6 @@
 # ops-monitor
 
-The Cloudflare Worker that watches Mapae from outside the Mac mini and talks to the
+The Cloudflare Worker that watches Mapae from outside the backend and talks to the
 operator over Telegram. It is the only holder of the bot token.
 
 | Entry | What it does |
@@ -41,7 +41,11 @@ so it stays under 4096 characters without being cut.
 This five-minute Worker is the primary monitor. It checks the rendered Arcade,
 Landing, Studio, Faucet, Marketplace and Docs pages as well as robots and sitemap
 responses on each host. A redirect or a sitemap for a different origin fails the
-check. The GitHub schedule is a best-effort independent check and can start late.
+check. An empty Marketplace directory or a release fixture in its first page
+also fails. The independent GitHub schedule can start late. It loads the
+published pages in Chromium to verify the Arcade browser-key handoff for both
+languages and token tabs. It intercepts every API request, never signs a
+message and keeps the disposable key only in the browser context.
 
 Only the cron writes `monitor_runs.completed_at`, after processing the results.
 `/status` reports that time without refreshing it. A missed interval longer than
@@ -125,8 +129,8 @@ command runs from `apps/ops-monitor`. The steps keep each secret out of shell ar
    (umask 077; openssl rand -hex 32 | tr -d '\n' > ~/.mapae/ops-telegram-webhook-secret)
    ```
 
-   The metrics collector on the Mac mini needs the same ingest token. Copy that file
-   there with `chmod 600`. Do not paste it into a chat.
+   The running collector needs the same ingest token. Provision it through the
+   existing secret store or a private file with mode `0600`. Keep it out of chat.
 
 4. **Create D1 and apply the schema.**
 
