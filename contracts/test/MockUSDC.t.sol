@@ -67,6 +67,29 @@ contract MockUSDCTest is Test {
                                HAPPY PATH
     //////////////////////////////////////////////////////////////*/
 
+    /// Keep typed payment authorizations aligned with packages/shared/src/token.ts.
+    function test_paymentDomainMatchesAdvertisedToken() public view {
+        (bytes1 fields, string memory name, string memory version, uint256 chainId, address verifying,,) =
+            token.eip712Domain();
+        assertEq(fields, bytes1(0x0f));
+        assertEq(name, "Mock USDC");
+        assertEq(version, "2");
+        assertEq(chainId, block.chainid);
+        assertEq(verifying, address(token));
+        assertEq(
+            token.DOMAIN_SEPARATOR(),
+            keccak256(
+                abi.encode(
+                    keccak256("EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)"),
+                    keccak256("Mock USDC"),
+                    keccak256("2"),
+                    block.chainid,
+                    address(token)
+                )
+            )
+        );
+    }
+
     /// @notice Relayer submits; payer never touches gas. This is the x402 settlement path.
     function test_transferWithAuthorization_settlesViaRelayer() public {
         bytes32 nonce = keccak256("n1");
