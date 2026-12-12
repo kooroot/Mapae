@@ -1,10 +1,9 @@
 import {afterEach, beforeEach, expect, test} from "bun:test";
-import {Database} from "bun:sqlite";
 import {mkdtempSync, rmSync, writeFileSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {ROOT_AUTHORITY} from "@mapae/delegation/delegation-status";
-import {SCHEMA_SQL} from "@mapae/store/schema";
+import {openStore} from "@mapae/store";
 import {parseIngest} from "@mapae/shared/ops-ingest";
 import {getAddress, keccak256, toHex, type Address} from "viem";
 import {loadCohort, loadDeployment} from "./addresses";
@@ -21,9 +20,7 @@ let dir: string;
 beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), "metrics-collector-"));
     for (const name of ["seller.sqlite", "facilitator.sqlite"]) {
-        const db = new Database(join(dir, name), {create: true});
-        db.exec(SCHEMA_SQL);
-        db.close();
+        openStore(join(dir, name)).close();
     }
 });
 afterEach(() => rmSync(dir, {recursive: true, force: true}));
@@ -36,6 +33,11 @@ const env = (over: Record<string, string> = {}) => ({
     METRICS_DB_PATH: ":memory:",
     FACILITATOR_SIGNER_ADDRESS: SIGNER,
     ...over,
+});
+
+test("the two service stores and collector state must use separate paths", () => {
+    expect(() => parseConfig(env({METRICS_DB_PATH: join(dir, "seller.sqlite")}))).toThrow("separate");
+    expect(() => parseConfig(env({SELLER_STORE_PATH: join(dir, "facilitator.sqlite")}))).toThrow("separate");
 });
 
 test("config refuses a cleartext ingest URL and a weak token without echoing it", () => {

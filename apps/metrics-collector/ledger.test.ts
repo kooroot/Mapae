@@ -4,7 +4,7 @@ import {Database} from "bun:sqlite";
 import {mkdtempSync, rmSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
-import {SCHEMA_SQL} from "@mapae/store/schema";
+import {openStore} from "@mapae/store";
 import {scheduledReconciliation, internalPayees, ledgerDaily, ledgerInvariants} from "./ledger";
 import {kstDayStart} from "./metrics";
 
@@ -17,9 +17,7 @@ beforeEach(() => {
     seller = join(dir, "seller.sqlite");
     facilitator = join(dir, "facilitator.sqlite");
     for (const path of [seller, facilitator]) {
-        const db = new Database(path, {create: true});
-        db.exec(SCHEMA_SQL);
-        db.close();
+        openStore(path).close();
     }
 });
 afterEach(() => rmSync(dir, {recursive: true, force: true}));

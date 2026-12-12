@@ -58,9 +58,11 @@ run covers every block since that deployment, about 1,000 calls per event at the
 span, plus a receipt and a block for every event found, and takes well over an hour on
 the public endpoint. An interrupted first run resumes at its cursor. Its cursor and decoded events
 are stored in `METRICS_DB_PATH`, keyed by `(txHash, logIndex)`. A repeated or interrupted
-run never counts an event twice. The file carries a schema version. A file at any other
-version is dropped and indexed again from the start block, because every row in it comes
-from the chain.
+run never counts an event twice. Use separate files for the seller, facilitator and
+collector. Create the private parent directory of `METRICS_DB_PATH` before the first
+run. Both modes reject unrelated tables and newer versions before changing the
+database. Only a recognized older chain index is rebuilt from the start block.
+The full reconciliation checkpoint is retained.
 
 If the finalized head has not reached the end of the measured KST day, the run fails
 instead of sending a short snapshot. No daily heartbeat arrives, and the Worker reports

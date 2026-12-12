@@ -971,10 +971,15 @@ function createPaymentIdentifiers(db: Database): PaymentIdentifiers {
 
 // ── Open ────────────────────────────────────────────────────────────────────────────
 
-function migrate(db: Database, path: string): void {
+function initializeSchema(db: Database, path: string): void {
     const version = db.query<{user_version: number}, []>("PRAGMA user_version").get();
     const current = version?.user_version ?? 0;
-    if (current === SCHEMA_VERSION) return;
+    if (current === SCHEMA_VERSION) {
+        const {n} = db.query<{n: number}, []>(`SELECT COUNT(*) AS n FROM sqlite_schema WHERE type='table'
+            AND name IN ('sellers','items','orders','payment_identifiers','settlement_intents','settlement_events','budget_days','payment_jobs','payment_runs')`).get()!;
+        if (n !== 9) throw new Error("Incomplete store schema. Stop and verify the selected database.");
+        return;
+    }
     if (current > SCHEMA_VERSION) {
         throw new Error(
             `store ${path} is schema version ${current}; this build supports up to ${SCHEMA_VERSION}`,
@@ -988,9 +993,12 @@ function migrate(db: Database, path: string): void {
             `store ${path} is schema version ${current}; this build creates version ${SCHEMA_VERSION} and does not migrate. Stop and verify your backup and matching service version before proceeding`,
         );
     }
-    // Version 0 is an empty file. Creation and the version stamp land together or not
-    // at all, so a crash mid-way leaves a file the next start treats as fresh.
+    // An unversioned file can already belong to another service. Check before
+    // changing its schema, version stamp or journal mode.
     db.transaction(() => {
+        if (db.query("SELECT 1 FROM sqlite_schema LIMIT 1").get()) {
+            throw new Error("Unversioned database is not empty. Check the store path.");
+        }
         db.exec(SCHEMA_SQL);
         db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
     })();
@@ -998,7 +1006,7 @@ function migrate(db: Database, path: string): void {
 
 /**
  * Open (creating if needed) the store at `path`, or an in-memory one for `":memory:"`.
- * Refuses a file written by a newer schema version rather than guessing at it.
+ * Existing files must have the current service schema.
  */
 export function openStore(path: string): MapaeStore {
     if (typeof path !== "string" || path.length === 0) {
@@ -1009,9 +1017,6 @@ export function openStore(path: string): MapaeStore {
     const db = new Database(path, {create: true, readwrite: true, strict: true});
     try {
         db.exec("PRAGMA foreign_keys = ON");
-        // WAL keeps a reader (an operator's sqlite3 shell) from blocking the service's
-        // writes; it is a property of the file, so it is set once and persists.
-        if (!inMemory) db.exec("PRAGMA journal_mode = WAL");
         // The transaction journal must reach disk before the network can accept a send.
         db.exec("PRAGMA synchronous = FULL");
         // The seed and the server open the same file. bun:sqlite's default is to fail a
@@ -1019,7 +1024,9 @@ export function openStore(path: string): MapaeStore {
         // settlement could refuse the order row after money moved; five seconds of
         // waiting is the difference between that and a ticket.
         if (!inMemory) db.exec("PRAGMA busy_timeout = 5000");
-        migrate(db, path);
+        initializeSchema(db, path);
+        // WAL persists on disk, so only set it after recognizing this store.
+        if (!inMemory) db.exec("PRAGMA journal_mode = WAL");
         // Bounded admission, first claim lookup, and the hourly reconciliation
         // use physical indexes on the existing v7 tables.
         db.exec(`CREATE INDEX IF NOT EXISTS payment_identifiers_pending

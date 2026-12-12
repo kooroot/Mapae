@@ -1,6 +1,6 @@
 import {test, expect} from "bun:test";
 import {Database} from "bun:sqlite";
-import {mkdtempSync, writeFileSync, readFileSync, rmSync, existsSync} from "node:fs";
+import {mkdtempSync, writeFileSync, readFileSync, rmSync, existsSync, linkSync} from "node:fs";
 import {join} from "node:path";
 import {tmpdir} from "node:os";
 import {backup, restoreDrill} from "./backup";
@@ -62,6 +62,25 @@ test("store readiness rejects closed or externally write-locked databases", () =
         store.probe(); store.close(); expect(() => store.probe()).toThrow();
     } finally {store.close(); blocker.close(); rmSync(directory, {recursive: true, force: true});}
 }, 10_000);
+test("a ledger cannot be reconciled against itself, a swapped marketplace store or an unknown version", async () => {
+    const directory = mkdtempSync(join(tmpdir(), "mapae-ops-files-"));
+    try {
+        const seller = join(directory, "seller.sqlite"), facilitator = join(directory, "facilitator.sqlite");
+        openStore(seller).close();
+        openStore(facilitator).close();
+        const alias = join(directory, "alias.sqlite");
+        linkSync(seller, alias);
+        await expect(reconcile(seller, alias)).rejects.toThrow("separate");
+        const catalog = new Database(seller);
+        catalog.exec("CREATE TABLE marketplace_shops (slug TEXT PRIMARY KEY)");
+        catalog.close();
+        await expect(reconcile(facilitator, seller)).rejects.toThrow("order");
+        const other = new Database(facilitator);
+        other.exec("PRAGMA user_version = 99");
+        other.close();
+        await expect(reconcile(seller, facilitator)).rejects.toThrow("version");
+    } finally {rmSync(directory, {recursive: true, force: true});}
+});
 test("reconciliation flags unresolved journal rows without writing or broadcasting", async () => {
     const directory = mkdtempSync(join(tmpdir(), "mapae-ops-test-"));
     const seller = join(directory, "seller.sqlite"), facilitator = join(directory, "facilitator.sqlite");

@@ -7,6 +7,7 @@ import {Database} from "bun:sqlite";
 import {budgetDay} from "@mapae/delegation/account-bootstrap";
 import type {IngestItem, LedgerMetrics} from "@mapae/shared/ops-ingest";
 import {reconcile} from "../../scripts/ops/reconcile";
+import {openMetricsDb} from "./indexer";
 import {percentile, type Window} from "./metrics";
 
 const DAY_MS = 86_400_000;
@@ -41,11 +42,8 @@ export const LEDGER_ITEMS = ["pending-intents", "settled-without-order", "order-
  * historical mismatch remains red until a new full audit clears it. The
  * collector writes only its own aggregate checkpoint, never the service DBs. */
 export async function scheduledReconciliation(paths: LedgerPaths, now: number) {
-    const db = new Database(paths.metrics, {create: true});
+    const db = openMetricsDb(paths.metrics);
     try {
-        if (db.query("SELECT 1 FROM sqlite_schema WHERE name IN ('orders', 'settlement_intents')").get()) {
-            throw new Error("METRICS_DB_PATH must be separate from the service databases");
-        }
         db.exec(`CREATE TABLE IF NOT EXISTS reconciliation (
             singleton INTEGER PRIMARY KEY CHECK(singleton = 1), at INTEGER NOT NULL,
             issues INTEGER NOT NULL, summary TEXT NOT NULL)`);

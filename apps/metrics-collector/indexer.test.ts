@@ -1,6 +1,7 @@
 import {Database} from "bun:sqlite";
 import {expect, test} from "bun:test";
-import {mkdtempSync, rmSync} from "node:fs";
+import {mkdtempSync, readFileSync, rmSync, symlinkSync} from "node:fs";
+import {openStore} from "@mapae/store";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {ROOT_AUTHORITY} from "@mapae/delegation/delegation-status";
@@ -104,6 +105,29 @@ test("re-running is idempotent: the cursor resumes, and a replayed range inserts
     const idle = fakeChain();
     expect((await indexChain(db, idle.source, start, SPAN)).chunks).toBe(0);
     expect(idle.receiptCalls()).toBe(0);
+});
+
+test("a daily run refuses a service store, an unrelated file and a newer metrics file before writing", () => {
+    const dir = mkdtempSync(join(tmpdir(), "metrics-owner-"));
+    try {
+        const store = join(dir, "ledger.sqlite");
+        openStore(store).close();
+        const alias = join(dir, "alias.sqlite");
+        symlinkSync(store, alias);
+        const other = join(dir, "other.sqlite");
+        const db = new Database(other, {create: true});
+        db.exec("CREATE TABLE unrelated (id INTEGER PRIMARY KEY)");
+        db.close();
+        const newer = join(dir, "newer.sqlite");
+        const future = openMetricsDb(newer);
+        future.exec("PRAGMA user_version=99");
+        future.close();
+        for (const path of [alias, other, newer]) {
+            const before = readFileSync(path);
+            expect(() => openMetricsDb(path)).toThrow("METRICS_DB_PATH");
+            expect(readFileSync(path)).toEqual(before);
+        }
+    } finally {rmSync(dir, {recursive: true, force: true});}
 });
 
 test("a metrics file from an older schema is rebuilt from the start block, and a current one is kept", async () => {

@@ -1,7 +1,7 @@
 import {afterEach, describe, expect, test} from "bun:test";
 import {Database} from "bun:sqlite";
 import {createHash} from "node:crypto";
-import {existsSync, mkdtempSync, rmSync} from "node:fs";
+import {existsSync, mkdtempSync, readFileSync, rmSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {
@@ -148,6 +148,22 @@ afterEach(() => {
 });
 
 describe("openStore", () => {
+    test("an unversioned database containing another service's tables is not an empty store", () => {
+        const path = join(tempDir(), "unrelated.sqlite");
+        const other = new Database(path);
+        other.exec("CREATE TABLE unrelated (id INTEGER PRIMARY KEY)");
+        other.close();
+        const before = readFileSync(path);
+        expect(() => open(path)).toThrow("not empty");
+        expect(readFileSync(path)).toEqual(before);
+        const wrong = new Database(path);
+        wrong.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
+        wrong.close();
+        const stamped = readFileSync(path);
+        expect(() => open(path)).toThrow("Incomplete store");
+        expect(readFileSync(path)).toEqual(stamped);
+    });
+
     test("creates the current schema version on a fresh file and leaves it alone on reopen", () => {
         const path = join(tempDir(), "store.sqlite");
         open(path).close();

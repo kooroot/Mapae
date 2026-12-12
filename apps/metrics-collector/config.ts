@@ -2,6 +2,7 @@
  * Environment, validated once. Secrets (the ingest token, a private RPC URL) are named in
  * errors and never echoed: an error message here ends up in launchd's stderr log.
  */
+import {resolve} from "node:path";
 import {giwaSepolia, isLoopbackHost, parseNodeRpcUrl} from "@mapae/shared/chain";
 import {INGEST_TOKEN_PATTERN} from "@mapae/shared/ops-ingest";
 import {getAddress, isAddress, type Address} from "viem";
@@ -85,12 +86,18 @@ export function parseConfig(env: Env): Config {
         if (address) wallets.push({role, address});
     }
     const extra = value(env, "METRICS_INTERNAL_ADDRESSES")?.split(",").map(s => s.trim()).filter(Boolean) ?? [];
+    const sellerStore = required(env, "SELLER_STORE_PATH");
+    const facilitatorStore = required(env, "FACILITATOR_STORE_PATH");
+    const metricsDb = required(env, "METRICS_DB_PATH");
+    if (new Set([sellerStore, facilitatorStore, metricsDb].map(path => resolve(path))).size !== 3) {
+        throw new Error("SELLER_STORE_PATH, FACILITATOR_STORE_PATH and METRICS_DB_PATH must be separate");
+    }
     return {
         ingestUrl: ingestUrl(required(env, "OPS_INGEST_URL")),
         ingestToken,
-        sellerStore: required(env, "SELLER_STORE_PATH"),
-        facilitatorStore: required(env, "FACILITATOR_STORE_PATH"),
-        metricsDb: required(env, "METRICS_DB_PATH"),
+        sellerStore,
+        facilitatorStore,
+        metricsDb,
         cohortFile: value(env, "METRICS_COHORT_FILE"),
         snapshotDir: value(env, "METRICS_SNAPSHOT_DIR"),
         rpcUrl: parseNodeRpcUrl(value(env, "GIWA_SEPOLIA_RPC_URL") ?? giwaSepolia.rpcUrls.default.http[0]),

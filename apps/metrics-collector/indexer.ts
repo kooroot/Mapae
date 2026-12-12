@@ -13,9 +13,8 @@ import {decodeEventLog, erc20Abi, getAddress, isAddress, type Address, type Hex}
 import type {ChainEvents} from "./metrics";
 
 /**
- * Bumped whenever the tables below change shape. A file at another version is dropped and
- * re-indexed from the start block rather than migrated: every row is derived from the
- * chain, so a rebuild loses nothing and a migration would only be a second way to be wrong.
+ * Bumped when the derived chain tables change shape. Only the collector's own
+ * index may be rebuilt. The reconciliation checkpoint survives a rebuild.
  */
 const SCHEMA_VERSION = 2;
 
@@ -89,13 +88,31 @@ export interface ChainSource {
 
 export function openMetricsDb(path: string): Database {
     const db = new Database(path, {create: true});
-    const {user_version: version} = db.query<{user_version: number}, []>("PRAGMA user_version").get()!;
-    if (version !== SCHEMA_VERSION) {
-        db.exec("DROP TABLE IF EXISTS cursor; DROP TABLE IF EXISTS chain_events;");
-        db.exec(SCHEMA);
-        db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
+    try {
+        db.exec("PRAGMA busy_timeout = 5000");
+        db.transaction(() => {
+            const {user_version: version} = db.query<{user_version: number}, []>("PRAGMA user_version").get()!;
+            const tables = new Set(db.query<{name: string}, []>(
+                "SELECT name FROM sqlite_schema WHERE type='table' AND name NOT GLOB 'sqlite_*'").all().map(row => row.name));
+            if (version > SCHEMA_VERSION || tables.has("cursor") !== tables.has("chain_events")
+                || (version !== 0 && !tables.has("cursor"))
+                || [...tables].some(name => !["cursor", "chain_events", "reconciliation"].includes(name))) {
+                throw new Error("METRICS_DB_PATH must be a separate collector database with a supported version");
+            }
+            if (version === SCHEMA_VERSION) return;
+            if (tables.has("cursor")) {
+                db.query("SELECT start_block, next_block FROM cursor LIMIT 0").all();
+                db.query("SELECT tx_hash, log_index, block_number, subject, tx_from FROM chain_events LIMIT 0").all();
+                db.exec("DROP TABLE cursor; DROP TABLE chain_events;");
+            }
+            db.exec(SCHEMA);
+            db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
+        }).immediate();
+        return db;
+    } catch (error) {
+        db.close();
+        throw error;
     }
-    return db;
 }
 
 /**

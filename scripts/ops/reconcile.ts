@@ -1,7 +1,8 @@
 import {Database} from "bun:sqlite";
+import {statSync} from "node:fs";
 import {isHash, createPublicClient, http} from "viem";
 import {giwaSepolia} from "../../packages/shared/src/chain";
-import {MAX_PENDING_IDENTIFIERS} from "../../packages/store/src/index";
+import {MAX_PENDING_IDENTIFIERS, SCHEMA_VERSION} from "../../packages/store/src/index";
 import {isReleaseCheckShop} from "../../packages/shared/src/marketplace";
 
 type Order = {payment_intent_id: string; tx_hash: string | null; payer: string; amount_base: string; seller_slug: string};
@@ -80,6 +81,8 @@ function directory(seller: Database) {
  * open intents and bindings, plus orders and terminal events in its window. */
 export async function reconcile(sellerFile: string, facilitatorFile: string, now = Date.now(),
     receipt?: (hash: string) => Promise<string>, profileFile?: string, sinceMs?: number) {
+    const a = statSync(sellerFile, {bigint: true}), b = statSync(facilitatorFile, {bigint: true});
+    if (a.dev === b.dev && a.ino === b.ino) throw new Error("Reconciliation requires separate seller and facilitator files");
     const seller = new Database(sellerFile, {readonly: true});
     let facilitator: Database | undefined;
     const issues: Issue[] = [];
@@ -91,6 +94,14 @@ export async function reconcile(sellerFile: string, facilitatorFile: string, now
         facilitator = new Database(facilitatorFile, {readonly: true});
         seller.exec("BEGIN");
         facilitator.exec("BEGIN");
+        for (const db of [seller, facilitator]) {
+            if (db.query<{user_version: number}, []>("PRAGMA user_version").get()?.user_version !== SCHEMA_VERSION) {
+                throw new Error("Unexpected service database version");
+            }
+        }
+        if (facilitator.query("SELECT 1 FROM sqlite_schema WHERE name='marketplace_shops'").get()) {
+            throw new Error("Check the order of the seller and facilitator files");
+        }
         const catalog = directory(seller);
         const byIntent = facilitator.query<Intent, [string]>(`${JOURNAL} WHERE i.payment_intent_id = ?`);
         const byOrder = seller.query<Order, [string]>(`${ORDERS} WHERE payment_intent_id = ?`);

@@ -36,9 +36,8 @@
  * `./faucet.ts`, a file of its own); a version-7 file that still has the table opens
  * unchanged and nothing reads it.
  *
- * A file written by an earlier build is refused rather than migrated (`index.ts`
- * `migrate`), which for an operator means: move the old store aside and re-seed. The
- * hosted-shop guide says so in the same words.
+ * A different schema version stops startup. Check the path, verified backup
+ * and matching build. Only disposable development databases can be re-seeded.
  */
 export const SCHEMA_VERSION = 7;
 
