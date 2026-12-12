@@ -10,8 +10,8 @@ import {
     isDelegationRevoked,
 } from "@mapae/delegation/revocation";
 import {redactUrls} from "@mapae/shared";
-import {encodeDelegations} from "@metamask/smart-accounts-kit/utils";
-import {useQuery} from "@tanstack/react-query";
+import {encodeDelegations, hashDelegation} from "@metamask/smart-accounts-kit/utils";
+import {skipToken, useQuery, useQueryClient} from "@tanstack/react-query";
 import {useMemo, useState} from "react";
 import {getAddress, isHash, type Hex} from "viem";
 import {useAccount, useSignTypedData} from "wagmi";
@@ -80,6 +80,7 @@ type RevokeProgress =
     | {phase: "submitting"}
     | {phase: "checking" | "pending" | "done"; transaction: string}
     | {phase: "failed"; reason: string};
+const IDLE = {phase: "idle"} as const;
 
 /**
  * The Studio's owner kill switch, carried by the sponsored public endpoint.
@@ -124,7 +125,15 @@ export function RevokeButton({
     // guard that cannot fire is worse than none.
     const {address: connected, chainId: connectedChainId} = useAccount();
     const {signTypedDataAsync} = useSignTypedData();
-    const [progress, setProgress] = useState<RevokeProgress>({phase: "idle"});
+    // The security tab unmounts while another tab or a fresh status read
+    // is open. Keep one operation per root in the page's existing memory
+    // cache. Neither the signed permission nor the operation is a cache key.
+    const client = useQueryClient();
+    const progressKey = ["revocation-progress", chain.id, hashDelegation(delegation)] as const;
+    const {data: progress = IDLE} = useQuery<RevokeProgress>({
+        queryKey: progressKey, queryFn: skipToken, gcTime: Infinity,
+    });
+    const setProgress = (next: RevokeProgress) => client.setQueryData(progressKey, next);
 
     // Code first, owner second: a payer nobody deployed yet is a successful read with a
     // verdict of its own, not a failed `owner()` to be diagnosed from an error class.
@@ -160,10 +169,13 @@ export function RevokeButton({
     }
 
     async function run(): Promise<void> {
-        if ("transaction" in progress) {
-            if (progress.phase === "pending") await checkReceipt(progress.transaction);
+        // A second control or a second click can run before React repaints.
+        const current = client.getQueryData<RevokeProgress>(progressKey) ?? IDLE;
+        if ("transaction" in current) {
+            if (current.phase === "pending") await checkReceipt(current.transaction);
             return;
         }
+        if (current.phase === "signing" || current.phase === "submitting") return;
         if (gate.kind !== "ready" || endpoint.kind !== "configured") return;
         try {
             setProgress({phase: "signing"});
@@ -193,7 +205,7 @@ export function RevokeButton({
                 },
                 locale,
             );
-            void checkReceipt(result.transaction ?? "");
+            void checkReceipt(result.transaction && isHash(result.transaction) ? result.transaction : "");
         } catch (error) {
             setProgress({phase: "failed", reason: faultLine(error, locale)});
         }

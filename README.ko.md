@@ -11,7 +11,7 @@
 [![Network: GIWA Sepolia](https://img.shields.io/badge/network-GIWA%20Sepolia-111827)](https://docs.giwa.io/giwa-chain/en/get-started/connect-to-giwa)
 ![x402 v2](https://img.shields.io/badge/x402-v2-635BFF)
 ![ERC-7710](https://img.shields.io/badge/delegation-ERC--7710-3C3C3D)
-![Tests](https://img.shields.io/badge/tests-2710%20TS%20%2B%2079%20Foundry-16A34A)
+![Tests](https://img.shields.io/badge/tests-2711%20TS%20%2B%2079%20Foundry-16A34A)
 
 **마패는 특권의 증표가 아니라 한계의 증표다.**
 
@@ -126,7 +126,7 @@ bun run check
 의존성 권고·테스트 수 검사, 모든 TypeScript 스위트, 웹과 문서 빌드, Foundry 스위트를
 실행합니다. GitHub Actions가 모든 PR과 `main` 푸시에서 이를 돌립니다.
 
-- 회귀 검증: **2710 TypeScript tests (핵심 패키지·서비스 1768 + MCP 51 + 웹 856 + 문서 35)
+- 회귀 검증: **2711 TypeScript tests (핵심 패키지·서비스 1768 + MCP 51 + 웹 857 + 문서 35)
   + 79 Foundry tests**, `check:counts`가 실제 스위트와 대조합니다.
 
 운영 빌드를 확인할 때는 Chromium을 한 번 설치한 뒤 다음 명령을 실행합니다.

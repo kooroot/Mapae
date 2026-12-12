@@ -385,10 +385,10 @@ function StudioBody() {
 
     const loadedState = useMemo(() => parsePermissionContext(loadedRaw), [loadedRaw]);
     const permission = loadedState.kind === "ok" ? loadedState : undefined;
-    const [confirmedContext, setConfirmedContext] = useState<string>();
+    const [confirmed, setConfirmed] = useState(() => new Set<DelegationStatus["delegationHash"]>());
     const read = useDelegationStatus(permission, refreshKey);
     // A confirmed on-chain revocation cannot be undone by a stale replica.
-    const status = read.kind === "ok" && permission && permission.context === confirmedContext
+    const status = read.kind === "ok" && confirmed.has(read.value.delegationHash)
         ? {kind: "ok" as const, value: {...read.value, revoked: true}} : read;
     const delegationHash =
         status.kind === "ok" ? status.value.delegationHash : undefined;
@@ -606,7 +606,7 @@ function StudioBody() {
                                 permission={permission}
                                 status={status.value}
                                 onRevoked={() => {
-                                    setConfirmedContext(permission.context);
+                                    setConfirmed(previous => new Set(previous).add(status.value.delegationHash));
                                     trackEngagement({event: "studio_revoked", locale});
                                 }}
                             />
