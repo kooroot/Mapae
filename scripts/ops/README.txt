@@ -41,6 +41,10 @@ The primary monitor is apps/ops-monitor. A Cloudflare Worker runs every five
 minutes. It checks rendered pages and origin-specific robots and sitemaps as
 well as APIs. Its GET /health fails after 15 minutes without a completed run.
 A manual /status cannot keep this clock alive.
+The engagement-cleanup probe fails when Landing's last successful daily
+retention batch is missing, older than 26 hours or read at least 500,000
+rows. Inspect arcade_engagement_cleanup on ARCADE_DB and the Landing cron
+logs before intervening. Probing the endpoint never runs retention.
 
 .github/workflows/monitor.yml is an independent check. GitHub schedules it at
 :07 and :37 but the actual interval can be several hours. Check the run times

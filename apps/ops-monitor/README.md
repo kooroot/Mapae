@@ -47,6 +47,12 @@ published pages in Chromium to verify the Arcade browser-key handoff for both
 languages and token tabs. It intercepts every API request, never signs a
 message and keeps the disposable key only in the browser context.
 
+The `engagement-cleanup` check reads `https://mapae.io/api/arcade/engagement/health`.
+Landing runs retention at 15:17 UTC daily. A missing run, a run older than
+26 hours or a batch reading at least 500,000 D1 rows fails this check. The
+public response exposes only `ok`. Inspect `arcade_engagement_cleanup` on the
+Arcade database for the last successful batch's time and read/write counts.
+
 Only the cron writes `monitor_runs.completed_at`, after processing the results.
 `/status` reports that time without refreshing it. A missed interval longer than
 15 minutes is reported on the next completed run. For an external check, require

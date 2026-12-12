@@ -24,6 +24,7 @@ const searchFiles = sites.flatMap((site): ProbeTarget[] => {
 
 export const PROBE_TARGETS: readonly ProbeTarget[] = [
     {name: "web", url: "https://mapae.io/ko/arcade", kind: "page", marker: "arc-room-cabinet"},
+    {name: "engagement-cleanup", url: "https://mapae.io/api/arcade/engagement/health", kind: "health"},
     {name: "landing", url: "https://mapae.io/ko", kind: "page", marker: "home-hero"},
     {name: "studio", url: "https://app.mapae.io/ko", kind: "page", marker: "studio-shell"},
     {name: "marketplace", url: "https://marketplace.mapae.io/ko", kind: "page", marker: "mkt-workspace"},
