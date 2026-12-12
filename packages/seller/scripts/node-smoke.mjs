@@ -8,7 +8,7 @@
 //   bun run smoke:node          (from packages/seller)
 //
 // Steps: `bun run build` → `npm pack` into a temp dir → `{"type":"module"}` project →
-// `npm install <tgz> hono viem` → `node server.mjs` (node-smoke-server.mjs, copied in): a
+// `npm install <tgz> <locked hono and viem>` → `node server.mjs` (node-smoke-server.mjs, copied in): a
 // node:http stub facilitator answering /supported with the GIWA ERC-7710 kind, a Hono app
 // with two paywalls (two different payTo) and the derived manifest, driven through
 // `app.request()`. Asserted there: an unpaid request answers 402 with the erc7710 offer
@@ -62,11 +62,13 @@ try {
         join(project, "package.json"),
         JSON.stringify({name: "mapae-seller-smoke", private: true, type: "module"}, null, 2),
     );
-    const registry = run("npm config get registry", "npm", ["config", "get", "registry"], project).trim();
+    // Exercise the exact peer versions tested by this checkout. Floating
+    // npm tags can cross the SDK's supported Hono major.
+    const peers = ["hono", "viem"].map(name => `${name}@${version(PACKAGE_DIR, name)}`);
     run(
-        `npm install ${packed[0].filename} hono viem (from ${registry})`,
+        `npm install ${packed[0].filename} ${peers.join(" ")}`,
         "npm",
-        ["install", "--no-audit", "--no-fund", "--loglevel=error", tarball, "hono", "viem", "typescript@5"],
+        ["install", "--ignore-scripts", "--strict-peer-deps", "--no-audit", "--no-fund", "--loglevel=error", tarball, ...peers, "typescript@5"],
         project,
     );
     console.log(

@@ -1565,6 +1565,21 @@ describe("mapaePaywall — payment-identifier 확장", () => {
         expect(restarted.seen.served).toBe(0);
     });
 
+    test("body-dependent methods are refused before offering or settling a payment", async () => {
+        const remote = facilitator();
+        const app = new Hono();
+        app.all("/paid", paywall({fetch: remote.fetch}), c => c.text("must not run"));
+        for (const method of ["POST", "PATCH", "PUT", "DELETE"]) {
+            const response = await app.request(RESOURCE, {
+                method, body: "custom order", headers: {[PAYMENT_SIGNATURE_HEADER]: paymentHeader()},
+            });
+            expect(response.status).toBe(405);
+            expect(response.headers.get("Allow")).toBe("GET, HEAD");
+            expect(response.headers.has(PAYMENT_RESPONSE_HEADER)).toBe(false);
+        }
+        expect(remote.paths()).toEqual([]);
+    });
+
     test("결제가 실린 HEAD는 정산하지 않고 오퍼로 답한다", async () => {
         const remote = facilitator();
         const {app, seen} = seller(paywall({fetch: remote.fetch}));
@@ -1658,8 +1673,19 @@ describe("memoryPaymentIdentifiers", () => {
         expect(await memory.first(OTHER)).toBeNull();
     });
 
+    test("memory refuses admission at capacity without dropping existing unresolved names", async () => {
+        const memory = memoryPaymentIdentifiers();
+        const claim = (n: number) => ({id: `claim-${n}`, fingerprint: "f", paymentIntentId: INTENT});
+        for (let i = 0; i < 5_000; i++) await memory.bind(claim(i));
+        expect(await memory.bind(claim(5_000))).toEqual({kind: "full"});
+        expect(await memory.bind(claim(0))).toEqual({kind: "new", created: false});
+        await memory.record({id: claim(0).id, payer: PAYER, transaction: TX});
+        expect(await memory.bind(claim(5_000))).toEqual({kind: "new", created: true});
+    });
+
     test("only a settlement makes room: requests that pay nothing never push a settled payment out", async () => {
         const memory = memoryPaymentIdentifiers();
+        await memory.bind({id: "pending", fingerprint: "f", paymentIntentId: OTHER});
         for (let n = 0; n < 100_000; n += 1) {
             await memory.bind({id: `paid-${n}`, fingerprint: "f", paymentIntentId: INTENT});
             await memory.record({id: `paid-${n}`, payer: PAYER, transaction: TX});
@@ -1676,6 +1702,7 @@ describe("memoryPaymentIdentifiers", () => {
         await memory.bind({id: "paid-next", fingerprint: "f", paymentIntentId: INTENT});
         await memory.record({id: "paid-next", payer: PAYER, transaction: TX});
         expect(await memory.bind({id: "paid-0", fingerprint: "f", paymentIntentId: INTENT})).toEqual({kind: "new", created: true});
+        expect(await memory.first(OTHER)).toBe("pending");
         expect((await memory.bind({id: "paid-1", fingerprint: "f", paymentIntentId: INTENT})).kind).toBe("settled");
     });
 });
@@ -1732,7 +1759,7 @@ describe("mapaeManifest — derived from the mounted paywalls", () => {
         return (await response.json()) as MapaeManifest;
     }
 
-    test("lists each paywall's method, path, price, description and own payTo, sorted by path then method; other routes are ignored", async () => {
+    test("lists chargeable GET routes and omits unsupported methods", async () => {
         expect(MAPAE_MANIFEST_PATH).toBe("/.well-known/mapae.json");
         const mapae = createMapae({facilitator: LOCAL_FACILITATOR, fetch: facilitator().fetch});
         const app = new Hono();
@@ -1765,7 +1792,6 @@ describe("mapaeManifest — derived from the mounted paywalls", () => {
             facilitator: LOCAL_FACILITATOR,
             endpoints: [
                 {method: "GET", path: "/reports", price: "0.10", description: "Report index", payTo: PAY_TO},
-                {method: "POST", path: "/reports", price: "2.50", description: "Custom report", payTo: OTHER_PAY_TO},
                 {method: "GET", path: "/reports/:id", price: "1.00", description: "One report", payTo: PAY_TO},
             ],
         });
@@ -1827,14 +1853,14 @@ describe("mapaeManifest — derived from the mounted paywalls", () => {
         expect((await app.request("http://seller.test/v1/docs/spec")).status).toBe(402);
     });
 
-    test("lists a paywall mounted with app.use on a wildcard as ALL on its pattern", async () => {
+    test("lists a paywall mounted with app.use on a wildcard as GET on its pattern", async () => {
         const mapae = createMapae({facilitator: LOCAL_FACILITATOR, fetch: facilitator().fetch});
         const app = new Hono();
         app.use("/api/*", mapae.paywall({payTo: PAY_TO, price: "0.01", description: "Any API call"}));
         app.get("/api/thing", (c) => c.text("thing"));
         app.get(MAPAE_MANIFEST_PATH, mapaeManifest({name: "Shop", app}));
         expect((await manifest(app)).endpoints).toEqual([
-            {method: "ALL", path: "/api/*", price: "0.01", description: "Any API call", payTo: PAY_TO},
+            {method: "GET", path: "/api/*", price: "0.01", description: "Any API call", payTo: PAY_TO},
         ]);
     });
 
@@ -1871,7 +1897,7 @@ describe("mapaeManifest — derived from the mounted paywalls", () => {
         app.get(MAPAE_MANIFEST_PATH, mapae.manifest({name: "Report shop", app, owner: OTHER_PAY_TO}));
         app.get("/reports/daily", sell("1.0", "  Daily report "), (c) => c.text("daily"));
         app.get("/reports/weekly", sell("10", "Weekly report"), (c) => c.text("weekly"));
-        // Each of these is a working paywall the marketplace does not list — the README says which and why.
+        // POST is omitted by the SDK. The marketplace filters the other five.
         app.get("/reports/:id", sell("1.00", "One report"), (c) => c.text("one"));
         app.post("/reports", sell("1.00", "Custom report"), (c) => c.text("made"));
         app.get("/cheap", sell("0.001", "Below the marketplace floor"), (c) => c.text("cheap"));
@@ -1888,7 +1914,7 @@ describe("mapaeManifest — derived from the mounted paywalls", () => {
                     {path: "/reports/daily", price: "1.00", description: "Daily report", payTo: PAY_TO},
                     {path: "/reports/weekly", price: "10.00", description: "Weekly report", payTo: PAY_TO},
                 ],
-                skipped: 6,
+                skipped: 5,
             },
         });
     });

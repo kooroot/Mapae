@@ -34,7 +34,7 @@ export function createPayments(store: MapaeStore, admissions: ArcadeStore, optio
         const identifiers: PaymentIdentifierBinding = {
             bind(input) {
                 const bound = store.paymentIdentifiers.bind({...input, at: Date.now()});
-                if (bound.kind === "new") return bound;
+                if (bound.kind === "new" || bound.kind === "full") return bound;
                 const receipt = (o: {payer: string; txHash: Hex | null}) => ({payer: getAddress(o.payer), ...(o.txHash ? {transaction: o.txHash} : {})});
                 if (bound.kind === "settled") return {kind: "settled", settled: receipt(bound.settled)};
                 return {kind: "conflict", reason: bound.reason, settled: bound.settled ? receipt(bound.settled) : null};

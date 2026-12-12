@@ -38,7 +38,12 @@ On Node, end with `serve({fetch: app.fetch, port: 3000})` from `@hono/node-serve
 the last line. Start it with your receiving address in the environment —
 `PAY_TO=0x… bun run server.ts` — and `curl -i localhost:3000/api/report` answers `402`.
 
-That is a complete paywall. A payment is settled before your handler runs, the same payment
+Charge only for **GET** resources identified by the URL, including its query. The handler
+must return the same purchase for the same intent. A HEAD request can inspect an offer.
+Other methods return 405 before pricing, binding or settlement. Put any non-payment
+write routes outside the paywall.
+
+A payment is settled before your handler runs, the same payment
 presented again under the same identifier is served without settling twice, and a settled payment's header — which
 anyone can rebuild from the chain — is refused unless it comes with the identifier the buyer
 first presented it under. Nothing to configure for that; see "Identifier bindings" for what
@@ -128,6 +133,8 @@ the intent, for you to reconcile).
 | status | meaning |
 |---|---|
 | `402` (no offer consumed) | no payment header — normal for humans and `curl` |
+| `405 method_not_allowed` | This route charges only for GET. HEAD is for offers. |
+| `503 payment_queue_full` | No new identifier can be admitted. The attempt stopped before verification. Existing ids remain available. |
 | `400 malformed_payment` | header is not a usable ERC-7710 payment, or carries a `payment-identifier` outside 16–128 characters of `[A-Za-z0-9_-]`. The receipt names `invalid_payload`, and names the payer only when the header itself parsed |
 | `409 payment_identifier_conflict` | this `payment-identifier` is bound to a different request, or to a leaf that has not settled; `detail` says which. Nothing was charged **for this request** and no offer is re-issued — a fresh id is how to pay |
 | `409 payment_identifier_settled` | same request, different leaf, and that id already settled; or the payment is bound to an earlier identifier, was already delivered, or was replayed with none. `detail` says which: `payment_intent`, `payment_bound_to_earlier_identifier`, `payment_already_delivered`, `replayed_without_identifier` or `replayed_under_new_identifier`. For `payment_intent` the receipt names the **stored** payer and hash, and for the two `replayed_*` details the hash the facilitator reported; the others name the payer this request claimed and no hash. Do not pay again: present the original header, under its original identifier, to be served what it bought. A request that overlaps another under the same identifier can get `replayed_under_new_identifier` too — present it again once the first has answered |
@@ -207,6 +214,7 @@ const paymentIdentifiers: PaymentIdentifierBinding = {
     // Bind the id to this request (fingerprint) and this payment (intent). Called before
     // anything is settled; it must be an atomic check-and-insert. Answer:
     //   no row for the id            → insert it, {kind: "new", created: true}
+    //   no space for a new id        → {kind: "full"}
     //   row with another fingerprint → {kind: "conflict", reason: "fingerprint", settled}
     //   row with another intent      → {kind: "conflict", reason: "payment_intent", settled}
     //   same row, already recorded   → {kind: "settled", settled: {payer, transaction?}}
@@ -232,12 +240,12 @@ order and — once settled — the payer and transaction hash. An optional fifth
 `delivered(paymentIntentId)`, is described above.
 
 `bind` runs before the facilitator does, so an attempt nobody verified claims a row too.
-The paywall calls `release(id)` for a row it created when the attempt ends with nobody
-charged, so refused requests leave nothing behind; what stays unsettled is a payment whose
-outcome is unknown, and its buyer needs that row to be served. Prune unsettled rows only
-after a long time. Dropping a settled row costs that buyer's retry and the copy protection
-a held row gives, so keep those. `first(intent)` answers by insertion order, not
-by a date a caller supplied.
+The paywall releases new rows after a definite refusal. Keep unresolved rows until the
+original payment has been reconciled against the facilitator journal and receipts. Age
+and volume cannot establish that a charge failed. The hosted store and memory provider
+both stop admitting **new** ids at 5,000 pending payments. Existing claims can still be
+retried. Each durable binding must keep the first id by insertion order and its confirmed
+result. Monitor pending count and oldest timestamp. Do not log buyer identifiers.
 
 ### `mapae.manifest({name, app, owner?})` · `mapaeManifest({name, app, owner?, facilitator?})`
 
@@ -253,11 +261,9 @@ Serves, at `GET /.well-known/mapae.json`:
  ]}
 ```
 
-`endpoints` is read off `app.routes`: every paywall this package made, wherever it is
-mounted — directly, under `app.basePath()`, inside a sub-app joined with `app.route()`, or
-with `app.use("/api/*", …)` (listed as method `ALL` on that pattern) — each with its own
-`payTo`. A route that is not paywalled is not listed, and a paywall cannot be left out.
-Sorted by path, then method. The app is read on the first request to the manifest, after
+`endpoints` lists chargeable GET routes from `app.routes`, sorted by path. A paywall
+mounted with `app.use("/api/*", …)` describes GET on that pattern. Other methods
+are omitted. Each route has its own `payTo`. The app is read on the first request to the manifest, after
 every route has been mounted in whichever order you wrote them, and the result is kept:
 Hono refuses a new route once the first request has been matched, so what that request saw
 is what the server has. Prices, addresses and descriptions are validated when the paywall
@@ -282,7 +288,7 @@ keeps at most 30, and only those that are:
 
 | | |
 |---|---|
-| method | `GET` exactly — not `POST`, not the `ALL` of an `app.use()` paywall |
+| method | `GET` on a concrete path |
 | path | concrete: no `:param`, no `*`, only letters, digits and `. _ ~ -` between slashes, at most 200 characters |
 | price | `0.01` to `10.00` |
 | description | one line of 1 to 200 visible characters — no line break, tab, zero-width or bidi control character |

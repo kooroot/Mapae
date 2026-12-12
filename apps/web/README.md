@@ -13,46 +13,38 @@
 확인할 수 있다.
 
 Mapae Arcade는 `/ko/arcade`(한국어), `/arcade`(영어)에서 제공한다.
-지갑 연결 → 로그인 메시지 서명 → 내 캐릭터 불러오기/직접 생성 → GIWA 용돈 승인 → 에이전트 외출 순서다.
-캐릭터 자동 생성·데모 잔액·코인 충전 기능은 없고, 직접 연습은 생성한 캐릭터로 무료 이용한다.
-캐릭터·외형·설정·최고 기록·외출/연습 기록은 지갑 소유자 주소를 기준으로 Cloudflare D1에
-저장한다. 두 웹 Worker는 같은 `ARCADE_DB`를 사용한다. 소리·화면 흔들림·현재 선택만
-기기별 설정이다. 기존 모바일 기록은 해당 브라우저에서 처음 로그인할 때 합치며,
-서버 저장 확인 전에는 원본을 지우지 않는다. 이후 다른 기기에서 같은 지갑으로 로그인하면 이어진다.
+수호신 NFT와 외출 기록은 로그인한 지갑의 프로필 API에서 조회한다.
+`/api/arcade/profile/challenge`와 `/login`은 SIWE 서명을 검증한다. 7일 세션은
+Secure/HttpOnly/SameSite 쿠키에 담고 D1에는 토큰 해시를 보관한다. `/session`,
+`/logout`, `/guardians`, `/outings`가 현재 프로필 경로다. 로그인 서명과 결제 위임은 별개다.
 
-`/api/arcade/profile/challenge` → `/login`은 5분짜리 일회용 SIWE 메시지와
-현재 EOA 소유자 서명을 검증한다. 7일 세션은 Secure/HttpOnly/SameSite 쿠키로 유지하며
-DB에는 토큰 해시만 저장한다. `/profile` GET/PUT은 로그인 지갑과 요청 지갑의 일치를
-확인하고, revision 조건부 저장과 3방향 병합으로 동시 편집의 덮어쓰기를 막는다.
-화면 복귀·재연결·30초 주기에 새 기록을 확인한다. 실패한 저장은 기기 복구 초안에 보관한다.
-같은 항목의 편집 충돌은 사용자에게 알리고, 서버 기록을 선택하기 전 별도 초안을 보존한다.
-게임 점수는 개인 기록이며 서버 검증 랭킹이나 결제 증명이 아니다.
-로그인 서명은 결제 위임과 별개다. 에이전트 비밀키·위임 서명·가짜 잔액은 프로필에 저장하지 않는다.
+네 Worker가 같은 `ARCADE_DB`를 사용한다. Landing과 App에서 아케이드 프로필·랭킹·공유와
+참여 이벤트를 처리한다. Faucet은 `/api/faucet/*`과 `/api/arcade/engagement`만,
+Marketplace는 `/api/marketplace/*`만 처리한다. 만료 데이터 정리는 Landing에서만
+매일 15:17 UTC에 실행한다. 이벤트를 수집할 때는 전체 정리 작업을 실행하지 않는다.
 
-최초 DB 설정은 `apps/web`에서 아래 스키마를 적용한 뒤 배포한다. 기존 프로필은 보존한다.
+새 D1은 `apps/web`에서 기본 스키마와 참여 이벤트 스키마를 모두 적용한다.
+`wrangler.jsonc`에서 네 환경의 DB UUID가 같은지 확인한 뒤 운영 DB에 한 번만 적용한다.
 
 ```bash
 bunx wrangler d1 execute ARCADE_DB --local --file schema/arcade.sql
-# 운영 초기 설정: 두 Worker가 동일한 D1 UUID를 바인딩해야 한다.
+bunx wrangler d1 execute ARCADE_DB --local --file src/arcade/engagement/schema.sql
 bunx wrangler d1 execute ARCADE_DB --env landing --remote --file schema/arcade.sql
+bunx wrangler d1 execute ARCADE_DB --env landing --remote --file src/arcade/engagement/schema.sql
 ```
+
 게임·결제 구현은 `src/arcade/`, 판매 입장권 등록은
 `apps/delegated-seller/seed-arcade.ts`에서 관리한다.
 아케이드 이미지 에셋은 별도 공개 저장소
 [Mapae-arcade-asset](https://github.com/kooroot/Mapae-arcade-asset)에서 관리한다.
-웹을 빌드하거나 배포하기 전에 메인 저장소의 상위 디렉터리에서 두 저장소를 나란히
-두고 다음 명령으로 복사한다. 에셋 저장소의 `.git`은 웹의 `public/`에 넣지 않는다.
+저장소 루트에서 CI와 같은 에셋 커밋을 준비한다. 새 체크아웃을 기준으로 한다.
 
 ```bash
-test -d ../Mapae-arcade-asset/.git || git clone https://github.com/kooroot/Mapae-arcade-asset.git ../Mapae-arcade-asset
-git -C ../Mapae-arcade-asset pull --ff-only origin main
-(cd ../Mapae-arcade-asset && shasum -a 256 -c SHA256SUMS)
-mkdir -p apps/web/public/arcade
-rsync -a ../Mapae-arcade-asset/arcade/ apps/web/public/arcade/
-test -f apps/web/public/arcade/lobby-scene.webp
+git clone https://github.com/kooroot/Mapae-arcade-asset.git ../Mapae-arcade-asset
+git -C ../Mapae-arcade-asset checkout --detach 17811d4513458c7e86cddbd7f00b0c55289b54fb
+bun scripts/sync-arcade-assets.ts
+cd apps/web
 ```
-
-같은 일을 `bun scripts/sync-arcade-assets.ts` 한 줄로도 할 수 있다. 이 스크립트는 `.claude/worktrees` 아래 연결 워크트리에서도 메인 체크아웃 옆의 에셋 저장소를 찾고, `SHA256SUMS`를 검증한 뒤 `arcade/`만 복사한다.
 
 CI는 `.github/workflows/ci.yml`에 고정한 에셋 커밋을 내려받아 `SHA256SUMS`를
 검증하고 이미지 디렉터리만 복사한 뒤 전체 검사를 실행한다. 새 에셋을 적용할 때는
@@ -62,7 +54,11 @@ CI는 `.github/workflows/ci.yml`에 고정한 에셋 커밋을 내려받아 `SHA
 bun run dev
 ```
 
-프로덕션 빌드와 배포는 표면을 반드시 명시한다.
+운영 빌드에는 `.env.example`의 두 공개 후원 주소가 필요하다. Landing과 App은
+`VITE_BOOTSTRAP_URL`과 `VITE_REVOCATION_SUBMITTER_PUBLIC_URL`이
+`https://facilitator.mapae.io`인지 검사한다. 운영 빌드에는 개인 키나 전용 RPC를 넣지 않는다.
+`build:app`만 빌드 마지막에 `dist/client/mapae.mcpb`를 만든다. 과거 빌드가 남긴
+`public/mapae.mcpb`가 있다면 생성된 파일을 제거한다. `deploy:*`도 각 빌드를 실행한다.
 
 ```bash
 # mapae.io

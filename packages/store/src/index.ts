@@ -253,34 +253,17 @@ export interface RecordedPayment {
     txHash: HexString | null;
 }
 
+/** Existing ids keep their place even when the unresolved queue is full. */
+export const MAX_PENDING_IDENTIFIERS = 5_000;
+
 export type PaymentIdentifierBindResult =
+    | {kind: "full"}
     /** `created` is false when an earlier attempt had already put the row on file. */
     | {kind: "new"; created: boolean}
     | {kind: "settled"; settled: RecordedPayment}
     | ({kind: "conflict"} & PaymentIdentifierRefusal);
 
-/**
- * How many unsettled bindings are kept, and how long. Both bounds apply, exactly as
- * {@link LedgerRetention} applies both of its: rows bound before the cutoff go, and of
- * what remains only the newest `keepUnsettled` stay. The cutoff is the caller's — the
- * store never reads the clock.
- */
-export interface PaymentIdentifierRetention {
-    /** Epoch milliseconds; an **unsettled** row bound before this is dropped. */
-    unsettledBefore: number;
-    /** The most unsettled rows left on file, newest bound first. */
-    keepUnsettled: number;
-}
-
-/**
- * The x402 `payment-identifier` bindings on disk.
- *
- * Structurally the `PaymentIdentifierBinding` that `@mapae/seller`'s paywall takes, except
- * for the timestamps and {@link PaymentIdentifiers.prune}: nothing here reads the clock, so
- * the caller dates the row, and the paywall has no business deciding how long a file keeps
- * what it wrote. A guard that dies with the process is not a guard — this is why the
- * extension is stored at all.
- */
+/** Durable x402 bindings. Only a definite no-charge result permits release. */
 export interface PaymentIdentifiers {
     /**
      * Claim `id` for this request, or say why it cannot be claimed.
@@ -290,10 +273,9 @@ export interface PaymentIdentifiers {
      * instead of settling again. `conflict` means the identifier is on file against a
      * different request or a different leaf.
      *
-     * A row that is bound but not settled answers `new` again: the earlier attempt did not
-     * move money, so the buyer may retry under the same identifier — and because the leaf
-     * is identical, the facilitator's own intent journal is what stops that round from
-     * paying twice.
+     * An unresolved row returns created:false for the same intent. Only the
+     * facilitator journal can tell whether that payment has moved money.
+     * A full queue refuses new ids before verification or settlement.
      */
     bind(payment: {
         id: string;
@@ -313,31 +295,14 @@ export interface PaymentIdentifiers {
      */
     firstFor(paymentIntentId: HexString): {id: string; settled: boolean} | null;
     /**
-     * Drop an **unsettled** binding. For the caller that just created it and then learned
-     * that the attempt charged nobody: a row is written before anyone checks a signature,
-     * and if refused attempts stayed on file a flood of them would push a real buyer's
-     * in-flight binding out through {@link PaymentIdentifiers.prune}'s count bound. A
-     * settled row is never touched.
+     * Release only an attempt known to have charged nobody. A settled row
+     * is never touched. Neither age nor load proves a payment failed.
      */
     release(id: string): void;
     /** Write the settled half. Only after the transfer is confirmed; never before. */
     record(settlement: {id: string; payer: HexString; txHash?: HexString | null; at: number}): void;
-    /**
-     * Drop unsettled bindings beyond the retention and return how many went.
-     *
-     * A row is written **before** the facilitator is asked anything, so every request that
-     * reaches a priced route with a well-formed identifier claims one — including the ones
-     * no signature ever backed. Without this the file would grow with refusals, which is
-     * the same unbounded growth {@link Ledger.prune} exists to stop; there the sentence is
-     * "a refusal charged nobody, so it is the one outcome something outside the store can
-     * bound", and an unsettled binding is that same refusal seen from this table.
-     *
-     * Settled rows are never touched. They are the durable replay guard: dropping one
-     * turns a buyer's second presentation of a paid header back into a settlement attempt,
-     * and the only thing standing between that and a second charge would be the leaf's
-     * one-shot allowance on chain.
-     */
-    prune(retention: PaymentIdentifierRetention): number;
+    /** Aggregate only. Neither the id nor the fingerprint belongs in monitoring. */
+    pending(): {count: number; oldestAt: number | null};
 }
 
 export interface MapaeStore {
@@ -919,9 +884,20 @@ function settledHalf(row: PaymentIdentifierDbRow): RecordedPayment | null {
 }
 
 function createPaymentIdentifiers(db: Database): PaymentIdentifiers {
+    // These indexes keep the admission check independent of settled history
+    // and make firstFor use insertion order within one intent.
+    db.exec(`CREATE INDEX IF NOT EXISTS payment_identifiers_pending
+        ON payment_identifiers (bound_at) WHERE settled_at IS NULL;
+        CREATE INDEX IF NOT EXISTS payment_identifiers_intent
+        ON payment_identifiers (payment_intent_id);`);
+    const pending = db.query<{count: number; oldestAt: number | null}, []>(
+        `SELECT COUNT(*) AS count, MIN(bound_at) AS oldestAt FROM payment_identifiers WHERE settled_at IS NULL`,
+    );
+    // The limit and insert share one SQLite statement, including across processes.
     const insert = db.query<PaymentIdentifierDbRow, Params>(
         `INSERT INTO payment_identifiers (id, fingerprint, payment_intent_id, bound_at)
-         VALUES ($id, $fingerprint, $paymentIntentId, $at)
+         SELECT $id, $fingerprint, $paymentIntentId, $at
+         WHERE (SELECT COUNT(*) FROM payment_identifiers WHERE settled_at IS NULL) < $limit
          ON CONFLICT (id) DO NOTHING
          RETURNING *`,
     );
@@ -942,44 +918,21 @@ function createPaymentIdentifiers(db: Database): PaymentIdentifiers {
         `UPDATE payment_identifiers SET payer = $payer, tx_hash = $txHash, settled_at = $at
          WHERE id = $id AND settled_at IS NULL`,
     );
-    // Both deletes name `settled_at IS NULL` first: a settled row is the replay guard and
-    // never a prune candidate. `bound_at` is what orders them, which is the query the
-    // `payment_identifiers_bound_at` index exists for.
-    const dropUnsettledBefore = db.query<never, Params>(
-        `DELETE FROM payment_identifiers WHERE settled_at IS NULL AND bound_at < $before`,
-    );
-    // The survivors are the newest bindings, so what stays is what a buyer still in the
-    // middle of a payment presented. `id` breaks a tie inside one millisecond.
-    const dropUnsettledBeyond = db.query<never, Params>(
-        `DELETE FROM payment_identifiers
-         WHERE settled_at IS NULL AND id NOT IN (
-            SELECT id FROM payment_identifiers WHERE settled_at IS NULL
-            ORDER BY bound_at DESC, id DESC LIMIT $keep
-         )`,
-    );
-    // One transaction, so the count is of one consistent pass and a crash between the two
-    // deletes leaves the file as it was — the same shape as `Ledger.prune`.
-    const prune = db.transaction(
-        (before: number, keep: number) =>
-            dropUnsettledBefore.run({before}).changes + dropUnsettledBeyond.run({keep}).changes,
-    );
     return {
         bind({id, fingerprint, paymentIntentId, at}) {
             const key = identifierKey(id);
             const print = fingerprintHex(fingerprint);
             const inserted = insert.get({
+                limit: MAX_PENDING_IDENTIFIERS,
                 id: key,
                 fingerprint: print,
                 paymentIntentId,
                 at: millis(at, "at"),
             });
             if (inserted) return {kind: "new", created: true};
-            // DO NOTHING returned no row, so the identifier is already claimed. The store is
-            // single-process and synchronous; nothing can delete it in between.
+            // Retries and conflicts must still be answered when admission is closed.
             const existing = byId.get({id: key});
-            if (!existing) {
-                throw new Error("payment_identifiers: duplicate id vanished before read");
-            }
+            if (!existing) return {kind: "full"};
             // Read once, and report it with every answer: a refusal has to be able to say
             // whether this identifier already paid for something, which is the difference
             // between "try again with a new name" and "you may already have been charged".
@@ -1016,11 +969,8 @@ function createPaymentIdentifiers(db: Database): PaymentIdentifiers {
                 throw new Error("payment_identifiers: the identifier is not bound, or is already settled");
             }
         },
-        prune({unsettledBefore, keepUnsettled}) {
-            return prune(
-                millis(unsettledBefore, "unsettledBefore"),
-                positiveInteger(keepUnsettled, "keepUnsettled"),
-            );
+        pending() {
+            return pending.get()!;
         },
     };
 }
@@ -1041,7 +991,7 @@ function migrate(db: Database, path: string): void {
         // rest. Silently accepting an older file is worse — every query against a table
         // it lacks fails later, one request at a time, far from the cause.
         throw new Error(
-            `store ${path} is schema version ${current}; this build creates version ${SCHEMA_VERSION} and does not migrate — move the file aside`,
+            `store ${path} is schema version ${current}; this build creates version ${SCHEMA_VERSION} and does not migrate. Stop and verify your backup and matching service version before proceeding`,
         );
     }
     // Version 0 is an empty file. Creation and the version stamp land together or not

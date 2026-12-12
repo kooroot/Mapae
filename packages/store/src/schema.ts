@@ -30,8 +30,8 @@
  * extension. It is a table and not a column on `orders` because the two answer different
  * questions and live for different lengths of time: a row here exists from the first
  * attempt a buyer makes under an identifier, including every attempt that never became an
- * order, and an order exists only after money moved. Because that includes attempts nobody
- * verified, the unsettled rows are pruned like the ledger's refusals — `orders` is not.
+ * order. Definitive refusals are released. Uncertain outcomes retain the first binding
+ * until the payment is resolved.
  * The testnet faucet's `faucet_windows` left with the faucet (its ledger is
  * `./faucet.ts`, a file of its own); a version-7 file that still has the table opens
  * unchanged and nothing reads it.
@@ -166,10 +166,8 @@ CREATE INDEX orders_seller_created_at ON orders (seller_slug, created_at);
 -- whether the money moved, which is the one thing it exists to say. No amount, asset or
 -- recipient is kept — the fingerprint already pins them, and the paywall holds the offer.
 --
--- A row is claimed before the facilitator is asked anything, so unverified attempts claim
--- one too. bound_at is indexed for the prune that bounds them -- PaymentIdentifiers.prune
--- in index.ts, the only query that reads the column: unsettled rows past a cutoff or past
--- a cap are deleted, settled ones never.
+-- Admission limits the number of unresolved attempts. A lost receipt can
+-- arrive long after an attempt, so the original binding must stay intact.
 CREATE TABLE payment_identifiers (
     id TEXT PRIMARY KEY,
     fingerprint TEXT NOT NULL,
@@ -180,5 +178,4 @@ CREATE TABLE payment_identifiers (
     settled_at INTEGER,
     CONSTRAINT payment_identifiers_settled CHECK ((payer IS NULL) = (settled_at IS NULL))
 );
-CREATE INDEX payment_identifiers_bound_at ON payment_identifiers (bound_at);
 `;

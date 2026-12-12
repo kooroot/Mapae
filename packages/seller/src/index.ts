@@ -34,6 +34,7 @@ import {
     INVALID_PAYLOAD,
     PAYMENT_IDENTIFIER_CONFLICT,
     PAYMENT_IDENTIFIER_SETTLED,
+    RATE_LIMITED,
     SETTLEMENT_PENDING,
     VENDOR_NOT_CREDITED,
     decideSettlement,
@@ -125,6 +126,8 @@ export interface RecordedPayment {
 }
 
 export type PaymentIdentifierBindResult =
+    /** No new claim was made. The seller must not contact /verify or /settle. */
+    | {kind: "full"}
     /**
      * Settle the usual way. `created` is true only when **this call** inserted the row; an
      * existing unsettled row with the same fingerprint and intent answers `created: false`.
@@ -267,8 +270,8 @@ export type MapaeEnv = {Variables: {mapaeReceipt: SettlementReceipt}};
 
 /** One paywalled route, as the manifest reads it off the app. */
 export interface MapaeManifestEndpoint {
-    /** Hono's method name — `GET`, `POST`, …, or `ALL` for a paywall mounted with `app.use`. */
-    method: string;
+    /** The only chargeable method. HEAD may inspect an offer without paying. */
+    method: "GET";
     /** The route pattern as mounted, e.g. `/reports/:id` or `/api/*`, base path included. */
     path: string;
     /** Price in tUSDC as a decimal string. */
@@ -287,7 +290,7 @@ export interface MapaeManifest {
     chain: "eip155:91342";
     asset: Address;
     facilitator: string;
-    /** Sorted by path, then method. */
+    /** Sorted by path. */
     endpoints: MapaeManifestEndpoint[];
 }
 
@@ -713,6 +716,7 @@ function writeFailureReceipt(
 
 /** How many settled payments {@link memoryPaymentIdentifiers} keeps before the oldest are dropped. */
 const MEMORY_BINDING_LIMIT = 100_000;
+const MEMORY_PENDING_LIMIT = 5_000;
 
 /**
  * Bindings kept in this process — what a paywall uses when it is given none.
@@ -737,12 +741,12 @@ export function memoryPaymentIdentifiers(): PaymentIdentifierBinding {
     // Insertion order is binding order: the first key of each map is its oldest row.
     const rows = new Map<string, Row>();
     const namesOf = new Map<Hex, Set<string>>();
-    let settledRows = 0;
+    const settledIds = new Set<string>();
     const drop = (id: string): void => {
         const row = rows.get(id);
         if (!row) return;
         rows.delete(id);
-        if (row.settled) settledRows -= 1;
+        settledIds.delete(id);
         const names = namesOf.get(row.paymentIntentId);
         names?.delete(id);
         if (names?.size === 0) namesOf.delete(row.paymentIntentId);
@@ -751,6 +755,7 @@ export function memoryPaymentIdentifiers(): PaymentIdentifierBinding {
         bind({id, fingerprint, paymentIntentId}) {
             const row = rows.get(id);
             if (!row) {
+                if (rows.size - settledIds.size >= MEMORY_PENDING_LIMIT) return {kind: "full"};
                 rows.set(id, {fingerprint, paymentIntentId});
                 let names = namesOf.get(paymentIntentId);
                 if (!names) namesOf.set(paymentIntentId, names = new Set());
@@ -771,18 +776,12 @@ export function memoryPaymentIdentifiers(): PaymentIdentifierBinding {
         },
         record({id, payer, transaction}) {
             const row = rows.get(id);
-            // A row dropped past the limit while its settlement ran has nowhere to keep the
-            // result; the payment is then answered like any other this process has forgotten.
-            if (!row) return;
-            if (!row.settled) settledRows += 1;
+            if (!row || row.settled) throw new Error("Payment identifier is not pending");
             row.settled = {payer, ...(transaction === undefined ? {} : {transaction})};
-            // Only a settlement makes room. Binding is reached before /verify, so a limit
-            // counted there would let requests that pay nothing push settled payments out.
-            // Rows older than the oldest settlement kept go with it, which also clears
-            // attempts left in doubt long ago.
-            while (settledRows > MEMORY_BINDING_LIMIT) {
-                drop(rows.keys().next().value as string);
-            }
+            settledIds.add(id);
+            // Only an older confirmed result may leave this cache. Its position
+            // in the settled queue is independent of unresolved payments.
+            if (settledIds.size > MEMORY_BINDING_LIMIT) drop(settledIds.values().next().value!);
         },
     };
 }
@@ -915,6 +914,13 @@ function buildPaywall(
         // did carry a payment gets no receipt here either: the receipt is written by the
         // rung that priced the payment, and this rung never priced anything.
         if (c.req.routeIndex === matchedRoutes(c).length - 1) return c.notFound();
+
+        // Only the URL identifies a product. Do not price, bind or settle
+        // requests whose result could depend on a body outside the fingerprint.
+        if (c.req.method !== "GET" && c.req.method !== "HEAD") {
+            c.header("Allow", "GET, HEAD");
+            return c.json({error: "method_not_allowed"}, 405);
+        }
 
         // Whatever is wrong with the header itself is answered before the facilitator
         // is involved: a bad header costs nobody a network call.
@@ -1100,6 +1106,10 @@ function buildPaywall(
                 ),
                 paymentIntentId: intent,
             });
+            if (bound.kind === "full") {
+                writeFailureReceipt(c, RATE_LIMITED, payer);
+                return c.json({error: "payment_queue_full"}, 503);
+            }
             if (bound.kind === "conflict") {
                 // 409 둘의 차이는 "이 id로 이미 청구됐는가"다.
                 //
@@ -1302,7 +1312,6 @@ function buildPaywall(
 
 function compareEndpoints(a: MapaeManifestEndpoint, b: MapaeManifestEndpoint): number {
     if (a.path !== b.path) return a.path < b.path ? -1 : 1;
-    if (a.method !== b.method) return a.method < b.method ? -1 : 1;
     return 0;
 }
 
@@ -1310,7 +1319,9 @@ function describeRoutes(routes: readonly RouterRoute[]): MapaeManifestEndpoint[]
     const endpoints: MapaeManifestEndpoint[] = [];
     for (const route of routes) {
         const paywall = paywallDescriptor(route.handler);
-        if (paywall) endpoints.push({method: route.method, path: route.path, ...paywall});
+        if (paywall && (route.method === "GET" || route.method === "ALL")) {
+            endpoints.push({method: "GET", path: route.path, ...paywall});
+        }
     }
     return endpoints.sort(compareEndpoints);
 }

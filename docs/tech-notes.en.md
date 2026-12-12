@@ -192,13 +192,12 @@ second as `SETTLEMENT_UNKNOWN` for that reason.
 
 The hosted shop keeps two tables because it asks two questions: `orders` answers "what was
 sold" once money has moved, and `payment_identifiers` answers "is this the same payment"
-from the first attempt onwards. A row there is written **before** the facilitator is asked
-anything, so attempts nobody verified claim one too — which is why it carries the same kind
-of prune the ledger's refusals do: unsettled rows only, bounded by both an age and a count.
-Settled rows are the replay guard and are never touched. The table took the store schema to
-version 7, and this build refuses an older file rather than migrating it: an operator moves
-the existing sqlite file aside and re-seeds, which recreates sellers, items, orders and
-tickets.
+from the first attempt onwards. Bind the first identifier before verification. Only a confirmed
+refusal releases the initial claim. At 5,000 unresolved claims the shop refuses new ids.
+Existing payments retain their original id pending reconciliation against the journal and
+receipts. Stop on any schema mismatch with version 7. Preserve the SQLite file and WAL/SHM,
+verify a restored backup separately, then reconcile orders, tickets and settlements before
+resuming with the matching build. Reseeding is limited to disposable development data.
 
 The sequence below shows three paths for one and the same delegation — a normal
 settlement, an over-cap refusal, and an expiry refusal. What decides a refusal is

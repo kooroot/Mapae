@@ -18,12 +18,11 @@ import {
     type PaymentRequired,
 } from "@mapae/shared";
 import {createMapae, type MapaeOptions} from "@mapae/seller";
-import {IN_MEMORY, openStore, type MapaeStore} from "@mapae/store";
+import {IN_MEMORY, MAX_PENDING_IDENTIFIERS, openStore, type MapaeStore} from "@mapae/store";
 import {
     PICKUP_LINE,
     TICKET_LINE,
     TRIAL_NOTICE,
-    UNSETTLED_BINDING_TTL_MS,
     createShopApp,
     displayAmount,
     type ShopManifest,
@@ -300,8 +299,7 @@ describe("ticket — one payment, one ticket", () => {
             expect((await pay(AMERICANO, identified(paymentHeader(ONE, LEAF_B), `pay_junk_${String(i).padStart(20, "0")}`))).status).toBe(402);
         }
         expect((await pay(AMERICANO, paymentHeader(ONE, LEAF_B))).status).toBe(402);
-        // Nothing unsettled is on file to prune.
-        expect(store.paymentIdentifiers.prune({unsettledBefore: Date.now() + 1, keepUnsettled: 1})).toBe(0);
+        expect(store.paymentIdentifiers.pending()).toEqual({count: 0, oldestAt: null});
     });
 
     test("a first attempt that ended pending is finished by the same header, and its ticket is delivered", async () => {
@@ -788,31 +786,25 @@ describe("payment-identifier — 같은 이름으로 다른 결제는 받지 않
         expect(stub.paths).toEqual(SETTLED_ONCE);
     });
 
-    /**
-     * 바인딩은 퍼실리테이터를 부르기 전에 쓰인다 — 서명을 아무도 확인하지 않은 요청도 행
-     * 하나를 남긴다. 그래서 상점은 원장과 같은 정리 장치를 물린다.
-     */
-    test("정산되지 않은 옛 바인딩은 정리된다", async () => {
-        const {store, pay} = shop();
-        const stale = "pay_stale_000000000000000";
-        const print = (c: string): string => c.repeat(64);
-        const bind = (fingerprint: string, at: number): unknown =>
-            store.paymentIdentifiers.bind({
-                id: stale,
-                fingerprint,
-                paymentIntentId: `0x${"11".repeat(32)}`,
-                at,
-            });
-        bind(print("c"), Date.now() - UNSETTLED_BINDING_TTL_MS - 1);
-
-        // 첫 바인딩이 정리를 한 번 물고 간다 — 재시작 뒤 첫 결제가 곧 부팅 청소다.
-        await ticketOf(await pay(AMERICANO, identified(paymentHeader(ONE, LEAF_A), ID)));
-        // 그 행은 갔다: 같은 이름을 다른 지문으로 묶어도 충돌이 아니다.
-        expect(bind(print("d"), Date.now())).toEqual({kind: "new", created: true});
-        // 방금 정산된 행은 남는다. 재생 가드를 지우는 정리는 정리가 아니다.
-        const retry = await pay(AMERICANO, identified(paymentHeader(ONE, LEAF_B), ID));
-        expect(retry.status).toBe(409);
-    });
+    test("미확정 한도에 도달하면 새 결제만 거절하고 오래된 결제의 첫 식별자를 보존한다", async () => {
+        const {store, pay, stub} = shop();
+        const at = Date.now() - 31 * 24 * 3_600_000;
+        const intent = `0x${"11".repeat(32)}` as const;
+        const id = (i: number) => `pay_pending_${String(i).padStart(16, "0")}`;
+        for (let i = 0; i < MAX_PENDING_IDENTIFIERS; i++) {
+            store.paymentIdentifiers.bind({id: id(i), fingerprint: "c".repeat(64), paymentIntentId: intent, at: at + i});
+        }
+        const header = identified(paymentHeader(ONE, LEAF_A), ID);
+        const full = await pay(AMERICANO, header);
+        expect(full.status).toBe(503);
+        expect(await full.json()).toEqual({error: "payment_queue_full"});
+        expect(stub.paths).not.toContain("/verify");
+        expect(stub.paths).not.toContain("/settle");
+        expect(store.paymentIdentifiers.firstFor(intent)).toEqual({id: id(0), settled: false});
+        store.paymentIdentifiers.release(id(1));
+        await ticketOf(await pay(AMERICANO, header));
+        expect(store.paymentIdentifiers.pending()).toEqual({count: MAX_PENDING_IDENTIFIERS - 1, oldestAt: at});
+    }, 15_000);
 });
 
 test("readiness fails on dependency or database failure; liveness stays independent", async () => {
