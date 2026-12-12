@@ -31,7 +31,7 @@ export function createEngagementClient(send: typeof fetch = fetch, source: Traff
 }
 let client: ReturnType<typeof createEngagementClient> | undefined;
 export function trackEngagement(event: ClientEvent & {locale: 'ko' | 'en'}) {
-    if (typeof window === 'undefined') return;
+    if (typeof window === 'undefined' || !globalThis.crypto?.randomUUID) return;
     // Read once, from the address the page loaded with: the source travels with every event, and the server keeps the first.
     client ??= createEngagementClient(fetch, trafficSource(window.location.search, document.referrer));
     client(event);

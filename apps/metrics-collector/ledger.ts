@@ -14,6 +14,7 @@ const DAY_MS = 86_400_000;
 export interface LedgerPaths {
     seller: string;
     facilitator: string;
+    metrics: string;
 }
 
 function withReadOnly<T>(path: string, read: (db: Database) => T): T {
@@ -33,7 +34,33 @@ const plural = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
  * payload as retired and clears it, so dropping these on a read failure would announce a
  * recovery for exactly the invariants nobody can see any more.
  */
-export const LEDGER_ITEMS = ["pending-intents", "settled-without-order", "order-settlement-mismatch", "settlement-errors-24h", "relayer-budget"] as const;
+export const LEDGER_ITEMS = ["pending-intents", "settled-without-order", "order-settlement-mismatch", "unattributed-settlements",
+    "pending-bindings", "full-reconciliation", "settlement-errors-24h", "relayer-budget"] as const;
+
+/** Keep the last daily audit separate from the hourly window. An unresolved
+ * historical mismatch remains red until a new full audit clears it. The
+ * collector writes only its own aggregate checkpoint, never the service DBs. */
+export async function scheduledReconciliation(paths: LedgerPaths, now: number) {
+    const db = new Database(paths.metrics, {create: true});
+    try {
+        if (db.query("SELECT 1 FROM sqlite_schema WHERE name IN ('orders', 'settlement_intents')").get()) {
+            throw new Error("METRICS_DB_PATH must be separate from the service databases");
+        }
+        db.exec(`CREATE TABLE IF NOT EXISTS reconciliation (
+            singleton INTEGER PRIMARY KEY CHECK(singleton = 1), at INTEGER NOT NULL,
+            issues INTEGER NOT NULL, summary TEXT NOT NULL)`);
+        let lastFull = db.query<{at: number; issues: number}, []>("SELECT at, issues FROM reconciliation WHERE singleton = 1").get();
+        const due = !lastFull || now < lastFull.at || now - lastFull.at >= DAY_MS;
+        const result = await reconcile(paths.seller, paths.facilitator, now, undefined, undefined, due ? undefined : now - DAY_MS);
+        if (due) {
+            lastFull = {at: now, issues: result.issues.filter(i => i.code !== "pending_over_5m").length};
+            const summary = JSON.stringify({sources: result.sources, shops: result.shops});
+            db.query(`INSERT INTO reconciliation VALUES (1, ?, ?, ?) ON CONFLICT(singleton)
+                DO UPDATE SET at=excluded.at, issues=excluded.issues, summary=excluded.summary`).run(now, lastFull.issues, summary);
+        }
+        return {result, lastFull: lastFull!};
+    } finally {db.close();}
+}
 
 /**
  * The ledger half of the hourly invariants. Order/journal agreement is `reconcile.ts`'s
@@ -42,11 +69,13 @@ export const LEDGER_ITEMS = ["pending-intents", "settled-without-order", "order-
  * pager must never disagree about the same row.
  */
 export async function ledgerInvariants(paths: LedgerPaths, now: number, relayerDailyWei: bigint): Promise<IngestItem[]> {
-    const result = await reconcile(paths.seller, paths.facilitator, now);
+    const {result, lastFull} = await scheduledReconciliation(paths, now);
+    const {bindings} = result;
     const count = (code: string) => result.issues.filter(i => i.code === code).length;
     const pending = count("pending_over_5m");
     const orphaned = count("settled_without_order");
     const mismatched = count("order_settlement_mismatch");
+    const unknown = count("settlement_source_unknown");
 
     const {errors, spent} = withReadOnly(paths.facilitator, db => ({
         errors: db.query<{n: number}, [number]>("SELECT COUNT(*) AS n FROM settlement_events WHERE outcome = 'error' AND at >= ?").get(now - DAY_MS)!.n,
@@ -61,6 +90,9 @@ export async function ledgerInvariants(paths: LedgerPaths, now: number, relayerD
         {name: "pending-intents", ok: pending === 0, detail: pending ? `${plural(pending, "intent")} pending over 5m` : undefined},
         {name: "settled-without-order", ok: orphaned === 0, detail: orphaned ? `${plural(orphaned, "settled intent")} without a seller order` : undefined},
         {name: "order-settlement-mismatch", ok: mismatched === 0, detail: mismatched ? `${plural(mismatched, "order")} disagree with the journal` : undefined},
+        {name: "unattributed-settlements", ok: unknown === 0, detail: unknown ? `${unknown} settlements need source review` : undefined},
+        {name: "pending-bindings", ok: bindings.ok, detail: `${bindings.count} unresolved, oldest ${Math.floor(bindings.oldestMs / 60_000)}m, ${bindings.noJournal} without journal, ${bindings.settled} settled`},
+        {name: "full-reconciliation", ok: lastFull.issues === 0, detail: `${lastFull.issues} order/source discrepancies at ${new Date(lastFull.at).toISOString()}`},
         {name: "settlement-errors-24h", ok: errors === 0, detail: errors ? `${plural(errors, "broadcast")} ended in error in 24h` : undefined},
         // Same 10% floor the public /metrics probe applies; this one still answers when the tunnel is down.
         {name: "relayer-budget", ok: remaining * 10n > relayerDailyWei, detail: `${remainingPct}% of today's relayer gas budget left`},

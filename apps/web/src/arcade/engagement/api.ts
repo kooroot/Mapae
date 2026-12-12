@@ -36,6 +36,8 @@ export async function engagementApi(request: Request, repo: EngagementRepository
     try {
         const input = parseEngagement(await readInput(request));
         if (!input) return json({error: 'invalid_event'}, 400);
+        const studio = input.event.startsWith('studio_');
+        if (studio && url.origin !== 'https://app.mapae.io' && !local) return json({error: 'origin_denied'}, 403);
         if (!await allowGlobal(request, repo, now)) {const r = json({error: 'rate_limited'}, 429); r.headers.set('Retry-After', '60'); return r;}
         const token = visitorToken(request);
         let visitor = token ? await repo.visitor(await hash(token), now) : null;
@@ -47,7 +49,9 @@ export async function engagementApi(request: Request, repo: EngagementRepository
         } else visitor = await repo.touchVisitor(visitor.hash, now, crypto.randomUUID());
         const day = Math.floor(now / DAY_MS);
         if (!await repo.limit(`visitor:${visitor.hash}:${day}`, (day + 1) * DAY_MS, ENGAGEMENT_LIMITS.visitorDay)) return json({error: 'rate_limited'}, 429);
-        const authenticated = await options.resolveOwner?.(request);
+        // Studio stages are browser-level observations only. Never resolve a
+        // wallet or transfer permission context into analytics.
+        const authenticated = studio ? null : await options.resolveOwner?.(request);
         const owner = authenticated && /^0x[a-f0-9]{40}$/i.test(authenticated) ? authenticated.toLowerCase() : null;
         const result = await repo.record({id: input.id, visitor: visitor.hash, session: visitor.session, owner, event: input.event, game: input.game ?? null,
             runId: 'runId' in input ? input.runId : null, result: 'result' in input ? input.result : null, locale: input.locale, at: now, day: seoulDay(now), trust: 'client_reported'});

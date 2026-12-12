@@ -35,7 +35,7 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
-      - name: Probe the site, seller, facilitator, arcade ticket and faucet
+      - name: Check pages, search files, APIs and the primary monitor clock
         env:
           NO_COLOR: "1"
         run: bun scripts/ops/check.ts

@@ -884,12 +884,6 @@ function settledHalf(row: PaymentIdentifierDbRow): RecordedPayment | null {
 }
 
 function createPaymentIdentifiers(db: Database): PaymentIdentifiers {
-    // These indexes keep the admission check independent of settled history
-    // and make firstFor use insertion order within one intent.
-    db.exec(`CREATE INDEX IF NOT EXISTS payment_identifiers_pending
-        ON payment_identifiers (bound_at) WHERE settled_at IS NULL;
-        CREATE INDEX IF NOT EXISTS payment_identifiers_intent
-        ON payment_identifiers (payment_intent_id);`);
     const pending = db.query<{count: number; oldestAt: number | null}, []>(
         `SELECT COUNT(*) AS count, MIN(bound_at) AS oldestAt FROM payment_identifiers WHERE settled_at IS NULL`,
     );
@@ -1026,6 +1020,15 @@ export function openStore(path: string): MapaeStore {
         // waiting is the difference between that and a ticket.
         if (!inMemory) db.exec("PRAGMA busy_timeout = 5000");
         migrate(db, path);
+        // Bounded admission, first claim lookup, and the hourly reconciliation
+        // use physical indexes on the existing v7 tables.
+        db.exec(`CREATE INDEX IF NOT EXISTS payment_identifiers_pending
+        ON payment_identifiers (bound_at) WHERE settled_at IS NULL;
+        CREATE INDEX IF NOT EXISTS payment_identifiers_intent
+        ON payment_identifiers (payment_intent_id);
+        CREATE INDEX IF NOT EXISTS settlement_intents_terminal
+        ON settlement_intents (terminal_event_id);
+        CREATE INDEX IF NOT EXISTS orders_recent ON orders (created_at);`);
     } catch (error) {
         db.close();
         throw error;

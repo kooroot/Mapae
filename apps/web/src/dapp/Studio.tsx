@@ -1,5 +1,6 @@
 import "@fontsource/nanum-gothic-coding/400.css";
 import "../styles/app.css";
+import {trackEngagement} from "../arcade/engagement/client";
 import {
     readDelegationStatus,
     readSettlementReceipts,
@@ -397,6 +398,14 @@ function StudioBody() {
         refreshKey,
     );
 
+    // The activity tab already reads confirmed receipts. Don't issue an
+    // extra RPC or transmit anything from a receipt for this observation.
+    useEffect(() => {
+        if (receipts.kind === "ok" && receipts.value.receipts.length > 0) {
+            trackEngagement({event: "studio_payment_seen", locale});
+        }
+    }, [receipts, locale]);
+
     function openGrant(grant: SessionGrant) {
         setLoadedRaw(grant.artifact.permissionContext);
         setSection("overview");
@@ -521,7 +530,10 @@ function StudioBody() {
                         // Remounted per agent: the form reads `agent` once into its draft.
                         key={newGrantAgent?.delegate ?? "new-agent"}
                         agent={newGrantAgent}
-                        onGranted={addGrant}
+                        onGranted={(grant, placement) => {
+                            addGrant(grant, placement);
+                            if (placement === "placed") trackEngagement({event: "studio_granted", locale});
+                        }}
                         onImported={importPermission}
                     />
                 ) : section === "agents" || !permission ? (
@@ -593,7 +605,10 @@ function StudioBody() {
                             <SecurityView
                                 permission={permission}
                                 status={status.value}
-                                onRevoked={() => setConfirmedContext(permission.context)}
+                                onRevoked={() => {
+                                    setConfirmedContext(permission.context);
+                                    trackEngagement({event: "studio_revoked", locale});
+                                }}
                             />
                         )}
                     </div>

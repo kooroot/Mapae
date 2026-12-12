@@ -29,7 +29,7 @@ export const addDays = (day: string, n: number): string => new Date(Date.parse(`
  */
 export const weekEnding = (day: string): string => addDays(day, -new Date(`${day}T00:00:00Z`).getUTCDay());
 
-const COLUMNS = [["internal", "int"], ["cohort", "coh"], ["organic", "org"]] as const;
+const COLUMNS = [["internal", "int"], ["cohort", "coh"], ["organic", "other"]] as const;
 
 function delta(now: number, before: number | undefined, unit = ""): string {
     if (before === undefined) return "";
@@ -56,8 +56,10 @@ function fractionLine(now: ColumnFraction, before: ColumnFraction | undefined): 
 }
 
 function successLine(now: LedgerMetrics, before: LedgerMetrics | undefined): string {
-    const whole = now.settled + now.error;
-    return whole === 0 ? "no broadcasts" : `${ratio(now.settled, whole, before && {part: before.settled, whole: before.settled + before.error})} settled/(settled+error)`;
+    const broadcasts = (m: LedgerMetrics) => m.settled + m.error
+        - (m.failureReasons["error:broadcast_refused"] ?? 0) - (m.failureReasons["error:broadcast_lost"] ?? 0);
+    const whole = broadcasts(now);
+    return whole <= 0 ? "no broadcasts" : `${ratio(now.settled, whole, before && {part: before.settled, whole: broadcasts(before)})} confirmed/broadcast`;
 }
 
 const total = (c: Columns) => c.internal + c.cohort + c.organic;
@@ -81,11 +83,11 @@ const entry = (title: string, body: string) => `<b>${escapeHtml(title)}</b>\n  $
 function header(title: string, current: DailySnapshot, comparedTo: string, previous: DailySnapshot | null): string {
     const cohort = current.classification.cohortSource === "file"
         ? `cohort ${current.classification.cohort} addresses`
-        : "cohort file MISSING — the coh column is empty, not zero";
+        : "cohort file MISSING · coh unavailable";
     return [
         `<b>${escapeHtml(title)}</b>`,
         escapeHtml(previous ? `vs ${comparedTo}` : `no snapshot for ${comparedTo}; no deltas`),
-        escapeHtml(`block ${current.chain.toBlock} · ${cohort}`),
+        escapeHtml(`block ${current.chain.toBlock} · ${cohort} · other = unclassified wallets`),
     ].join("\n");
 }
 
@@ -98,7 +100,7 @@ export function dailyReport(current: DailySnapshot, previous: DailySnapshot | nu
         header(`Mapae daily · ${current.day} KST`, current, addDays(current.day, -1), previous),
         entry("1. Root settlements", columnsLine(now.settlements, before?.settlements)),
         entry("2. Broadcast success", successLine(current.ledger, previous?.ledger)),
-        entry("3. External payees", columnsLine(now.externalPayees, before?.externalPayees)),
+        entry("3. Non-internal payee addresses", columnsLine(now.externalPayees, before?.externalPayees)),
         entry("4. Payee concentration (top-1 share)", fractionLine(now.payeeTop1, before?.payeeTop1)),
         entry("5. Paying wallets", columnsLine(now.payingWallets, before?.payingWallets)),
         entry("6. Repeat paying wallets", columnsLine(now.repeatPayingWallets, before?.repeatPayingWallets)),
@@ -114,7 +116,7 @@ const WEEKLY_ROWS: [string, Exclude<keyof ChainMetrics, "payeeTop1">][] = [
     ["Repeat paying wallets", "repeatPayingWallets"],
     ["Onboarded accounts", "onboardedAccounts"],
     ["Revocations", "revocations"],
-    ["External payees", "externalPayees"],
+    ["Non-internal payee addresses", "externalPayees"],
     ["Payer×payee pairs", "payerPayeePairs"],
     ["Self-payments (excluded above)", "selfPayments"],
     ["Payments not relayed by Mapae (target 0)", "payerGasViolations"],

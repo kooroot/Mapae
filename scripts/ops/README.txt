@@ -66,10 +66,12 @@ The cloud file is an isolated SQLite database loaded from a D1 export, never a
 Worker's live storage directory. It contains private profile data; chmod 600.
 --chain reads the public GIWA RPC for anomalous rows only. It never replays,
 refunds, reassigns nonces, clears pending rows, or fabricates a missing ticket.
-A successful journal row without a seller order and a pending row older than
-five minutes require operator investigation. A facilitator may serve external
-shops: missing local orders for those shops are not automatically incidents.
-Compare payee/resource provenance before taking any repair action.
+Investigate missing hosted orders, order mismatches, uncertain sources, pending
+intents or bindings older than five minutes, and a full binding queue. A request
+binding proves a hosted attempt. An external match needs a unique registered
+shop with a matching payee and price, an item predating the attempt, and no
+hosted payee overlap. The journal has no resource URL. Review provenance before
+taking any repair action. Preserve unresolved IDs until the outcome is known.
 A 404, timeout, or empty mempool is NOT proof that a payment failed.
 
 NFT ARCADE SESSION RESTORE / ROLLOUT

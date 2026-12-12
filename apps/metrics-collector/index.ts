@@ -26,7 +26,7 @@ import {viemChainSource} from "./viem-source";
 export async function hourlyItems(config: Config, now: number, balance: (address: Address) => Promise<bigint>): Promise<IngestItem[]> {
     const items: IngestItem[] = [];
     try {
-        items.push(...await ledgerInvariants({seller: config.sellerStore, facilitator: config.facilitatorStore}, now, config.relayerDailyWei));
+        items.push(...await ledgerInvariants({seller: config.sellerStore, facilitator: config.facilitatorStore, metrics: config.metricsDb}, now, config.relayerDailyWei));
         items.push({name: "ledger-readable", ok: true});
     } catch (error) {
         console.error(`ledger read failed: ${redactForLog(error)}`);

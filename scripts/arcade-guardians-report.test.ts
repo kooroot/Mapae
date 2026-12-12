@@ -179,7 +179,14 @@ describe('bounded canonical chain evidence',()=>{
 describe('explicit historical range',()=>{
     const range={fromDay:'2026-10-10',toDay:'2026-10-19'};
     test('a completed range older than 29 days before the cutoff is reported in full',async()=>{
-        const asOf=Date.parse('2026-11-10T12:00:00+09:00'),report=await guardiansReport({...fixtures(),asOf,...range});
+        const f=fixtures(), db=new Database(f.engagementDb);
+        try {
+            for(const [event,day] of [['studio_granted','2026-10-10'],['studio_payment_seen','2026-10-19'],['studio_revoked','2026-10-20']] as const)
+                db.query('INSERT INTO arcade_engagement_events VALUES(?,?,?,?,?,?,?,?,?,?,?,?)').run(event,'private-browser-c','private-session-c',null,event,null,null,null,'ko',at(day),day,'client_reported');
+        } finally {db.close();}
+        const asOf=Date.parse('2026-11-10T12:00:00+09:00'),report=await guardiansReport({...f,asOf,...range});
+        expect(report.engagement?.studio).toEqual({granted:1,payment_seen:1,revoked:0});
+        expect((await guardiansReport({...f,asOf,...range,fromDay:'2026-10-11'})).engagement?.studio).toEqual({granted:0,payment_seen:0,revoked:0});
         expect(report.window).toEqual({since:'2026-10-10',through:'2026-10-19',todayPartial:false,rangeDeclaredByOperator:true});
         expect(report.engagement?.sourceCoverage).toMatchObject({rawCoverage:'retained',retainedFrom:'2026-10-07',collectionUptimeDeclaredByOperator:true});
         expect(report.engagement?.daily.find(d=>d.day==='2026-10-10')).toMatchObject({browser_dau:2,owner_dau:1,practice_completed:1});
@@ -197,7 +204,7 @@ describe('explicit historical range',()=>{
     });
     test('raw history past the retention edge of the snapshot is unknown, never zero; ledger counts stay',async()=>{
         const report=await guardiansReport({...fixtures(),asOf:Date.parse('2026-12-20T12:00:00+09:00'),...range});
-        expect(report.engagement).toMatchObject({daily:null,cohorts:null,matureRetention:null,funnel:null,rawEventsUnavailableReason:'raw_events_expired',sourceCoverage:{rawCoverage:'expired'}});
+        expect(report.engagement).toMatchObject({daily:null,cohorts:null,matureRetention:null,funnel:null,studio:null,rawEventsUnavailableReason:'raw_events_expired',sourceCoverage:{rawCoverage:'expired'}});
         expect(report.autonomous?.completedAdmissions).toBe(2);
         expect(report).toMatchObject({repeatOperatorsLast7DaysOfRange:null,repeatOperatorsUnavailableReason:'raw_events_expired'});
         expect(report.complete).toBe(false);

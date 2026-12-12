@@ -238,3 +238,22 @@ test("the cleanup heartbeat advances only after success and reports no private c
     expect((await repo.lastCleanup())?.ran_at).toBe(NOW);
     db.close();
 });
+
+test("Studio stages count browsers in order, never storing an owner's identity or accepting a receipt", async () => {
+    const {repo, db} = fixture();
+    const site = 'https://app.mapae.io';
+    let cookie: string | undefined;
+    for (const [n, event] of ['studio_payment_seen', 'studio_granted', 'studio_revoked', 'studio_payment_seen', 'studio_payment_seen'].entries()) {
+        const response = await engagementApi(request(input({event}), cookie, {}, site), repo, {now: NOW + n, resolveOwner: async () => owner});
+        expect(response.status).toBe(202);
+        cookie ??= cookieOf(response);
+    }
+    expect((await engagementReport(repo, NOW + 10)).studio).toEqual({granted: 1, payment_seen: 1, revoked: 0});
+    await engagementApi(request(input({event: 'studio_revoked'}), cookie, {}, site), repo, {now: NOW + 11});
+    expect((await engagementReport(repo, NOW + 12)).studio).toEqual({granted: 1, payment_seen: 1, revoked: 1});
+    expect(db.query("SELECT 1 FROM arcade_engagement_events WHERE owner IS NOT NULL").get()).toBeNull();
+    expect((await engagementApi(request(input({event: 'studio_granted'})), repo)).status).toBe(403);
+    expect(parseEngagement(input({event: 'studio_payment_seen', transaction: owner}))).toBeNull();
+    expect(parseEngagement(input({event: 'studio_granted', signature: 'private'}))).toBeNull();
+    db.close();
+});

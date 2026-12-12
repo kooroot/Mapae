@@ -27,6 +27,12 @@ Marketplace는 `/api/marketplace/*`만 처리한다. 만료 데이터 정리는 
 아직 실행되지 않았거나 26시간이 지났거나 한 번에 50만 행 이상을 읽으면 503이다.
 전체 DB의 시간대별 읽기량은 `bunx wrangler d1 insights mapae-arcade-profiles --env landing --time-period 6h --sort-by reads --limit 100`으로 쿼리별로 확인한다.
 
+비공개 `engagementReport`의 `studio`는 같은 브라우저가 권한 발급을 완료하고,
+활동 탭에서 정산 영수증을 처음 확인하고, 회수를 확인한 순서로 집계한다.
+활동 탭을 열지 않으면 두 번째 단계에 잡히지 않는다. 여러 권한을 쓴 브라우저도
+한 번만 집계하므로 권한별 전환율로 해석하지 않는다. Studio 이벤트에 지갑 주소,
+서명, 결제 금액, 거래 해시, 권한 코드를 넣지 않는다.
+
 새 D1은 `apps/web`에서 기본 스키마와 참여 이벤트 스키마를 모두 적용한다.
 `wrangler.jsonc`에서 네 환경의 DB UUID가 같은지 확인한 뒤 운영 DB에 한 번만 적용한다.
 

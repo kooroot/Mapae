@@ -95,6 +95,19 @@ export function engagementRepository(db: EngagementDatabase) {
                 FROM arcade_engagement_events e LEFT JOIN arcade_engagement_sources s ON s.visitor=e.visitor
                 WHERE e.day>=? GROUP BY 1 ORDER BY 1`).bind(since).all<FunnelRow>()).results;
         },
+        /** Ordered browser stages. No grant, wallet or receipt ids are stored. */
+        async studio(since: string) {
+            return (await db.prepare(`WITH grants AS (
+                SELECT visitor, MIN(at) AS granted FROM arcade_engagement_events
+                WHERE day >= ? AND event = 'studio_granted' GROUP BY visitor
+            ), paid AS (
+                SELECT g.visitor, MIN(e.at) AS seen FROM grants g JOIN arcade_engagement_events e
+                ON e.visitor = g.visitor AND e.event = 'studio_payment_seen' AND e.at >= g.granted GROUP BY g.visitor
+            ) SELECT (SELECT COUNT(*) FROM grants) AS granted, COUNT(*) AS payment_seen,
+                COUNT(CASE WHEN EXISTS (SELECT 1 FROM arcade_engagement_events e
+                  WHERE e.visitor = paid.visitor AND e.event = 'studio_revoked' AND e.at >= paid.seen) THEN 1 END) AS revoked
+                FROM paid`).bind(since).first<{granted: number; payment_seen: number; revoked: number}>())!;
+        },
         async totals(since: string) {
             return (await db.prepare('SELECT day,event,trust,count FROM arcade_engagement_daily WHERE day>=? ORDER BY day,event').bind(since).all<{day: string; event: string; trust: string; count: number}>()).results;
         },

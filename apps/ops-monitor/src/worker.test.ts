@@ -148,7 +148,7 @@ test("every daily ingest sends the daily report as HTML, with deltas once the da
     expect(f.modes).toEqual(["HTML", "HTML"]);
     expect(f.sent[0]).toContain("no snapshot for 2026-10-11; no deltas");
     expect(f.sent[1]).toContain("vs 2026-10-12");
-    expect(f.sent[1]).toContain("org 5 (+2)");
+    expect(f.sent[1]).toContain("other 5 (+2)");
 });
 
 test("the weekly report goes out once per Sunday snapshot, and a refused Monday send is delivered on Tuesday", async () => {

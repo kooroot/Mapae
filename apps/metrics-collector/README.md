@@ -20,16 +20,32 @@ this machine first.
 | Item | Fails when |
 |---|---|
 | `pending-intents` | a settlement intent has had no terminal event for over 5 minutes |
-| `settled-without-order` | a settled intent has no seller order |
+| `settled-without-order` | a hosted settlement has no seller order |
 | `order-settlement-mismatch` | an order disagrees with the journal |
-| `settlement-errors-24h` | any broadcast ended in `error` in the last 24 h |
+| `unattributed-settlements` | the journal has no corresponding order and the source cannot be identified |
+| `pending-bindings` | an unresolved request ID is over five minutes old or the queue is full |
+| `full-reconciliation` | the last full reconciliation found an order or source discrepancy |
+| `settlement-errors-24h` | any intent ended in `error` in the last 24 h |
 | `relayer-budget` | 10% or less of today's (UTC) relayer gas budget is left |
-| `ledger-readable` | either store cannot be opened. The five items above are then still sent, as failures marked `not measured`, so the Worker never reads their absence as a recovery |
+| `ledger-readable` | a ledger or the private checkpoint is unavailable. All eight items above are then sent as failures marked `not measured` |
 | `wallet-<role>` | a funded wallet is below `WALLET_MIN_WEI`, or its balance cannot be read |
 
-The first three come from `scripts/ops/reconcile.ts` itself, so the collector reuses that
-logic instead of keeping a copy. A facilitator can serve external shops, so read
-`settled-without-order` the way `scripts/ops/README.txt` says to.
+The first six checks use `scripts/ops/reconcile.ts`. Each run covers the last 24 hours
+of orders and terminal events plus every pending intent and unresolved binding.
+At startup and every 24 hours a full audit replaces that scan. Its discrepancies
+stay visible until the next full audit. The checkpoint contains only aggregates.
+To view the latest full audit locally, run the following command.
+
+```sh
+sqlite3 -readonly "$METRICS_DB_PATH" 'SELECT at,issues,summary FROM reconciliation'
+```
+
+`shops` counts registered, currently listed and listed shops with a matching
+payment, split into hosted and external. It excludes internal and reserved QA
+shops. A match excludes the shop owner, payee and known internal hosted payees.
+`externalMatch` is an inference from a unique registered payee and price at the
+time of comparison. A journal has no resource URL. These counts cannot establish
+independent customers or prove attribution. See `scripts/ops/README.txt`.
 
 ## Daily snapshot
 
@@ -69,7 +85,7 @@ that. Re-running `bun run index.ts daily` later the same morning overwrites the 
 - **Columns**: an address is `internal` if the deployment artifacts (Framework, and the
   Guardians record's signers and canary account), the D3 session addresses, the arcade's payee and redeemer, the configured wallets,
   `METRICS_INTERNAL_ADDRESSES`, or a seller shop marked `internal` name it. It is `cohort`
-  if `METRICS_COHORT_FILE` lists it. Otherwise it is `organic`. If an address is in both
+  if `METRICS_COHORT_FILE` lists it. The wire field `organic` appears as `other` (unclassified) in reports. A missing cohort file leaves the cohort unknown. If an address is in both
   lists, internal wins. Each figure goes in its payer's column.
 - **Days** are KST calendar days. A repeat payer is a payer whose settlements fall on two
   or more distinct KST days.
@@ -86,7 +102,7 @@ that. Re-running `bun run index.ts daily` later the same morning overwrites the 
 
 `ledger` holds the facilitator journal's figures for the same KST day, and `week_ledger`
 holds the figures for the seven days ending on that day. The success rate is
-settled / (settled + error). Rejected requests are listed but never used as a denominator.
+settled / (settled + error − broadcast_refused − broadcast_lost). Rejected requests and attempts without a confirmed broadcast are excluded. A zero denominator means the rate is unavailable.
 
 ## Run
 

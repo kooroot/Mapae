@@ -27,10 +27,10 @@ test("the daily report carries the eight headlines with signed deltas", () => {
     const text = dailyReport(current, previous);
     expect(text).toStartWith("<b>Mapae daily · 2026-10-12 KST</b>\nvs 2026-10-11");
     for (let i = 1; i <= 8; i++) expect(text).toContain(`<b>${i}. `);
-    expect(text).toContain("int 2 (±0) · coh 0 (-1) · org 4 (+1)");
-    expect(text).toContain("9/10 90% (-10pp) settled/(settled+error)");
+    expect(text).toContain("int 2 (±0) · coh 0 (-1) · other 4 (+1)");
+    expect(text).toContain("9/10 90% (-10pp) confirmed/broadcast");
     // 0/0 is "no data", never a percentage and never a delta.
-    expect(text).toContain("coh 0/0 · org 1/4 25% (-41.7pp)");
+    expect(text).toContain("coh 0/0 · other 1/4 25% (-41.7pp)");
     // Only the limit words are summed; a generic rejection is not a limit holding.
     expect(text).toContain("8. Limit rejections</b>\n  3 (+3) attempts — period cap 2 · expired 1");
     expect(text).not.toContain("VIOLATION");
@@ -52,7 +52,7 @@ test("without a previous day there are no deltas; violations and a missing cohor
 test("the weekly report compares to the week before and shows retention as retained/eligible", () => {
     const text = weeklyReport(snapshotFixture("2026-10-11"), snapshotFixture("2026-10-04", s => {s.retention.w1.part.cohort = 1;}));
     expect(text).toStartWith("<b>Mapae weekly · 2026-10-05 – 2026-10-11 KST</b>\nvs week ending 2026-10-04");
-    expect(text).toContain("<b>Retention W1 (retained/eligible)</b>\n  int 0/1 0% (±0pp) · coh 2/4 50% (+25pp) · org 1/3 33.3% (±0pp)");
+    expect(text).toContain("<b>Retention W1 (retained/eligible)</b>\n  int 0/1 0% (±0pp) · coh 2/4 50% (+25pp) · other 1/3 33.3% (±0pp)");
     expect(text).toContain("<b>Settlement latency</b>\n  p50 2100ms · p95 4800ms · n 6");
     expect(text).toContain("Payer×payee pairs");
 });
@@ -80,4 +80,14 @@ test("HTML messages are sent with parse_mode and refused, never cut, when oversi
     expect(bodies[0]).toMatchObject({parse_mode: "HTML", text: "<b>hi</b>"});
     expect(await sendTelegram(fetcher, token, "42", "x".repeat(4097), true)).toBe(false);
     expect(bodies).toHaveLength(1);
+});
+
+test("reported broadcast success excludes proven no-broadcast outcomes and labels uncategorized wallets", () => {
+    const report = dailyReport(snapshotFixture("2026-10-12", s => {
+        s.classification.cohortSource = "missing";
+        s.ledger = {...s.ledger, settled: 2, error: 2, failureReasons: {"error:broadcast_refused": 1, "error:broadcast_lost": 1}};
+    }), null);
+    expect(report).toContain("2/2 100% confirmed/broadcast");
+    expect(report).toContain("other = unclassified wallets");
+    expect(report).not.toContain(" org ");
 });

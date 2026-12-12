@@ -191,7 +191,7 @@ async function extendedEngagement(db:Database,options:ReportOptions,w:Window,max
         const common={generatedAt:base.generatedAt,timezone:base.timezone,observationWindow:{since:w.since,through:w.through,todayPartial:w.throughPartial},definitions:base.definitions,totals,sourceCoverage,
             caveats:['Browser IDs and wallets do not identify unique people.','A supplied snapshot must cover the declared cutoff; inactivity alone cannot prove collection uptime.']};
         const exclusion:EngagementExclusion={engagementOwners:matchedOwners.size,engagementBrowsers:internalBrowsers.size,engagementEvents:removedEvents};
-        const repo=engagementRepository(adapter(browsers)),[browserDaily,cohortRows,bySource]=await Promise.all([repo.daily(w.since),repo.cohorts(w.since),repo.funnel(w.since)]);
+        const repo=engagementRepository(adapter(browsers)),[browserDaily,cohortRows,bySource,studio]=await Promise.all([repo.daily(w.since),repo.cohorts(w.since),repo.funnel(w.since),repo.studio(w.since)]);
         const ownerDaily=owners===browsers?browserDaily:await engagementRepository(adapter(owners)).daily(w.since);
         const days=new Map(browserDaily.map(d=>[d.day,{...d}]));
         for(const d of ownerDaily){
@@ -210,10 +210,10 @@ async function extendedEngagement(db:Database,options:ReportOptions,w:Window,max
         };
         const total=Object.fromEntries(FUNNEL_STAGES.map(stage=>[stage,bySource.reduce((n,row)=>n+row[stage],0)]));
         const report={...common,daily:[...days.values()].sort((a,b)=>a.day.localeCompare(b.day)),cohorts,matureRetention:{d1:retention('d1'),d7:retention('d7')},
-            funnel:{since:w.since,bySource,total}};
+            funnel:{since:w.since,bySource,total},studio};
         if(rawCoverage==='retained')return {report,rawCoverage,exclusion};
         // Expired raw history is unknown, never zero. Typed as the retained shape so callers keep one report type; the JSON carries the nulls and the reason.
-        return {report:{...common,daily:null,cohorts:null,matureRetention:null,funnel:null,rawEventsUnavailableReason:'raw_events_expired'} as unknown as typeof report,rawCoverage,exclusion};
+        return {report:{...common,daily:null,cohorts:null,matureRetention:null,funnel:null,studio:null,rawEventsUnavailableReason:'raw_events_expired'} as unknown as typeof report,rawCoverage,exclusion};
     }finally{browsers.close();if(owners!==browsers)owners.close();}
 }
 async function engagement(options:ReportOptions,w:Window){

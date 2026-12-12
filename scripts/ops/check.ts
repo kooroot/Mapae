@@ -1,9 +1,12 @@
 import {statfsSync, statSync, readFileSync} from "node:fs";
-import {runProbes, type Fetcher, type MetricsKeys} from "../../apps/ops-monitor/src/probes";
+import {PROBE_TARGETS, runProbes, type Fetcher, type MetricsKeys} from "../../apps/ops-monitor/src/probes";
 
 /** The shared public probes plus this machine's own disk, which only a local CLI can see. */
 export async function check(fetcher: Fetcher = fetch, metricsKeys?: MetricsKeys) {
-    const checks = await runProbes(fetcher, metricsKeys);
+    const checks = await runProbes(fetcher, metricsKeys, [
+        ...PROBE_TARGETS,
+        {name: "monitor-clock", url: "https://mapae-ops-monitor.kooroot.workers.dev/health", kind: "health"},
+    ]);
     const disk = statfsSync(process.cwd()), free = disk.bavail * disk.bsize;
     checks.push({name: "local-disk", ok: free >= 5 * 1024 ** 3 && disk.bavail / disk.blocks >= .1, status: 0, ms: 0});
     return {at: new Date().toISOString(), ok: checks.every(c => c.ok), checks, freeDiskBytes: free};

@@ -118,8 +118,8 @@ async function judge(name: string, response: Response, start: number, decide: ()
     return {name, ok, status: response.status, ms: Date.now() - start};
 }
 
-export async function runProbes(fetcher: Fetcher, metricsKeys?: MetricsKeys): Promise<ProbeCheck[]> {
-    const publicChecks = PROBE_TARGETS.map(async (target): Promise<ProbeCheck> => {
+export async function runProbes(fetcher: Fetcher, metricsKeys?: MetricsKeys, targets = PROBE_TARGETS): Promise<ProbeCheck[]> {
+    const publicChecks = targets.map(async (target): Promise<ProbeCheck> => {
         const {name, url, kind} = target;
         const start = Date.now();
         try {
