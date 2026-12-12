@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
+import {encodeDelegations} from "@metamask/smart-accounts-kit/utils";
 import {chromium} from "playwright";
+import {zeroHash} from "viem";
 import {createSiweMessage} from "viem/siwe";
 
 // Serve either local or published static artifacts at the real origin boundaries.
@@ -41,7 +43,9 @@ export async function checkHandoff(landing, faucet) {
                 if (!origin) return route.abort();
                 if (url.pathname === "/api/arcade/engagement") return route.fulfill({status: 202, json: {ok: true}});
                 if (url.pathname === "/api/faucet/status") return route.fulfill({json: status});
-                if (url.pathname === "/api/faucet/session") return route.fulfill({status: 401, json: {error: {code: "login_required"}}});
+                if (url.pathname === "/api/faucet/session" || url.pathname === "/api/arcade/profile/session") {
+                    return route.fulfill({status: 401, json: {error: {code: "login_required"}}});
+                }
                 if (url.pathname === "/api/faucet/challenge") {
                     challenges++;
                     const message = createSiweMessage({
@@ -61,6 +65,17 @@ export async function checkHandoff(landing, faucet) {
             await page.addInitScript(() => {
                 window.arrivingOwner = new URLSearchParams(location.hash.slice(1)).get("owner");
             });
+            // An unsigned fixture exercises local restoration. RPC stays blocked.
+            const wallet = arcadeOrigin + (ko ? "/ko" : "") + "/arcade/wallet";
+            await page.goto(wallet);
+            await page.locator(".arc-entry-connect:enabled").first().waitFor();
+            const permissionContext = encodeDelegations([{
+                delegate: "0x0000000000000000000000000000000000000b22",
+                delegator: "0x0000000000000000000000000000000000000a11",
+                authority: zeroHash, caveats: [], salt: zeroHash, signature: "0x",
+            }]);
+            const records = JSON.stringify([{name: "Mapae Arcade · QA", source: "signed", createdAt: 1_700_000_000, permissionContext}]);
+            await page.evaluate(data => localStorage.setItem("mapae.grants.v1", data), records);
             const base = faucetOrigin + (ko ? "/ko" : "/");
             async function verifyArrival(tab) {
                 await page.getByRole("button", {name: ko ? "아케이드에서 서명하고 로그인" : "Sign in from the Arcade"}).waitFor();
@@ -114,6 +129,12 @@ export async function checkHandoff(landing, faucet) {
                 await verifyArrival(tab);
                 console.log("FAUCET_HANDOFF_OK", ko ? "ko" : "en", tab);
             }
+            // The browser key connected on the round trip. Reopening the wallet
+            // must show the existing permission even if balance reads fail.
+            await page.goto(wallet);
+            await page.locator(".arcade-revocation").getByText(/Mapae Arcade · QA/).waitFor();
+            assert.equal(await page.evaluate(() => localStorage.getItem("mapae.grants.v1")), records);
+            console.log("ARCADE_PERMISSION_RESTORED", ko ? "ko" : "en");
             await page.close();
             await context.unrouteAll({behavior: "wait"});
             assert.deepEqual(errors, []);

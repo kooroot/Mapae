@@ -11,7 +11,6 @@ import type {Locale} from "../lib/i18n";
 import {arcadePolicy, checkGiwaCatalogue, GiwaTicketError} from "./giwa-client";
 import {giwaWalletError, requestGiwaSignature, waitForWallet} from "./giwa-wallet";
 import {readFundedBalance} from "./giwa-readiness";
-import {loadGrants, writeGrants} from "../lib/grant-store";
 import type {SessionGrant} from "../lib/grant";
 import {validAllowance} from "./allowance";
 import {type OutingStatus, type OutingView} from "@mapae/arcade/outings";
@@ -40,11 +39,21 @@ export function useGiwaTickets(locale: Locale, owner: Address | undefined, authe
     const [approvalTarget, setApprovalTarget] = useState<{name: string; admissions: number; index: number; total: number} | null>(null);
     const [balance, setBalance] = useState<string | null>(null);
     const [payer, setPayer] = useState<Address | null>(null);
-    const [grants, setGrants] = useState<SessionGrant[]>([]);
+    const [grants, setGrants] = useState<SessionGrant[] | "loading" | "error">("loading");
     const activeOwner = useRef(address); activeOwner.current = address;
     const activeConnector = useRef(connector?.uid); activeConnector.current = connector?.uid;
     useEffect(() => () => {activeOwner.current = undefined;}, []);
-    useEffect(() => {setGrants(address ? loadGrants().filter(isArcadeGrant) : []);}, [address]);
+    // Guest play does not need the permission decoder. Load records independently
+    // of balance reads so a failing RPC never hides the owner's revoke controls.
+    useEffect(() => {
+        setGrants("loading");
+        if (!address) return;
+        let cancelled = false;
+        void import("../lib/grant-store").then(({loadGrants}) => {
+            if (!cancelled) setGrants(loadGrants().filter(isArcadeGrant));
+        }).catch(() => {if (!cancelled) setGrants("error");});
+        return () => {cancelled = true;};
+    }, [address]);
     useEffect(() => {
         setJobs([]); setSubmission(null); setAvailable(false); serverAgent.current = null; setBalance(null); setPayer(null); setError("");
         if (!address) return;
@@ -148,8 +157,10 @@ export function useGiwaTickets(locale: Locale, owner: Address | undefined, authe
             }
             setPhase("preparing");
             const owner = getAddress(address);
-            const [{derivePayerAccount, readPayerBalance, requestSponsoredBootstrap, verifyPermissionArtifact}, {prepareRootPermissionSigningRequest, assembleRootPermission}] = await Promise.all([
-                import("../lib/grant"), import("@mapae/delegation/signing"),
+            // Have the local writer ready before asking the owner for a signature.
+            const [{derivePayerAccount, readPayerBalance, requestSponsoredBootstrap, verifyPermissionArtifact},
+                {prepareRootPermissionSigningRequest, assembleRootPermission}, {writeGrants}] = await Promise.all([
+                import("../lib/grant"), import("@mapae/delegation/signing"), import("../lib/grant-store"),
             ]);
             const account = await derivePayerAccount(owner);
             for (const [index, target] of targets.entries()) {
@@ -174,7 +185,7 @@ export function useGiwaTickets(locale: Locale, owner: Address | undefined, authe
                 const grant: SessionGrant = {id: `${artifact.createdAt}:${artifact.delegate}:${artifact.permissionContext.slice(-18)}`,
                     name: `Mapae Arcade · ${name}`, source: "signed", artifact};
                 const savedGrants = writeGrants({add: [grant]});
-                setGrants(previous => savedGrants ? savedGrants.filter(isArcadeGrant) : [grant, ...previous]);
+                setGrants(previous => savedGrants ? savedGrants.filter(isArcadeGrant) : [grant, ...(Array.isArray(previous) ? previous : [])]);
                 if (!savedGrants) throw new GiwaTicketError("회수할 권한 기록을 저장하지 못했어요. 이 탭을 닫지 말고 저장 공간을 확인해 주세요. / Could not save the revocation record. Keep this tab open.");
                 const sponsor = bootstrapAvailability();
                 // All friends share the owner account; bootstrap only once per batch.

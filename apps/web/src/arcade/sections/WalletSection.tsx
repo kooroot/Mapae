@@ -24,6 +24,7 @@ export function WalletSection({desk, walletWaiting}: {desk: GuardianDesk; wallet
 function Wallet({desk}: {desk: GuardianDesk}) {
     const {ko, locale, giwa, owner} = desk;
     if (!owner) return null;
+    const loading = <p role="status">{ko ? "권한 관리 준비 중…" : "Loading permission controls…"}</p>;
     const address = (value: string) => <a className="arc-inline-link arc-wallet-address" href={explorerAddressUrl(value)} target="_blank" rel="noreferrer" title={value}>{shortAddress(value)}<ExternalLink size={14} aria-hidden="true" /></a>;
     return <>
         <section className="arc-queue-panel arc-wallet-account" aria-labelledby="arc-wallet-title">
@@ -38,6 +39,8 @@ function Wallet({desk}: {desk: GuardianDesk}) {
                 <small>{FAUCET_HINT[locale].need} {FAUCET_HINT[locale].unlock}</small>
             </div>
         </section>
-        <Suspense fallback={<p role="status">{ko ? "권한 관리 준비 중…" : "Loading permission controls…"}</p>}><ArcadeRevocations grants={giwa.grants} ko={ko} onRevoked={giwa.revoked} /></Suspense>
+        {giwa.grants === "loading" ? loading : giwa.grants === "error"
+            ? <p role="alert">{ko ? "승인 기록을 불러오지 못했어요. 새로고침해 주세요." : "Could not load permissions. Reload to retry."}</p>
+            : <Suspense fallback={loading}><ArcadeRevocations grants={giwa.grants} ko={ko} onRevoked={giwa.revoked} /></Suspense>}
     </>;
 }

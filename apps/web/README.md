@@ -73,7 +73,10 @@ bun run dev
 배포 전에는 이 폴더에서 `./node_modules/.bin/playwright install --only-shell chromium`으로
 Chromium을 준비하고 저장소 루트에서 `bun run check:release`를 실행한다. 기존 `dist`를
 매번 비운 뒤 각각 빌드한다. 임시 D1에서 정리 전후의 상태를 확인하며 브라우저는 로컬
-Worker에만 연결한다. 테스트용 브라우저 키는 컨텍스트 종료와 함께 사라진다.
+Worker에만 연결한다. 한·영 화면에서 Faucet의 두 탭과 서명 거절 후 재진입을 확인한다.
+지갑 연결 전에는 권한 해석 코드를 내려받지 않는다. 브라우저 키로 다시 연결한 뒤에는
+RPC를 차단한 상태에서도 저장해 둔 서명 없는 테스트 권한이 지갑 화면에 표시되는지 확인한다.
+테스트용 브라우저 키와 권한은 컨텍스트 종료와 함께 사라진다.
 
 ```bash
 # mapae.io
