@@ -10,6 +10,6 @@
     "@mapae/shared": "workspace:*",
     "@mapae/store": "workspace:*",
     "hono": "^4.13.24",
-    "viem": "2.55.8"
+    "viem": "2.58.13"
   }
 }

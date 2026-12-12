@@ -11,6 +11,6 @@
     "@mapae/delegation": "workspace:*",
     "@mapae/shared": "workspace:*",
     "@mapae/store": "workspace:*",
-    "viem": "2.55.8"
+    "viem": "2.58.13"
   }
 }

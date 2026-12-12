@@ -24,7 +24,7 @@
     "@mapae/shared": "workspace:*",
     "@metamask/delegation-abis": "2.0.0",
     "@metamask/smart-accounts-kit": "2.0.0",
-    "viem": "2.55.8"
+    "viem": "2.58.13"
   },
   "devDependencies": {
     "@metamask/x402": "1.0.0",

@@ -219,6 +219,7 @@ describe("the packed extension", () => {
                 .filter((line) => line && !line.startsWith("#")),
         );
         const unexpected: string[] = [];
+        const unused = new Set(allowlist);
         for (const file of ARCHIVE_FILES) {
             const raw = readFileSync(join(stage, file), "utf8");
             const content = raw.toLowerCase();
@@ -232,7 +233,10 @@ describe("the packed extension", () => {
             if (file === "manifest.json") {
                 unexpected.push(...runs.map((run) => `${file}: ${run}`));
             } else if (file === "server/index.js") {
-                unexpected.push(...runs.map(allowlistEntry).filter((e) => !allowlist.has(e)).map((e) => `${file}: ${e}`));
+                for (const entry of runs.map(allowlistEntry)) {
+                    if (!allowlist.has(entry)) unexpected.push(`${file}: ${entry}`);
+                    unused.delete(entry);
+                }
             } else {
                 const allowed = publicHashes(JSON.parse(raw));
                 expect(allowed.size).toBeGreaterThan(0);
@@ -240,6 +244,7 @@ describe("the packed extension", () => {
             }
         }
         expect(unexpected).toEqual([]);
+        expect([...unused]).toEqual([]);
     });
 
     test("control: the hex scan catches a key planted in the bundle or under a non-hash deployment key", () => {

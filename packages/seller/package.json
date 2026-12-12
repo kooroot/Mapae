@@ -45,7 +45,7 @@
     "@mapae/shared": "workspace:*",
     "@metamask/smart-accounts-kit": "2.0.0",
     "hono": "^4.13.24",
-    "viem": "2.55.8"
+    "viem": "2.58.13"
   },
   "keywords": [
     "x402",
