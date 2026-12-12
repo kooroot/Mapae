@@ -11,11 +11,11 @@
 
 `apps/agent-mcp/mcpb/pack.ts` gained `--copy-to <path>` (resolved against the cwd), which writes a byte-identical copy of `apps/agent-mcp/mcpb/dist/mapae.mcpb` after packing.
 
-- Root `bun run build:mcpb` now runs `pack.ts --copy-to apps/web/public/mapae.mcpb`.
-- `apps/web`'s `build:app` (and so `deploy:app`) packs first: `bun run ../agent-mcp/mcpb/pack.ts --copy-to public/mapae.mcpb && … vite build`, so a deploy can never ship a page whose link 404s.
-- Vite copies `public/` into `apps/web/dist/client/`, so the archive lands at `dist/client/mapae.mcpb`. `apps/web/public/mapae.mcpb` is gitignored (one `.gitignore` line); the archive is never committed.
+- Root `bun run build:mcpb` writes `apps/agent-mcp/mcpb/dist/mapae.mcpb`.
+- `apps/web` runs Vite first on `build:app` and copies the packed extension directly into `dist/client/mapae.mcpb`.
+- The Web build rejects any old generated `apps/web/public/mapae.mcpb`. Remove that artifact before building.
 
-Verified: `bun run build:mcpb && bun run build:web` → `cmp apps/web/dist/client/mapae.mcpb apps/agent-mcp/mcpb/dist/mapae.mcpb` reports no difference; `git status` shows no .mcpb.
+From the repository root, verify the app build with `cmp apps/web/dist/client/mapae.mcpb apps/agent-mcp/mcpb/dist/mapae.mcpb`.
 
 ## Operator deploy (by hand; no agent deploys)
 
@@ -27,7 +27,7 @@ bun run deploy:app
 
 (= `cd apps/web && bun run build:app && wrangler deploy --env app`; env `app` in `apps/web/wrangler.jsonc` is Worker `mapae-app` on `app.mapae.io`, per `docs/infra-map.md`.) Check afterwards: `curl -sI https://app.mapae.io/mapae.mcpb` shows `content-type: application/zip` and `content-disposition: attachment`.
 
-The landing and faucet builds (`build:landing`, `build:faucet`) do not pack, but if `apps/web/public/mapae.mcpb` exists locally from an earlier `build:mcpb`, they will also ship it at `/mapae.mcpb`. Harmless (same public file), noted for completeness.
+The landing, faucet and marketplace outputs must contain no `.mcpb` archive.
 
 ## Rollback
 
@@ -43,7 +43,6 @@ The landing and faucet builds (`build:landing`, `build:faucet`) do not pack, but
 
 1. `/mapae.mcpb` (recommended path) and `application/zip`; `Cache-Control: public, max-age=300` so a re-pack shows up within minutes (the file is not content-hashed).
 2. `build:app` packs before building so the deployed app always carries the archive; this is a scripts-only change in `apps/web/package.json`.
-3. The root `build:mcpb` entry was edited (not added) to write the copy — counted as the one allowed root scripts change.
 4. The Desktop block uses the existing `mapae-action` button classes; no CSS file is in this ticket's scope, so the new `studio-desktop-install` section has no dedicated styling yet.
 5. The block shows on every card, including imported/recovered grants without a key (download and permission code still useful; key button disabled with explanation).
 6. Guide §2.0 states the Revoke tab label as "회수" (ko) / "Revoke" (en) from `apps/web/src/lib/studio-sections.ts`, and Desktop stores `sensitive` fields in the OS keychain per the manifest descriptions.

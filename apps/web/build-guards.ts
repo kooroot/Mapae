@@ -8,16 +8,8 @@
  * was greppable in the output bundle. `defineConfig` runs on every Vite start, so calling
  * these from the config covers `bun run dev` and `bun run build` alike.
  *
- * They are a separate module from the config for one reason: **until they were extracted,
- * nothing in this repository ever ran them.** Every guard opens by returning on an empty
- * value, and the only source of `VITE_` values is `apps/web/.env.production`, which is
- * gitignored — so on a CI checkout `loadEnv` returns `{}` and all five return immediately.
- * Deleting a call from the config body, or widening the host allowlist, left `bun run check`
- * fully green. The tests beside this file are the first thing that has ever exercised them.
- *
- * The empty-value pass is deliberate and stays: absence means the variable is unset, and an
- * unset variable is a legitimate development state. What was wrong was never the early
- * return — it was that no configured value was checked anywhere.
+ * Development can run without sponsors. Production builds of Studio and
+ * Arcade require both public services so a clean checkout cannot disable them.
  */
 
 export const PUBLIC_GIWA_HOST = "sepolia-rpc.giwa.io";
@@ -184,7 +176,16 @@ export function assertBuildEnv(
     loaded: Record<string, string>,
     processEnv: Record<string, string | undefined> = process.env,
 ): void {
-    for (const {variable, assert} of BUILD_GUARDS) {
-        assert(loaded[variable] ?? processEnv[variable]);
+    const value = (name: string) => loaded[name] ?? processEnv[name];
+    for (const {variable, assert} of BUILD_GUARDS) assert(value(variable));
+    const target = processEnv["CLOUDFLARE_ENV"];
+    if (!target) return;
+    if (value("VITE_SITE_SURFACE") !== target) throw new Error("CLOUDFLARE_ENV must match VITE_SITE_SURFACE");
+    if (target === "landing" || target === "app") {
+        for (const name of ["VITE_BOOTSTRAP_URL", "VITE_REVOCATION_SUBMITTER_PUBLIC_URL"]) {
+            if (value(name)?.trim().replace(/\/$/, "") !== `https://${PUBLIC_BOOTSTRAP_HOST}`) {
+                throw new Error(`${name} must be the public sponsor origin for ${target}`);
+            }
+        }
     }
 }

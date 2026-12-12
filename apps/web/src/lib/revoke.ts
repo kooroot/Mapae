@@ -1,9 +1,7 @@
-import type {Delegation} from "@metamask/smart-accounts-kit";
-import {isDelegationRevoked, readAccountOwner} from "@mapae/delegation/revocation";
+import {readAccountOwner} from "@mapae/delegation/revocation";
 import {buildRevocationSubmissionBody} from "@mapae/delegation/revocation-submission";
 import type {Address, Hex, PublicClient} from "viem";
 import type {PackedUserOperation} from "viem/account-abstraction";
-import {deployment, publicClient} from "./chain-client";
 import {shortAddress} from "./dial";
 import type {Locale} from "./i18n";
 
@@ -303,37 +301,15 @@ export function revokeRefusalMessage(
     }
 }
 
-/**
- * Ask the sponsored submitter to carry a signed revocation, then confirm on chain.
- *
- * Mirrors `requestSponsoredBootstrap`: `redirect: "error"` because a redirect would carry
- * an owner signature — a bearer authorization to disable this permission — to an origin
- * nobody chose; the refusal body is mapped, never rendered; and the success response is
- * the sponsor's claim, so the delegation's on-chain disabled flag is what this function
- * actually returns on.
- */
-const REQUEST_COPY: Record<Locale, {unreachable: string; unconfirmed: string}> = {
-    en: {
-        unreachable: "Could not reach the revocation server.",
-        unconfirmed:
-            "The revocation is not yet confirmed on chain. Refresh the status in a moment.",
-    },
-    ko: {
-        unreachable: "회수 서버에 연결하지 못했습니다.",
-        unconfirmed: "회수가 아직 온체인에서 확인되지 않았습니다. 잠시 후 상태를 새로고침해 주세요.",
-    },
-};
-
+/** A successful submission is kept even when this client's RPC is still behind. */
 export async function requestSponsoredRevocation(
     params: {
         endpoint: string;
         permissionContext: Hex;
         packed: PackedUserOperation;
-        delegation: Delegation;
     },
     locale: Locale = "en",
 ): Promise<{transaction?: string}> {
-    const t = REQUEST_COPY[locale];
     let response: Response;
     try {
         response = await fetch(`${params.endpoint}/revoke`, {
@@ -350,25 +326,17 @@ export async function requestSponsoredRevocation(
             signal: AbortSignal.timeout(150_000),
         });
     } catch {
-        throw new Error(t.unreachable);
+        throw new Error(locale === "ko" ? "회수 서버에 연결하지 못했습니다." : "Could not reach the revocation server.");
     }
     const body = (await response.json().catch(() => ({}))) as {
         success?: boolean;
         transaction?: string;
         reason?: string;
     };
-    if (!response.ok || !body.success) {
+    if (!response.ok || body?.success !== true) {
         throw new Error(revokeRefusalMessage(body.reason, locale));
     }
-    const revoked = await isDelegationRevoked({
-        publicClient,
-        delegationManager: deployment.environment.DelegationManager,
-        delegation: params.delegation,
-    });
-    if (!revoked) {
-        throw new Error(t.unconfirmed);
-    }
-    return {transaction: body.transaction};
+    return {transaction: typeof body.transaction === "string" ? body.transaction : undefined};
 }
 
 /**
@@ -382,7 +350,7 @@ export async function requestSponsoredRevocation(
  * block per second, so the lag is short but real; a bounded poll outlasts it. A read
  * that throws counts as not-yet-visible for the same reason it exists at all — the
  * flaky replica IS the scenario. Returns false when the budget runs out; the caller
- * falls back to its ordinary single refresh, which is exactly the pre-poll behavior.
+ * keeps the transaction and offers another read without signing or submitting again.
  */
 export async function awaitRevocationVisible(params: {
     read: () => Promise<boolean>;

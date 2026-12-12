@@ -800,6 +800,11 @@ export async function payForDelegatedResource(
     } catch (error) {
         return failure("TRANSPORT_ERROR", errorMessage(error));
     }
+    // No payment header has left the client. The scheduler can safely retry a
+    // temporary failure while fetching the offer, subject to its existing limits.
+    if (SELLER_UNAVAILABLE_STATUSES.has(first.status)) {
+        return failure("SELLER_UNAVAILABLE", `seller could not provide an offer (${first.status})`, first.status);
+    }
     if (first.status !== 402) {
         return failure(
             "NOT_PAYMENT_REQUIRED",

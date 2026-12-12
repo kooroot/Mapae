@@ -237,6 +237,22 @@ describe("assertBuildEnv", () => {
         ).toThrow(/must be the public GIWA/);
     });
 
+    test("deployment surfaces must match and both sponsor origins are required for Studio and Arcade", () => {
+        const origin = `https://${PUBLIC_BOOTSTRAP_HOST}`;
+        const values = {VITE_BOOTSTRAP_URL: origin, VITE_REVOCATION_SUBMITTER_PUBLIC_URL: origin};
+        for (const site of ["app", "landing"]) {
+            const env = {CLOUDFLARE_ENV: site, VITE_SITE_SURFACE: site};
+            expect(() => assertBuildEnv(values, env)).not.toThrow();
+            for (const name of Object.keys(values)) {
+                for (const bad of ["", "http://localhost:8080", `${origin}/revoke`]) {
+                    expect(() => assertBuildEnv({...values, [name]: bad}, env)).toThrow(name);
+                }
+            }
+        }
+        expect(() => assertBuildEnv({}, {CLOUDFLARE_ENV: "app", VITE_SITE_SURFACE: "landing"})).toThrow("must match");
+        expect(() => assertBuildEnv({}, {CLOUDFLARE_ENV: "faucet", VITE_SITE_SURFACE: "faucet"})).not.toThrow();
+    });
+
     test("an empty environment passes", () => {
         expect(() => assertBuildEnv({}, {})).not.toThrow();
     });

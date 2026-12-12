@@ -20,7 +20,7 @@ import {localizePath, localizeUrl, type Locale} from "./i18n";
  * The faucet then logs in with that signature exactly as it does for any wallet: the challenge is
  * single-use and bound to the faucet's own `__Host-` challenge cookie, so the signature is worthless
  * outside this browser. The claim that follows still needs the faucet-origin session, Turnstile and
- * the per-owner and per-network limits; ETH lands on the owner and mUSDC on its payer account,
+ * the per-owner and per-network limits; ETH lands on the owner and the test token on its payer account,
  * because the owner *is* the Arcade key's address. A faucet visitor who has no wallet at all is sent
  * to the Arcade to make (or reuse) the key there (`#faucet-connect`), never given a second key here.
  */

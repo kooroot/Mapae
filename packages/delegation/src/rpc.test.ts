@@ -28,6 +28,12 @@ describe("isRateLimitError", () => {
         ).toBe(true);
     });
 
+    test("a revert has precedence over rate-limit prose in nested RPC errors", () => {
+        expect(isRateLimitError(new Error("execution reverted: rate limit exceeded"))).toBe(false);
+        expect(isRateLimitError(new Error("over rate limit", {cause: Object.assign(new Error("contract error"), {code: 3})}))).toBe(false);
+        expect(isRateLimitError(Object.assign(new Error("RPC unavailable"), {status: 429}))).toBe(true);
+    });
+
     test("a bare 429 inside a number or hash is not a rate limit", () => {
         // Each of these is a real failure that must surface immediately.
         expect(

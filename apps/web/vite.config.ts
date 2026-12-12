@@ -1,10 +1,11 @@
+import {existsSync} from "node:fs";
 import {fileURLToPath} from "node:url";
 import {cloudflare} from "@cloudflare/vite-plugin";
 import {tanstackStart} from "@tanstack/react-start/plugin/vite";
 import react from "@vitejs/plugin-react";
 import {defineConfig, loadEnv, searchForWorkspaceRoot} from "vite";
 import type {Plugin} from "vite";
-import {assertBuildEnv} from "./build-guards";
+import {assertBuildEnv} from "./build-guards.ts";
 
 // Only these are the duplicated media the client build already owns. An
 // allowlist of extensions, NOT `output.type === "asset"`: the Cloudflare
@@ -34,7 +35,10 @@ function keepStaticAssetsOutOfWorker(): Plugin {
     };
 }
 
-export default defineConfig(({mode}) => {
+export default defineConfig(({mode, command}) => {
+    if (command === "build" && existsSync(new URL("./public/mapae.mcpb", import.meta.url))) {
+        throw new Error("Remove the generated public/mapae.mcpb. Only build:app may package the Desktop extension.");
+    }
     // `loadEnv` sees .env files too, not just the process environment — a credential pasted
     // into apps/web/.env must fail the same way one passed inline does.
     const env = loadEnv(mode, process.cwd(), "VITE_");

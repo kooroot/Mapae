@@ -293,7 +293,7 @@ export function AgentGrantList({
                                         <dd>
                                             {grant.recipient
                                                 ? short(grant.recipient)
-                                                : grant.source === "signed"
+                                                : grant.artifact.role === "open-agent"
                                                   ? t.anyRecipient
                                                   : t.readFromChain}
                                         </dd>

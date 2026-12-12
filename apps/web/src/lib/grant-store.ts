@@ -2,7 +2,7 @@ import {getAddress, type Hex} from "viem";
 import {decodeDelegations} from "@metamask/smart-accounts-kit/utils";
 import {DELEGATION_FRAMEWORK_VERSION} from "@mapae/delegation/config";
 import {giwaSepolia} from "@mapae/shared";
-import type {SessionGrant} from "./grant";
+import {grantRecipient, type SessionGrant} from "./grant";
 import {parsePermissionContext} from "./permission";
 
 /**
@@ -110,6 +110,7 @@ function restoreGrant(record: unknown): SessionGrant | undefined {
     const links = decodeDelegations(parsed.context);
     const leaf = links[0];
     if (!leaf) return undefined;
+    const recipient = grantRecipient(links);
 
     return {
         // Recomputed with the same expression the other constructors use, so React keys
@@ -117,19 +118,17 @@ function restoreGrant(record: unknown): SessionGrant | undefined {
         id: `${createdAt}:${getAddress(leaf.delegate)}:${parsed.context.slice(-18)}`,
         name,
         source,
+        recipient: recipient ?? undefined,
         artifact: {
             frameworkVersion: DELEGATION_FRAMEWORK_VERSION,
             chainId: giwaSepolia.id,
-            role: source === "signed" ? "open-agent" : "imported",
+            role: source === "imported" ? "imported" : recipient === null ? "unknown" : recipient ? "vendor-agent" : "open-agent",
             delegator: getAddress(parsed.root.delegator),
             delegate: getAddress(leaf.delegate),
             permissionContext: parsed.context,
             createdAt,
         },
-        // The cap, period, expiry and recipient are packed inside the context and are read
-        // from the chain on the detail screen. Storing a second copy would be a second
-        // source of truth that can disagree with the one that matters — a card that lies
-        // about the cap is worse than a card that says "read from chain".
+        // The context remains the only stored copy of the permission terms.
     };
 }
 

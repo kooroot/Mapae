@@ -11,7 +11,7 @@ GIWA, and Mapae pays the gas for account creation, settlement and revocation.
 [![Network: GIWA Sepolia](https://img.shields.io/badge/network-GIWA%20Sepolia-111827)](https://docs.giwa.io/giwa-chain/en/get-started/connect-to-giwa)
 ![x402 v2](https://img.shields.io/badge/x402-v2-635BFF)
 ![ERC-7710](https://img.shields.io/badge/delegation-ERC--7710-3C3C3D)
-![Tests](https://img.shields.io/badge/tests-2688%20TS%20%2B%2078%20Foundry-16A34A)
+![Tests](https://img.shields.io/badge/tests-2696%20TS%20%2B%2078%20Foundry-16A34A)
 
 **Mapae is not a symbol of unlimited authority. It is a proof of where authority
 ends.**
@@ -109,8 +109,8 @@ failing transaction is sent. The negative-path suite below shows each refusal.
 
 ### Prerequisites
 
-- [Bun](https://bun.sh/) 1.4.4
-- [Node.js](https://nodejs.org/) 24.22.1 (see `.nvmrc`)
+- [Bun](https://bun.sh/) 1.4.5
+- [Node.js](https://nodejs.org/) 24.24.0 (see `.nvmrc`)
 - [Foundry](https://book.getfoundry.sh/getting-started/installation)
 
 ### Install and verify
@@ -118,7 +118,10 @@ failing transaction is sent. The negative-path suite below shows each refusal.
 ```bash
 git clone --recurse-submodules https://github.com/kooroot/Mapae.git
 cd Mapae
+git clone https://github.com/kooroot/Mapae-arcade-asset.git tmp/arcade-assets
+git -C tmp/arcade-assets checkout --detach 17811d4513458c7e86cddbd7f00b0c55289b54fb
 bun install --frozen-lockfile
+MAPAE_ARCADE_ASSET_DIR="$PWD/tmp/arcade-assets" bun scripts/sync-arcade-assets.ts
 bun run check
 ```
 
@@ -127,7 +130,7 @@ logging, storage, dependency-advisory and test-count checks, every TypeScript
 suite, the web and docs builds, and the Foundry suite. GitHub Actions runs it on
 every pull request and push to `main`.
 
-- Regression suite: **2688 TypeScript tests (1754 core packages and services + 51 MCP + 848 web + 35 docs)
+- Regression suite: **2696 TypeScript tests (1757 core packages and services + 51 MCP + 853 web + 35 docs)
   + 78 Foundry tests**, checked against the suites by `check:counts`.
 
 ### See the limits refuse a payment
@@ -138,13 +141,13 @@ bun run test:negative
 ```
 
 This starts a disposable Anvil chain, deploys the pinned 38-unit Framework and
-MockUSDC, and runs 23 cases against the enforcer bytecode: the period cap and its
+MockUSDC, and runs 24 cases against the enforcer bytecode: the period cap and its
 reset, expiry, replay, a wrong redeemer, a swapped recipient, six ways a compromised
 facilitator could try to profit, and revocation through both the account and the
 EntryPoint. It needs no keys and no network. Each refusal prints the enforcer and
 its revert string.
 
-The same 23 cases also run against the contracts deployed on GIWA, on a local fork
+The same 24 cases also run against the contracts deployed on GIWA, on a local fork
 of the public RPC. Nothing is broadcast. Fork from a recent block, because GIWA
 prunes old state:
 

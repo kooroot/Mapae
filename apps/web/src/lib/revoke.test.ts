@@ -6,6 +6,7 @@ import {
     awaitRevocationVisible,
     judgeStudioRevokeGate,
     readPayerAccount,
+    requestSponsoredRevocation,
     revokeRefusalMessage,
     studioRevokeButtonLabel,
     studioRevokeGateNote,
@@ -391,6 +392,31 @@ describe("revokeRefusalMessage", () => {
 });
 
 describe("awaitRevocationVisible", () => {
+    test("a successful submission survives replica lag and a read-only retry without another POST", async () => {
+        const original = globalThis.fetch;
+        const transaction = `0x${"ab".repeat(32)}`;
+        let posts = 0;
+        globalThis.fetch = Object.assign(async () => {
+            posts++;
+            return Response.json({success: true, transaction});
+        }, {preconnect: original.preconnect});
+        try {
+            const receipt = await requestSponsoredRevocation({
+                endpoint: "https://sponsor.test", permissionContext: "0x00",
+                packed: {sender: PAYER, nonce: 0n, initCode: "0x", callData: "0x", accountGasLimits: "0x",
+                    preVerificationGas: 0n, gasFees: "0x", paymasterAndData: "0x", signature: "0x"},
+            });
+            let reads = 0;
+            const read = async () => ++reads >= 3;
+            expect(await awaitRevocationVisible({read, attempts: 2, intervalMs: 0})).toBe(false);
+            expect(receipt.transaction).toBe(transaction);
+            expect(await awaitRevocationVisible({read, attempts: 1})).toBe(true);
+            expect(posts).toBe(1);
+        } finally {
+            globalThis.fetch = original;
+        }
+    });
+
     test("a flip on the first read returns immediately, without sleeping", async () => {
         const sleeps: number[] = [];
         const result = await awaitRevocationVisible({

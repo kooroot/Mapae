@@ -7,6 +7,7 @@ import {
     buildRevocationUserOperation,
     finalizeRevocationUserOperation,
     readRevocationNonce,
+    isDelegationRevoked,
 } from "@mapae/delegation/revocation";
 import {redactUrls} from "@mapae/shared";
 import {encodeDelegations} from "@metamask/smart-accounts-kit/utils";
@@ -26,6 +27,7 @@ import type {Locale} from "../lib/i18n";
 import {useLocale} from "../lib/locale";
 import {
     DEPLOY_ACCOUNT_COPY,
+    awaitRevocationVisible,
     judgeStudioRevokeGate,
     readPayerAccount,
     requestSponsoredRevocation,
@@ -39,6 +41,9 @@ const COPY: Record<
     {
         signing: string;
         submitting: string;
+        checking: string;
+        pending: string;
+        checkAgain: string;
         endpointMisconfigured: string;
         confirmed: string;
         viewTransaction: string;
@@ -48,6 +53,9 @@ const COPY: Record<
     en: {
         signing: "Waiting for the wallet signature…",
         submitting: "Submitting the revocation…",
+        checking: "Checking on-chain status…",
+        pending: "Revocation submitted. Waiting for on-chain confirmation.",
+        checkAgain: "Check status again",
         endpointMisconfigured: "The revocation endpoint is misconfigured",
         confirmed: "The revocation is confirmed on-chain.",
         viewTransaction: "View transaction",
@@ -56,6 +64,9 @@ const COPY: Record<
     ko: {
         signing: "지갑에서 서명 대기 중…",
         submitting: "회수 제출 중…",
+        checking: "온체인 상태 확인 중…",
+        pending: "회수를 제출했습니다. 온체인 반영을 기다리고 있습니다.",
+        checkAgain: "상태 다시 확인",
         endpointMisconfigured: "회수 엔드포인트 설정이 잘못되었습니다",
         confirmed: "회수가 온체인에서 확인되었습니다.",
         viewTransaction: "트랜잭션 보기",
@@ -67,7 +78,7 @@ type RevokeProgress =
     | {phase: "idle"}
     | {phase: "signing"}
     | {phase: "submitting"}
-    | {phase: "done"; transaction: string}
+    | {phase: "checking" | "pending" | "done"; transaction: string}
     | {phase: "failed"; reason: string};
 
 /**
@@ -137,7 +148,22 @@ export function RevokeButton({
         accountError: account.error ?? undefined,
     });
 
+    async function checkReceipt(transaction: string): Promise<void> {
+        setProgress({phase: "checking", transaction});
+        const visible = await awaitRevocationVisible({
+            read: () => isDelegationRevoked({
+                publicClient, delegationManager: deployment.environment.DelegationManager, delegation,
+            }),
+        });
+        setProgress({phase: visible ? "done" : "pending", transaction});
+        if (visible) onRevoked();
+    }
+
     async function run(): Promise<void> {
+        if ("transaction" in progress) {
+            if (progress.phase === "pending") await checkReceipt(progress.transaction);
+            return;
+        }
         if (gate.kind !== "ready" || endpoint.kind !== "configured") return;
         try {
             setProgress({phase: "signing"});
@@ -164,12 +190,10 @@ export function RevokeButton({
                     endpoint: endpoint.url,
                     permissionContext,
                     packed: final.packed,
-                    delegation,
                 },
                 locale,
             );
-            setProgress({phase: "done", transaction: result.transaction ?? ""});
-            onRevoked();
+            void checkReceipt(result.transaction ?? "");
         } catch (error) {
             setProgress({phase: "failed", reason: faultLine(error, locale)});
         }
@@ -191,27 +215,23 @@ export function RevokeButton({
         await account.refetch();
     }
 
-    const busy = progress.phase === "signing" || progress.phase === "submitting";
+    const {phase} = progress;
+    const busy = phase === "signing" || phase === "submitting" || phase === "checking";
     const deployOffered = sponsor.kind === "configured";
-    const note = studioRevokeGateNote(gate, locale, {deployOffered});
+    const submitted = "transaction" in progress;
+    const note = submitted ? undefined : studioRevokeGateNote(gate, locale, {deployOffered});
+    const title = busy ? t[phase] : phase === "pending" ? t.checkAgain :
+        phase === "done" ? t.confirmed : studioRevokeButtonLabel(gate, locale);
 
     return (
         <div className="studio-revoke-action">
-            {gate.kind === "disconnected" ? <WalletPicker context="studio" /> : <button
+            {!submitted && gate.kind === "disconnected" ? <WalletPicker context="studio" /> : <button
                 type="button"
                 className="mapae-action studio-danger-action"
-                disabled={
-                    busy || gate.kind !== "ready"
-                }
-                onClick={() => {
-                    void run();
-                }}
+                disabled={busy || progress.phase === "done" || (progress.phase !== "pending" && gate.kind !== "ready")}
+                onClick={() => void run()}
             >
-                {busy
-                    ? progress.phase === "signing"
-                        ? t.signing
-                        : t.submitting
-                    : studioRevokeButtonLabel(gate, locale)}
+                {title}
             </button>}
             {gate.kind === "account-missing" && sponsor.kind === "configured" && (
                 <button type="button" className="mapae-action mapae-action-secondary" disabled={deploy.phase === "busy"} onClick={() => void deployAccount(sponsor.url)}>
@@ -219,7 +239,7 @@ export function RevokeButton({
                 </button>
             )}
             {deploy.phase === "failed" && gate.kind === "account-missing" && <small className="studio-revoke-note fault" role="alert">{deploy.reason}</small>}
-            {busy && <ActionProgress ko={locale === "ko"} current={progress.phase === "signing" ? 0 : 1} steps={locale === "ko" ? ["회수 서명", "체인 확인"] : ["Sign revocation", "Confirm on-chain"]} title={progress.phase === "signing" ? t.signing : t.submitting} />}
+            {busy && <ActionProgress ko={locale === "ko"} current={progress.phase === "signing" ? 0 : 1} steps={locale === "ko" ? ["회수 서명", "체인 확인"] : ["Sign revocation", "Confirm on-chain"]} title={title} />}
             {endpoint.kind === "refused" ? (
                 <small className="studio-revoke-note fault">
                     {t.endpointMisconfigured} — {endpoint.reason}
@@ -237,9 +257,9 @@ export function RevokeButton({
             ) : null}
             {progress.phase === "failed" ? (
                 <small className="studio-revoke-note fault">{progress.reason}</small>
-            ) : progress.phase === "done" ? (
-                <small className="studio-revoke-note">
-                    {t.confirmed}{" "}
+            ) : submitted ? (
+                <small className="studio-revoke-note" role="status">
+                    {progress.phase === "done" ? t.confirmed : t.pending}{" "}
                     {/* Validated, not cast: the hash comes from the server's response body,
                         and it is about to be interpolated into a URL. */}
                     {isHash(progress.transaction) ? (

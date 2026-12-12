@@ -67,18 +67,43 @@ test("invalid bounds and paths cannot enter the database", () => {
 const manager = "0x4000000000000000000000000000000000000001" as const;
 const facilitator = "0x3000000000000000000000000000000000000001" as const;
 function setup(offerAmount = 80n, recipient = spec.payTo, status = 200, cancelWhileSigning = false,
-    preflight: DelegatedAgentRuntime["preflight"] = async () => ({ok: true})) {
+    preflight: DelegatedAgentRuntime["preflight"] = async () => ({ok: true}), firstFailure?: number) {
     const s = open().schedules; s.add(spec); let signatures = 0, calls = 0;
     const runtime = {sellerUrl: new URL("https://seller.test"), delegationManager: manager, trustedFacilitators: [facilitator],
         preflight, provider: async () => {signatures++; if (cancelWhileSigning) s.cancel(spec.id);
             return {delegationManager: manager, permissionContext: `0x${"ab".repeat(64)}`, delegator: spec.payTo};}} as Pick<DelegatedAgentRuntime, "sellerUrl" | "delegationManager" | "trustedFacilitators" | "preflight" | "provider">;
     const fetchImpl = (async () => {
         calls++;
-        if (calls === 1) return Response.json({x402Version: 2, resource: {url: "https://seller.test/s/cafe/coffee", mimeType: "application/json"}, accepts: [buildErc7710PaymentRequirements({payTo: recipient, amount: offerAmount, facilitatorAddresses: [facilitator]})]}, {status: 402});
+        if (calls === 1 && firstFailure !== undefined) return new Response(null, {status: firstFailure});
+        if (calls === (firstFailure === undefined ? 1 : 2)) return Response.json({x402Version: 2, resource: {url: "https://seller.test/s/cafe/coffee", mimeType: "application/json"}, accepts: [buildErc7710PaymentRequirements({payTo: recipient, amount: offerAmount, facilitatorAddresses: [facilitator]})]}, {status: 402});
         return Response.json({receipt: {transaction: `0x${"cd".repeat(32)}`}}, {status});
     }) as unknown as typeof fetch;
     return {s, execute: paymentExecutor(s, runtime, () => 1000, fetchImpl), signatures: () => signatures, calls: () => calls};
 }
+test("an unavailable offer retries at the scheduled time and only the successful attempt signs", async () => {
+    for (const status of [429, 503]) {
+        const f = setup(80n, spec.payTo, 200, false, undefined, status);
+        await tick(f.s, f.execute, () => 1000);
+        expect(f.s.runs(spec.id)[0]).toMatchObject({outcome: "unpaid", code: "SELLER_UNAVAILABLE"});
+        expect(f.s.get(spec.id)).toMatchObject({committedBase: 0n, status: "active", nextAt: 2000});
+        expect(await tick(f.s, f.execute, () => 1999)).toBe(0);
+        expect(f.signatures()).toBe(0);
+        expect(await tick(f.s, f.execute, () => 2000)).toBe(1);
+        expect(f.s.get(spec.id)?.committedBase).toBe(80n);
+        expect(f.signatures()).toBe(1);
+        expect(f.calls()).toBe(3);
+    }
+});
+test("an offer retry checks cancellation and the new price again", async () => {
+    for (const cancel of [true, false]) {
+        const f = setup(101n, spec.payTo, 200, false, undefined, 503);
+        await tick(f.s, f.execute, () => 1000);
+        if (cancel) f.s.cancel(spec.id);
+        expect(await tick(f.s, f.execute, () => 2000)).toBe(cancel ? 0 : 1);
+        expect(f.signatures()).toBe(0);
+        expect(f.s.get(spec.id)?.committedBase).toBe(0n);
+    }
+});
 test("the real payment client checks recipient and per-payment cap before signing", async () => {
     for (const [amount, recipient] of [[101n, spec.payTo], [80n, "0x2000000000000000000000000000000000000002"]] as const) {
         const f = setup(amount, recipient); await tick(f.s, f.execute, () => 1000);

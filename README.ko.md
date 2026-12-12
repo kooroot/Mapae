@@ -11,7 +11,7 @@
 [![Network: GIWA Sepolia](https://img.shields.io/badge/network-GIWA%20Sepolia-111827)](https://docs.giwa.io/giwa-chain/en/get-started/connect-to-giwa)
 ![x402 v2](https://img.shields.io/badge/x402-v2-635BFF)
 ![ERC-7710](https://img.shields.io/badge/delegation-ERC--7710-3C3C3D)
-![Tests](https://img.shields.io/badge/tests-2688%20TS%20%2B%2078%20Foundry-16A34A)
+![Tests](https://img.shields.io/badge/tests-2696%20TS%20%2B%2078%20Foundry-16A34A)
 
 **마패는 특권의 증표가 아니라 한계의 증표다.**
 
@@ -106,8 +106,8 @@ MockUSDC는 [`0xcfeb…e92`](https://sepolia-explorer.giwa.io/address/0xcfeb6947
 
 ### 준비물
 
-- [Bun](https://bun.sh/) 1.4.4
-- [Node.js](https://nodejs.org/) 24.22.1 (`.nvmrc` 참고)
+- [Bun](https://bun.sh/) 1.4.5
+- [Node.js](https://nodejs.org/) 24.24.0 (`.nvmrc` 참고)
 - [Foundry](https://book.getfoundry.sh/getting-started/installation)
 
 ### 설치와 검증
@@ -115,7 +115,10 @@ MockUSDC는 [`0xcfeb…e92`](https://sepolia-explorer.giwa.io/address/0xcfeb6947
 ```bash
 git clone --recurse-submodules https://github.com/kooroot/Mapae.git
 cd Mapae
+git clone https://github.com/kooroot/Mapae-arcade-asset.git tmp/arcade-assets
+git -C tmp/arcade-assets checkout --detach 17811d4513458c7e86cddbd7f00b0c55289b54fb
 bun install --frozen-lockfile
+MAPAE_ARCADE_ASSET_DIR="$PWD/tmp/arcade-assets" bun scripts/sync-arcade-assets.ts
 bun run check
 ```
 
@@ -123,7 +126,7 @@ bun run check
 의존성 권고·테스트 수 검사, 모든 TypeScript 스위트, 웹과 문서 빌드, Foundry 스위트를
 실행합니다. GitHub Actions가 모든 PR과 `main` 푸시에서 이를 돌립니다.
 
-- 회귀 검증: **2688 TypeScript tests (핵심 패키지·서비스 1754 + MCP 51 + 웹 848 + 문서 35)
+- 회귀 검증: **2696 TypeScript tests (핵심 패키지·서비스 1757 + MCP 51 + 웹 853 + 문서 35)
   + 78 Foundry tests**, `check:counts`가 실제 스위트와 대조합니다.
 
 ### 한도가 결제를 거절하는 것 보기
@@ -134,12 +137,12 @@ bun run test:negative
 ```
 
 일회용 Anvil 체인을 띄워 고정된 38개 유닛 프레임워크와 MockUSDC를 배포하고, 인포서
-바이트코드에 23개 케이스를 돌립니다. 주기 한도와 재설정, 만료, 재사용, 잘못된
+바이트코드에 24개 케이스를 돌립니다. 주기 한도와 재설정, 만료, 재사용, 잘못된
 redeemer, 바뀐 수취인, 퍼실리테이터가 이득을 보려는 여섯 가지 시도, 계정과
 EntryPoint 양쪽 경로의 회수입니다. 키도 네트워크도 필요 없고, 거절마다 인포서와
 revert 문자열을 출력합니다.
 
-같은 23개 케이스를 GIWA에 배포된 컨트랙트에 대해 공개 RPC의 로컬 포크로도 돌립니다.
+같은 24개 케이스를 GIWA에 배포된 컨트랙트에 대해 공개 RPC의 로컬 포크로도 돌립니다.
 아무것도 전송하지 않습니다. GIWA는 오래된 상태를 지우므로 최근 블록에서 포크합니다.
 
 ```bash

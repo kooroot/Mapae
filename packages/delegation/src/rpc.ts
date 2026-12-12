@@ -57,16 +57,22 @@ const RATE_LIMIT_PATTERN =
 /** Rate-limit signals arrive as a message, a `details` field, or a nested cause. */
 export function isRateLimitError(error: unknown): boolean {
     const parts: string[] = [];
+    let throttled = false;
     let current: unknown = error;
     let depth = 0;
     while (current instanceof Error && depth < 8) {
+        // A revert reason can contain the words "rate limit". JSON-RPC code
+        // 3 is execution failure, even when a wrapper rephrases the cause.
+        if ("code" in current && current.code === 3) return false;
+        if ("status" in current && current.status === 429) throttled = true;
         parts.push(current.message);
         const details = (current as {details?: unknown}).details;
         if (typeof details === "string") parts.push(details);
         current = (current as {cause?: unknown}).cause;
         depth += 1;
     }
-    return RATE_LIMIT_PATTERN.test(parts.join(" "));
+    const message = parts.join(" ");
+    return !/\bexecution reverted\b/i.test(message) && (throttled || RATE_LIMIT_PATTERN.test(message));
 }
 
 export function throttledHttp(

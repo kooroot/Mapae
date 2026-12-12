@@ -2,6 +2,7 @@ import {expect, test} from "bun:test";
 import {isValidElement, type ReactElement, type ReactNode} from "react";
 import {renderToStaticMarkup} from "react-dom/server";
 import {permissionId} from "@mapae/shared";
+import {short} from "../lib/dial";
 import {DESKTOP_FIELD_TITLES} from "../lib/desktop-extension";
 import type {SessionGrant} from "../lib/grant";
 import {LocaleProvider} from "../lib/locale";
@@ -144,5 +145,16 @@ test("the swap block copies only the permission code and has no key button", asy
     } finally {
         if (original) Object.defineProperty(globalThis, "navigator", original);
         else Reflect.deleteProperty(globalThis, "navigator");
+    }
+});
+
+test("only an explicitly open grant is labelled unrestricted in either language", () => {
+    const recipient = "0x1000000000000000000000000000000000000001";
+    for (const [locale, label] of [["ko", "모든 수취인"], ["en", "Any recipient"]] as const) {
+        const vendor = card({...base, recipient, artifact: {...base.artifact, role: "vendor-agent"}}, locale);
+        expect(vendor).toContain(short(recipient));
+        expect(vendor).not.toContain(label);
+        expect(card({...base, artifact: {...base.artifact, role: "unknown"}}, locale)).not.toContain(label);
+        expect(card({...base, artifact: {...base.artifact, role: "open-agent"}}, locale)).toContain(label);
     }
 });

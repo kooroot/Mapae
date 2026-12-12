@@ -1,7 +1,8 @@
 import {buildRootDelegationTypedData, type PermissionArtifact} from "@mapae/delegation/signing";
 import {isCanonicalSignature, ownerPayerAccount} from "@mapae/delegation/account-bootstrap";
 import {DELEGATION_FRAMEWORK_VERSION} from "@mapae/delegation/config";
-import {readGrantsFromChain} from "@mapae/delegation/delegation-status";
+import {findCaveatTerms, readGrantsFromChain, summarizePermissionTerms} from "@mapae/delegation/delegation-status";
+import type {Delegation} from "@metamask/smart-accounts-kit";
 import {MOCK_USDC, giwaSepolia, toTokenAmount} from "@mapae/shared";
 import {decodeDelegations, encodeDelegations} from "@metamask/smart-accounts-kit/utils";
 import {
@@ -589,6 +590,20 @@ export function signedSessionGrant(
     };
 }
 
+/** Derive the card from the signed chain. Unknown terms must never look unrestricted. */
+export function grantRecipient(links: readonly Delegation[]): Address | null | undefined {
+    const {environment} = deployment;
+    try {
+        const {recipient} = summarizePermissionTerms(links, environment);
+        const calldata = environment.caveatEnforcers.AllowedCalldataEnforcer;
+        if (!recipient && (!calldata || links.some(link => findCaveatTerms(link, calldata) !== undefined))) return null;
+        return recipient;
+    } catch {
+        // The permission still has to be available for inspection and revocation.
+        return null;
+    }
+}
+
 export function importedSessionGrant(
     permissionContext: `0x${string}`,
     locale: Locale = "en",
@@ -603,6 +618,7 @@ export function importedSessionGrant(
         id: `imported:${createdAt}:${permissionContext.slice(-18)}`,
         name: `${m.importedAgentPrefix} ${getAddress(leaf.delegate).slice(0, 8)}`,
         source: "imported",
+        recipient: grantRecipient(links) ?? undefined,
         artifact: {
             frameworkVersion: DELEGATION_FRAMEWORK_VERSION,
             chainId: giwaSepolia.id,
@@ -657,6 +673,7 @@ export async function recoverGrantsFromChain(params: {
             id: `chain:${getAddress(root.delegate)}:${permissionContext.slice(-18)}`,
             name: `${m.recoveredAgentPrefix} ${getAddress(root.delegate).slice(0, 8)}`,
             source: "imported",
+            recipient: grantRecipient([root]) ?? undefined,
             artifact: {
                 frameworkVersion: DELEGATION_FRAMEWORK_VERSION,
                 chainId: giwaSepolia.id,

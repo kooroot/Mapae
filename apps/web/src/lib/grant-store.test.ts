@@ -1,5 +1,8 @@
 import {describe, expect, test} from "bun:test";
 import {encodeDelegations} from "@metamask/smart-accounts-kit/utils";
+import {buildD3Policies, preparePeriodDelegation} from "@mapae/delegation/policy";
+import {deployment} from "./chain-client";
+import {importedSessionGrant} from "./grant";
 import type {Address, Hex} from "viem";
 import {
     loadGrants,
@@ -88,6 +91,33 @@ describe("serializeGrants", () => {
 });
 
 describe("parseStoredGrants", () => {
+    test("a restricted recipient is derived from signed terms on reload and import", () => {
+        const vendor = "0x1000000000000000000000000000000000000001";
+        const policies = buildD3Policies(vendor);
+        for (const role of ["open-agent", "vendor-agent"] as const) {
+            const root = preparePeriodDelegation({environment: deployment.environment, delegator: OWNER,
+                delegate: AGENT, policy: policies[role], startDate: 1_800_000_000});
+            const permissionContext = encodeDelegations([root]);
+            const expected = role === "vendor-agent" ? vendor : undefined;
+            const original = grant({artifact: {...grant().artifact, permissionContext}});
+            const [restored] = parseStoredGrants(serializeGrants([original]));
+            expect(restored?.artifact.role).toBe(role);
+            expect(restored?.recipient).toBe(expected);
+            expect(importedSessionGrant(permissionContext).recipient).toBe(expected);
+            expect(restored?.agentKey).toBeUndefined();
+        }
+    });
+
+    test("undecodable recipient restrictions keep the record revocable without claiming any recipient", () => {
+        const permissionContext = encodeDelegations([{
+            delegate: AGENT, delegator: OWNER, authority: ROOT_AUTHORITY, salt: ROOT_AUTHORITY, signature: "0x",
+            caveats: [{enforcer: deployment.environment.caveatEnforcers.AllowedCalldataEnforcer!, terms: "0xab", args: "0x"}],
+        }]);
+        const [restored] = parseStoredGrants(serializeGrants([grant({artifact: {...grant().artifact, permissionContext}})]));
+        expect(restored?.artifact.role).toBe("unknown");
+        expect(restored?.artifact.permissionContext).toBe(permissionContext);
+    });
+
     test("round-trips a grant's identity and context", () => {
         const restored = parseStoredGrants(serializeGrants([grant()]));
         expect(restored).toHaveLength(1);

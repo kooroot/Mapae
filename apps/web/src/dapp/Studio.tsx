@@ -45,7 +45,6 @@ import {
 } from "../lib/config";
 import {deployment, publicClient} from "../lib/chain-client";
 import {RevokeButton} from "./RevokeButton";
-import {awaitRevocationVisible} from "../lib/revoke";
 import {short, struckPercent} from "../lib/dial";
 import {
     importedSessionGrant,
@@ -385,7 +384,11 @@ function StudioBody() {
 
     const loadedState = useMemo(() => parsePermissionContext(loadedRaw), [loadedRaw]);
     const permission = loadedState.kind === "ok" ? loadedState : undefined;
-    const status = useDelegationStatus(permission, refreshKey);
+    const [confirmedContext, setConfirmedContext] = useState<string>();
+    const read = useDelegationStatus(permission, refreshKey);
+    // A confirmed on-chain revocation cannot be undone by a stale replica.
+    const status = read.kind === "ok" && permission && permission.context === confirmedContext
+        ? {kind: "ok" as const, value: {...read.value, revoked: true}} : read;
     const delegationHash =
         status.kind === "ok" ? status.value.delegationHash : undefined;
     const receipts = useSettlementReceipts(
@@ -590,27 +593,7 @@ function StudioBody() {
                             <SecurityView
                                 permission={permission}
                                 status={status.value}
-                                onRevoked={() => {
-                                    // The submitter confirmed the receipt on its own node,
-                                    // but this client re-reads through the public RPC's
-                                    // load balancer — a single immediate re-read can hit a
-                                    // replica still a block or two behind and render the
-                                    // grant as active (measured on the first live
-                                    // revocation). Poll until the flip is visible, then
-                                    // run the ordinary refresh once, authoritatively; on
-                                    // timeout the refresh still runs, which is exactly the
-                                    // old behavior.
-                                    void awaitRevocationVisible({
-                                        read: async () =>
-                                            (
-                                                await readDelegationStatus({
-                                                    publicClient,
-                                                    environment: deployment.environment,
-                                                    delegation: permission.root,
-                                                })
-                                            ).revoked,
-                                    }).finally(() => setRefreshKey((value) => value + 1));
-                                }}
+                                onRevoked={() => setConfirmedContext(permission.context)}
                             />
                         )}
                     </div>
@@ -1098,6 +1081,7 @@ function SecurityView({
                     <p>{t.killSwitchBody}</p>
                     {status.revoked ? null : (
                         <RevokeButton
+                            key={permission.context}
                             delegation={permission.root}
                             permissionContext={permission.context}
                             revoked={status.revoked}
