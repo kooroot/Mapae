@@ -1,13 +1,13 @@
 # @mapae/seller
 
-Hono middleware that puts any route behind an [x402](https://x402.org) paywall settled in
+Hono middleware that puts a GET route behind an [x402](https://x402.org) paywall settled in
 **tUSDC on GIWA Sepolia** — a testnet asset, not money (on chain it is Mock USDC, symbol
 `mUSDC`) — through Mapae's public facilitator.
 The buyer is an agent holding an ERC-7710 delegation; it pays without a signature prompt
 per call, inside a period limit its owner signed once.
 
 ```bash
-npm i @mapae/seller hono viem     # or: bun add @mapae/seller hono viem
+npm i @mapae/seller hono@4 viem@2     # or: bun add @mapae/seller hono@4 viem@2
 ```
 
 Peer dependencies: `hono ^4.13.5`, `viem ^2.55`. Runs on Node ≥ 20 and Bun. ESM only: import

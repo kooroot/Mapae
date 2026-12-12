@@ -6,6 +6,6 @@
   "dependencies": {
     "@mapae/arcade": "workspace:*", "@mapae/delegation": "workspace:*", "@mapae/seller": "workspace:*",
     "@mapae/shared": "workspace:*", "@mapae/store": "workspace:*",
-    "@metamask/smart-accounts-kit": "2.0.0", "hono": "^4.13.24", "viem": "2.58.13"
+    "@metamask/smart-accounts-kit": "2.0.0", "hono": "^4.13.26", "viem": "2.58.13"
   }
 }

@@ -15,8 +15,14 @@ GIWA Sepolia의 테스트넷 자산 tUSDC다 — 실제 돈이 아니다.
 ## 1. 설치
 
 ```bash
-npm i @mapae/seller hono viem        # 또는 bun add @mapae/seller hono viem
+npm i @mapae/seller hono@4 viem@2        # 또는 bun add @mapae/seller hono@4 viem@2
 ```
+
+이 문서의 결제 메서드 제한과 미확정 요청 보존 정책은 `@mapae/seller` 0.3.0 기준이다.
+설치 후 `npm ls @mapae/seller hono viem`으로 실제 버전을 확인한다. npm에 0.3.0이
+공개되기 전에는 저장소 루트에서 `bun install --frozen-lockfile`과 `bun run build:seller`를
+실행한 뒤 `packages/seller`에서 `npm pack`으로 설치 파일을 만들 수 있다. 판매자 앱에서
+`npm i /절대경로/mapae-seller-0.3.0.tgz hono@4 viem@2`로 설치한다.
 
 peer 의존성은 `hono ^4.13.5`와 `viem ^2.55`뿐이다. Node 20 이상 또는 Bun에서 돈다.
 ESM 전용이라 프로젝트의 `package.json`에 `"type": "module"`이 있거나 `.mjs`/`.mts` 파일에서
