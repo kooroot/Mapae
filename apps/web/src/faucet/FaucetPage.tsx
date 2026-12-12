@@ -2,6 +2,7 @@ import {Tabs} from "@base-ui/react/tabs";
 import {FAUCET_ETH_AMOUNT_WEI, FAUCET_KINDS, FAUCET_MISSIONS, type FaucetClaimView, type FaucetKind, type FaucetMissionId} from "@mapae/delegation/faucet-policy";
 import {MOCK_USDC} from "@mapae/shared";
 import {useQuery} from "@tanstack/react-query";
+import {useHydrated} from "@tanstack/react-router";
 import {ArrowUpRight, AtSign, ChevronDown, Coins, Flame, Gamepad2, Plus, Terminal} from "lucide-react";
 import {useCallback, useEffect, useRef, useState} from "react";
 import type {Address} from "viem";
@@ -38,6 +39,7 @@ const NO_VIEWS: Views = {musdc: null, eth: null};
 const POLL_MS = 4_000, POLL_LIMIT_MS = 120_000;
 
 function FaucetScreen() {
+    const hydrated = useHydrated();
     const {locale} = useLocale(), t = FAUCET_COPY[locale];
     const {address: walletAddress, chainId, status: walletStatus} = useAccount();
     // A visitor sent by the Arcade with its browser key: the key stays on the Arcade's origin, this page only knows its address.
@@ -200,7 +202,7 @@ function FaucetScreen() {
                         <Tabs.Root className="fct-tabs" value={tab} onValueChange={(value) => setTab(value as FaucetKind)}>
                             <Tabs.List className="fct-tablist" aria-label={t.tabsLabel}>
                                 {FAUCET_KINDS.map((kind) => (
-                                    <Tabs.Tab key={kind} value={kind} className="fct-tab">
+                                    <Tabs.Tab key={kind} value={kind} className="fct-tab" disabled={!hydrated && kind !== tab}>
                                         {kind === "musdc" ? <Coins size={17} aria-hidden="true" /> : <Flame size={17} aria-hidden="true" />}
                                         <span><strong>{t.tabs[kind]}</strong><small>{kind === "eth" && status.data && !status.data.eth.enabled ? t.soon : t.tokenUse[kind]}</small></span>
                                     </Tabs.Tab>

@@ -1,5 +1,5 @@
-import {useId, useSyncExternalStore, type ReactNode} from 'react';
-import {Link} from '@tanstack/react-router';
+import {useId, type ReactNode} from 'react';
+import {Link, useHydrated} from '@tanstack/react-router';
 import {BookOpen, Compass, Gamepad2, LoaderCircle, LogOut, Sparkles, Trophy, Wallet, type LucideIcon} from 'lucide-react';
 import type {Address} from 'viem';
 import {LocaleSwitch} from '../lib/locale';
@@ -41,7 +41,3 @@ export function AccountChip({owner, ko, disconnecting, blocked, onDisconnect}: {
         <button type="button" className="arc-account-disconnect" aria-label={label} aria-describedby={blocked && !disconnecting ? hint : undefined} disabled={disconnecting || blocked} onClick={onDisconnect}>{disconnecting ? <LoaderCircle size={16} className="arc-loading-icon" aria-hidden="true" /> : <LogOut size={16} aria-hidden="true" />}<span>{label}</span></button>
         {blocked && !disconnecting && <span id={hint} className="arc-account-hint">{ko ? '진행 중인 작업이 끝나면 연결을 해제할 수 있어요' : 'You can disconnect once the current task finishes'}</span>}</div>;
 }
-
-const subscribe = () => () => {};
-/** False on the server and during hydration, true afterwards; no effect pass and no hydration mismatch. */
-const useHydrated = () => useSyncExternalStore(subscribe, () => true, () => false);

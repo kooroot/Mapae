@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import {chromium} from "playwright";
 
-// Keep the real origin boundaries, the built JS and the browser key. Every
-// browser request is intercepted. No live wallet, RPC, faucet or analytics.
+// Serve either local or published static artifacts at the real origin boundaries.
+// Intercept every browser request. API, RPC and analytics calls never go live.
 export async function checkHandoff(landing, faucet) {
     const arcadeOrigin = "https://mapae.io";
     const faucetOrigin = "https://faucet.mapae.io";
@@ -14,12 +14,21 @@ export async function checkHandoff(landing, faucet) {
     };
     const browser = await chromium.launch();
     try {
+        // Without JS the server can show the choices but cannot switch wallets
+        // or token tabs. A first click before hydration used to disappear.
+        const pre = await browser.newPage({javaScriptEnabled: false, serviceWorkers: "block"});
+        await pre.route("**/*", route => route.request().resourceType() === "document" ? route.continue() : route.abort());
+        await pre.goto(faucet + "/");
+        assert.ok(await pre.getByRole("button", {name: "Connect wallet", exact: true}).isDisabled());
+        assert.ok(await pre.getByRole("tab", {name: /^ETH/}).isDisabled());
+        await pre.close();
+        console.log("FAUCET_SSR_CONTROLS_OK");
         for (const ko of [true, false]) {
             const context = await browser.newContext({
                 serviceWorkers: "block", reducedMotion: "reduce", viewport: {width: ko ? 390 : 1440, height: 940},
             });
             const page = await context.newPage();
-            page.setDefaultTimeout(15_000);
+            page.setDefaultTimeout(30_000);
             const errors = [];
             page.on("pageerror", error => errors.push(error.message));
             await context.route("**/*", async route => {
@@ -47,8 +56,15 @@ export async function checkHandoff(landing, faucet) {
             }
             let first;
             for (const tab of ["eth", "musdc"]) {
-                await page.goto(base);
+                // The SSR buttons are visible before React installs handlers.
+                // A fresh status request starts in the mounted Faucet component.
+                await page.goto("about:blank");
+                await Promise.all([
+                    page.waitForResponse(response => response.url() === faucetOrigin + "/api/faucet/status" && response.ok()),
+                    page.goto(base),
+                ]);
                 await page.getByRole("tab", {name: tab === "eth" ? /^ETH/ : /^mUSDC/}).click();
+                await page.getByRole("tab", {name: tab === "eth" ? /^ETH/ : /^mUSDC/, selected: true}).waitFor();
                 await page.getByRole("button", {name: ko ? "지갑 연결" : "Connect wallet", exact: true}).click();
                 await page.getByRole("button", {name: ko ? /설치 없이 바로 놀기/ : /Play without installing/}).click();
                 await verifyArrival(tab);
@@ -70,3 +86,6 @@ export async function checkHandoff(landing, faucet) {
         }
     } finally {await browser.close();}
 }
+
+// Standalone mode verifies the published web builds, using only public GETs.
+if (import.meta.main) await checkHandoff("https://mapae.io", "https://faucet.mapae.io");

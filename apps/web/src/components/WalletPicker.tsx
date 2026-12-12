@@ -1,4 +1,5 @@
 import {Dialog} from "@base-ui/react/dialog";
+import {useHydrated} from "@tanstack/react-router";
 import {ArrowRight, Check, LoaderCircle, Wallet, X} from "lucide-react";
 import {exportBrowserKey} from "../lib/browser-key-connector";
 import {WalletPickerOptions, type ExportState, type ExportStep} from "./BrowserKeyEntry";
@@ -21,6 +22,7 @@ import {useLocale} from "../lib/locale";
  */
 export function WalletPicker({reconnecting = false, context = "arcade", variant = "primary", browserKeyHref}: {reconnecting?: boolean; context?: "arcade" | "studio" | "faucet" | "marketplace"; variant?: "primary" | "secondary" | "header"; browserKeyHref?: string}) {
     const {locale} = useLocale(); const ko = locale === "ko";
+    const hydrated = useHydrated();
     const {connectors, connectAsync, isPending} = useConnect();
     const [open, setOpen] = useState(false);
     const [selected, setSelected] = useState("");
@@ -53,7 +55,7 @@ export function WalletPicker({reconnecting = false, context = "arcade", variant 
         navigator.clipboard.writeText(key).then(() => setExportState("copied"), () => setExportState("failed"));
     };
     return <Dialog.Root open={open} onOpenChange={setOpen}>
-        <Dialog.Trigger className={context === "studio" ? "mapae-action mapae-action-primary" : context === "faucet" ? "fct-action fct-action-primary" : context === "marketplace" ? "mkt-action mkt-action-primary" : variant === "header" ? "arc-button arc-header-connect" : `arc-button arc-entry-connect${variant === "secondary" ? " arc-button-paper" : ""}`} disabled={busy}>
+        <Dialog.Trigger className={context === "studio" ? "mapae-action mapae-action-primary" : context === "faucet" ? "fct-action fct-action-primary" : context === "marketplace" ? "mkt-action mkt-action-primary" : variant === "header" ? "arc-button arc-header-connect" : `arc-button arc-entry-connect${variant === "secondary" ? " arc-button-paper" : ""}`} disabled={!hydrated || busy} aria-busy={!hydrated || busy}>
             {busy ? <LoaderCircle size={variant === "header" ? 17 : 19} className="mapae-spinner" /> : <Wallet size={variant === "header" ? 17 : 19} />}
             {busy ? ko ? "지갑 연결 확인 중…" : "Connecting…" : ko ? "지갑 연결" : "Connect wallet"}{variant !== "header" && <ArrowRight size={19} />}
         </Dialog.Trigger>
