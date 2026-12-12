@@ -27,10 +27,6 @@ async function allowGlobal(request: Request, repo: EngagementRepository, now: nu
     const ip = request.headers.get('CF-Connecting-IP');
     return !ip || await repo.limit(`ip:${await hash(`${day}:${ip}`)}:${minute}`, (minute + 1) * 60_000, ENGAGEMENT_LIMITS.ipMinute);
 }
-async function cleanOccasionally(repo: EngagementRepository, now: number) {
-    const minute = Math.floor(now / 60_000);
-    if (await repo.limit(`cleanup:${minute}`, (minute + 1) * 60_000, 1)) await repo.cleanup(now);
-}
 export async function engagementApi(request: Request, repo: EngagementRepository, options: {development?: boolean; now?: number; resolveOwner?: (request: Request) => Promise<string | null>} = {}): Promise<Response> {
     const url = new URL(request.url), now = options.now ?? Date.now();
     const local = options.development && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
@@ -41,7 +37,6 @@ export async function engagementApi(request: Request, repo: EngagementRepository
         const input = parseEngagement(await readInput(request));
         if (!input) return json({error: 'invalid_event'}, 400);
         if (!await allowGlobal(request, repo, now)) {const r = json({error: 'rate_limited'}, 429); r.headers.set('Retry-After', '60'); return r;}
-        await cleanOccasionally(repo, now);
         const token = visitorToken(request);
         let visitor = token ? await repo.visitor(await hash(token), now) : null;
         let created: string | undefined;

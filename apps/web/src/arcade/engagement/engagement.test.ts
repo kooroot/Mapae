@@ -124,11 +124,19 @@ describe('bounded first-party engagement', () => {
         expect(count(db, 'arcade_engagement_visitors')).toBe(1);
         expect(JSON.stringify(db.query('SELECT * FROM arcade_engagement_limits').all())).not.toContain('192.0.2.5');
     });
-    test('cleanup expires raw events/limits/visitors and preserves only bounded daily totals', async () => {
-        const {db, repo} = fixture(); await engagementApi(request(input()), repo, {now: NOW - 91 * DAY_MS});
+    test('requests reject expired visitor IDs and leave retention to scheduled cleanup', async () => {
+        const {db, repo} = fixture();
+        const first = await engagementApi(request(input()), repo, {now: NOW - 182 * DAY_MS});
+        const next = await engagementApi(request(input(), cookieOf(first)), repo, {now: NOW - 91 * DAY_MS});
+        expect(next.status).toBe(202);
+        expect(cookieOf(next)).not.toBe(cookieOf(first));
+        expect(count(db, 'arcade_engagement_visitors')).toBe(2);
+        expect(count(db)).toBe(2);
+        expect(db.query("SELECT 1 FROM arcade_engagement_limits WHERE bucket LIKE 'cleanup:%'").get()).toBeNull();
+
         await repo.cleanup(NOW);
         expect(count(db)).toBe(0); expect(count(db, 'arcade_engagement_visitors')).toBe(0); expect(count(db, 'arcade_engagement_limits')).toBe(0);
-        expect(count(db, 'arcade_engagement_daily')).toBe(1);
+        expect(count(db, 'arcade_engagement_daily')).toBe(2);
         await repo.cleanup(NOW + 401 * DAY_MS); expect(count(db, 'arcade_engagement_daily')).toBe(0);
     });
     test('first touch decides the source: an explicit ref, then the referring site, else direct', () => {
