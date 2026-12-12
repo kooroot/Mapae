@@ -1,6 +1,6 @@
 import {createHash} from "node:crypto";
 import {toTokenAmount} from "@mapae/shared";
-import {MARKETPLACE_LIMITS, parseListingPrice, parseMarketplaceEndpoint, parsePublicOrigin} from "@mapae/shared/marketplace";
+import {RELEASE_CHECK_PREFIX, MARKETPLACE_LIMITS, parseListingPrice, parseMarketplaceEndpoint, parsePublicOrigin} from "@mapae/shared/marketplace";
 import {getAddress, isAddress, zeroAddress, type Address} from "viem";
 
 /**
@@ -45,7 +45,7 @@ const ITEM_KEY = /^[a-z0-9][a-z0-9-]{0,39}$/;
  * `/s/<slug>` can never read as a part of the service, and the operator's own
  * prefixes, so that no stranger's shop reads as one of ours.
  */
-const RESERVED_PREFIXES = ["mapae", "demo-", "giwa", "upbit", "dunamu"];
+const RESERVED_PREFIXES = [RELEASE_CHECK_PREFIX, "mapae", "demo-", "giwa", "upbit", "dunamu"];
 const RESERVED_SLUGS = new Set([
     "admin", "api", "marketplace", "official", "support", "tickets", "settlements", "www",
     "static", "health", "metrics", "live", "s",

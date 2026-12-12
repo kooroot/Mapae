@@ -111,6 +111,11 @@ bunx wrangler secret put FAUCET_IP_SALT --env faucet         # 32자 이상 무�
 `/marketplace`, `/ko/marketplace`다. faucet과 같은 규칙으로 별도 출처이며, 이 Worker는 `/`, `/ko`,
 `/api/marketplace/*`만 답하고 나머지 주소는 `mapae.io`로 보낸다(다른 표면의 `/marketplace`는 이쪽으로 온다).
 
+`release-check-`로 시작하는 이름은 배포 검증용으로 예약한다. 검증은 로컬 상점에서 진행한다.
+운영에서 확인을 마칠 때 공개 목록과 개별 진열 화면에 검증용 상점이 없는지 확인한다.
+운영에 남은 검증 상점은 판매자 서버에서 주문 수를 확인하고 `bun marketplace/admin.ts suspend <slug>`로 판매를 중지한다.
+기존 주문과 티켓은 삭제하지 않는다.
+
 브라우저는 가게 서비스(`seller.mapae.io`)를 직접 부르지 않는다. 모든 호출은 같은 출처의
 `/api/marketplace/*`를 거치므로 CSP `connect-src`는 그대로다.
 

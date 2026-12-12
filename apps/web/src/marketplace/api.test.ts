@@ -104,6 +104,17 @@ describe("origin and routes", () => {
 });
 
 describe("browsing", () => {
+    test("operator release fixtures have no directory entry or public shelf", async () => {
+        const slug = "release-check-261212";
+        const {fetcher, calls} = network(() => Response.json({...PAGE, shops: [
+            ...PAGE.shops, {...PAGE.shops[0], official: false, slug},
+        ]}));
+        const response = await marketplaceApi(request("/shops"), deps(repo(), fetcher));
+        expect((await response.json<{shops: {slug: string}[]}>()).shops.map(shop => shop.slug)).toEqual(PAGE.shops.map(shop => shop.slug));
+        expect((await marketplaceApi(request(`/shops/${slug}`), deps(repo(), fetcher))).status).toBe(404);
+        expect(calls).toHaveLength(1);
+    });
+
     test("the directory is the service's public list, reduced to what a buyer reads, with no credential sent", async () => {
         const {fetcher, calls} = network();
         const response = await marketplaceApi(request("/shops"), deps(repo(), fetcher));

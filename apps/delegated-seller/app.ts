@@ -29,6 +29,7 @@ import type {
     RecordedPayment as StoredPayment,
     Seller,
 } from "@mapae/store";
+import {isReleaseCheckShop} from "@mapae/shared/marketplace";
 import type {ItemRecord, MarketplaceStore} from "./marketplace/store";
 
 /**
@@ -428,7 +429,7 @@ export function createShopApp({store, mapae, baseUrl, facilitatorUrl, name, metr
      * owner delisted or the operator suspended, are answered exactly as ones that do not
      * exist. A seeded shop has no marketplace row and is always listed.
      */
-    const shopListed = (seller: Seller): boolean => (marketplace?.shopStatus(seller.slug) ?? "listed") === "listed";
+    const shopListed = (seller: Seller): boolean => !isReleaseCheckShop(seller.slug) && (marketplace?.shopStatus(seller.slug) ?? "listed") === "listed";
     const itemListed = (item: Item): boolean => (marketplace?.itemState(item.sellerSlug, item.key) ?? "listed") === "listed";
     const findShop = (slug: string): Seller | null => {
         const seller = hostedSeller(slug);

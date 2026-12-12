@@ -144,7 +144,6 @@ export function Dial() {
             <button
                 className="ritual-object"
                 type="button"
-                aria-label={`${labels[current.key][0]}: ${t.details[current.key]}. ${t.nextBoundary}`}
                 onPointerMove={onPointerMove}
                 onPointerLeave={() => {
                     pointerRef.current = {x: 0, y: 0};
@@ -173,9 +172,10 @@ export function Dial() {
                         />
                     </span>
                 </span>
-                <span className="ritual-tap" aria-hidden="true">
+                <span className="ritual-tap">
                     {locale === "ko" ? "눌러서 권한 경계 살펴보기" : "Explore the boundaries"}
                 </span>
+                <span className="sr-only">{labels[current.key][0]}. {t.details[current.key]}. {t.nextBoundary}</span>
             </button>
 
             <dl className="ritual-proof" aria-label={locale === "ko" ? "마패의 작동 원리" : "Mapae product principles"}>

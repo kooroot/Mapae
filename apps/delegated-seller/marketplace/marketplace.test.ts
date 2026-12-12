@@ -202,7 +202,7 @@ describe("registering a shop", () => {
     test("reserved and malformed slugs are refused", async () => {
         const m = market();
         for (const slug of [
-            "mapae", "mapae-arcade", "mapaeshop", "demo-cafe", "demo-anything", "giwa-official", "upbit", "dunamu-pay",
+            "mapae", "mapae-arcade", "mapaeshop", "demo-cafe", "demo-anything", "release-check-261212", "giwa-official", "upbit", "dunamu-pay",
             "admin", "api", "marketplace", "official", "support", "tickets", "settlements", "www", "static", "health", "metrics", "live",
             "arcade", "facilitator",
             "s", "ab", "-abc", "Alice", "alice_books", "alice books", "alice.books", "a".repeat(41), "가게", "",
@@ -624,6 +624,12 @@ describe("the public list", () => {
 
     test("it leaves out the arcade, seeded external sellers, and shops with nothing listed or not listed themselves", async () => {
         const m = await open({arcade: true});
+        const qa = "release-check-261212";
+        m.store.sellers.upsert({slug: qa, kind: "hosted", name: "QA", payTo: PAY_TO, internal: false, createdAt: NOW});
+        m.store.items.upsert({sellerSlug: qa, key: "test", name: "QA", description: "", priceBase: ONE, createdAt: NOW});
+        expect((await m.get(`/s/${qa}`)).status).toBe(404);
+        expect((await m.get(`/s/${qa}/test`)).status).toBe(404);
+        expect(m.store.items.get(qa, "test")).not.toBeNull();
         // With an item on sale, so that only its kind keeps it out: its `/s/far-away` would answer nothing.
         m.store.sellers.upsert({slug: "far-away", kind: "external", name: "먼 가게", payTo: PAY_TO, baseUrl: "https://far.example", internal: false, createdAt: NOW});
         m.store.items.upsert({sellerSlug: "far-away", key: "thing", name: "물건", description: "", priceBase: ONE, resourceUrl: "https://far.example/thing", createdAt: NOW});

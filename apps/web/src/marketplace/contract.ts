@@ -1,6 +1,6 @@
 import {getAddress, isAddress, parseUnits, zeroAddress, type Address} from "viem";
 import {MOCK_USDC} from "@mapae/shared";
-import {parseListingUrl, parsePublicOrigin} from "@mapae/shared/marketplace";
+import {RELEASE_CHECK_PREFIX, isReleaseCheckShop, parseListingUrl, parsePublicOrigin} from "@mapae/shared/marketplace";
 
 /**
  * The marketplace contract as the web holds it: the shapes the shop service answers
@@ -50,10 +50,10 @@ export const ITEM_KEY = /^[a-z0-9][a-z0-9-]{0,39}$/;
 /** What an existing one may be called: operator-seeded shops predate the registration rules. */
 export const STORED_NAME = /^[a-z0-9][a-z0-9-]{0,63}$/;
 /** The arcade's shop has its own storefront and is never browsed here. */
-export const ARCADE_SLUG = "mapae-arcade";
+export const browsableShop = (slug: string) => slug !== "mapae-arcade" && !isReleaseCheckShop(slug);
 
 // These lists and the name rules below repeat apps/delegated-seller/marketplace/validation.ts.
-const RESERVED_PREFIXES = ["mapae", "demo-", "giwa", "upbit", "dunamu"];
+const RESERVED_PREFIXES = [RELEASE_CHECK_PREFIX, "mapae", "demo-", "giwa", "upbit", "dunamu"];
 const RESERVED_SLUGS = new Set([
     "admin", "api", "marketplace", "official", "support", "tickets", "settlements", "www", "static", "health", "metrics", "live", "s",
     "arcade", "app", "docs", "seller", "facilitator", "studio", "faucet",
@@ -208,7 +208,7 @@ export function parseShopPage(value: unknown): ShopPage {
         if (!object(shop) || typeof shop.official !== "boolean") fail("listing");
         return {slug: stored(shop.slug, "slug"), name: text(shop.name, "name", NAME_MAX), kind: kindOf(shop.kind), official: shop.official, items: count(shop.items, "items")};
     });
-    return {shops, next: value.next === null ? null : stored(value.next, "next")};
+    return {shops: shops.filter(shop => browsableShop(shop.slug)), next: value.next === null ? null : stored(value.next, "next")};
 }
 
 /**

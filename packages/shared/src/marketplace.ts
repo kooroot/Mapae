@@ -12,6 +12,10 @@ import {MOCK_USDC, fromTokenAmount, toTokenAmount} from "./token.js";
  * unchanged under Bun, a Cloudflare Worker and Node.
  */
 
+/** Release fixtures belong in local checks, outside the buyer directory and sales. */
+export const RELEASE_CHECK_PREFIX = "release-check-";
+export const isReleaseCheckShop = (slug: string) => slug.startsWith(RELEASE_CHECK_PREFIX);
+
 /** The only facilitator a listing may name: a buyer trusts that facilitator's signers and no other's. */
 export const MARKETPLACE_FACILITATOR_URL = "https://facilitator.mapae.io";
 

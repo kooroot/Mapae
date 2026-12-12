@@ -91,7 +91,7 @@ export function ArcadeRoom({locale, selected, onSelect, reducedMotion, children}
         <div className="arc-room-cabinets" role="group" aria-label={ko ? "놀이 선택" : "Choose a game"}>
             {GAMES.map((game, index) => <button type="button" key={game} ref={node => {cabinets.current[index] = node;}}
                 className={`arc-room-cabinet arc-room-cabinet-${game}`} aria-pressed={selected === game}
-                aria-label={`${names[game]} — ${DESCRIPTIONS[locale][game]}`} onClick={() => choose(index)}
+                onClick={() => choose(index)}
                 onKeyDown={event => {
                     if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
                     event.preventDefault();
@@ -102,6 +102,7 @@ export function ArcadeRoom({locale, selected, onSelect, reducedMotion, children}
                 <span className="arc-room-marquee" lang={locale}>{names[game]}</span>
                 <span className="arc-room-crt" aria-hidden="true" />
                 <span className="arc-room-slot"><span>{selected === game ? ko ? "선택 완료 ✓" : "SELECTED ✓" : ko ? "놀이 선택 ↗" : "SELECT GAME ↗"}</span></span>
+                <span className="sr-only">{DESCRIPTIONS[locale][game]}</span>
             </button>)}
         </div></div>
         <div className="arc-room-navigation" role="group" aria-label={ko ? "게임기 넘기기" : "Browse cabinets"}>

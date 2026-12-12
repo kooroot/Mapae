@@ -1,4 +1,5 @@
 import {Database} from "bun:sqlite";
+import {RELEASE_CHECK_PREFIX} from "@mapae/shared/marketplace";
 import type {Address} from "viem";
 import {LIMITS, MarketplaceError, type ExternalEndpoint} from "./validation";
 
@@ -211,12 +212,13 @@ export class MarketplaceStore {
         return this.db.transaction(() => {
             // An external seller is listed only when it registered here: one written by a
             // seed has no owner on record and no payee per item to answer a buyer with.
-            const rows = this.db.query<{slug: string; name: string; kind: ShopKind; official: number}, [string | null, number]>(
+            const rows = this.db.query<{slug: string; name: string; kind: ShopKind; official: number}, [string | null, number, string]>(
                 `SELECT s.slug, s.name, s.kind, m.slug IS NULL AS official FROM sellers s LEFT JOIN marketplace_shops m ON m.slug = s.slug
-                 WHERE (s.kind = 'hosted' OR m.slug IS NOT NULL) AND s.slug <> 'mapae-arcade' AND COALESCE(m.status, 'listed') = 'listed'
+                 WHERE (s.kind = 'hosted' OR m.slug IS NOT NULL) AND s.slug <> 'mapae-arcade' AND s.slug NOT GLOB ?3
+                    AND COALESCE(m.status, 'listed') = 'listed'
                     AND EXISTS (SELECT 1 ${listedItems("s.slug")})
                     AND (?1 IS NULL OR (${SORT_KEY}) > (SELECT ${SORT_KEY} FROM sellers s LEFT JOIN marketplace_shops m ON m.slug = s.slug WHERE s.slug = ?1))
-                 ORDER BY ${SORT_KEY} LIMIT ?2`).all(after, limit + 1);
+                 ORDER BY ${SORT_KEY} LIMIT ?2`).all(after, limit + 1, `${RELEASE_CHECK_PREFIX}*`);
             const page = rows.slice(0, limit);
             const count = this.db.query<{n: number}, [string]>(`SELECT COUNT(*) n ${listedItems("?1")}`);
             return {

@@ -167,6 +167,7 @@ test("mapae_list_shops reads the marketplace index and names each shop's kind", 
         shops: [
             {slug: "demo-cafe", name: "데모 카페", kind: "hosted", official: true, items: 3, url: "http://127.0.0.1:3001/s/demo-cafe"},
             {slug: "acme-reports", name: "Acme Reports", kind: "external", official: false, items: 2, url: "http://127.0.0.1:3001/s/acme-reports"},
+            {slug: "release-check-261212", name: "QA", kind: "hosted", official: false, items: 1, url: "http://127.0.0.1:3001/s/release-check-261212"},
         ],
         next: null,
     });

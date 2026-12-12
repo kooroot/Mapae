@@ -22,7 +22,7 @@ export function ArcadeHeader({section, locale, menu, owner, walletWaiting, badge
     const ko = locale === 'ko', copy = SECTION_COPY[locale], hydrated = useHydrated();
     return <header className="arc-header arc-shell-header">
         {menu}
-        <a className="arc-wordmark" href={localizePath('/', locale)} aria-label={ko ? 'Mapae 홈' : 'Mapae home'}><ArcadeBrand /></a>
+        <a className="arc-wordmark" href={localizePath('/', locale)} aria-label={ko ? 'Mapae Arcade 홈' : 'Mapae Arcade home'}><ArcadeBrand /></a>
         <span className="arc-header-title" aria-hidden="true">{copy[section].label}</span>
         <nav className="arc-nav" aria-label={ko ? '오락실 메뉴' : 'Arcade sections'}>
             {ARCADE_SECTIONS.map(id => {const Icon = SECTION_ICONS[id]; return <Link key={id} {...arcadeSectionLink(id, locale)} activeOptions={{exact: true, includeHash: false}}><Icon size={17} aria-hidden="true" /><span>{copy[id].label}</span>{hydrated && badges[id] && <em>{badges[id]}</em>}</Link>;})}

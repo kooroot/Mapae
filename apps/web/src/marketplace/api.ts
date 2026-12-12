@@ -1,4 +1,4 @@
-import {MARKETPLACE_MANIFEST_PATH, parseMarketplaceManifest, parsePublicOrigin, type MarketplaceManifest} from "@mapae/shared/marketplace";
+import {isReleaseCheckShop, MARKETPLACE_MANIFEST_PATH, parseMarketplaceManifest, parsePublicOrigin, type MarketplaceManifest} from "@mapae/shared/marketplace";
 import {ipBucket} from "@mapae/shared/net";
 import type {ProfileRepository} from "../arcade/profile/repository";
 import {fromEdgeCache} from "../lib/edge-cache";
@@ -6,7 +6,7 @@ import {
     body, error, json, limited, object, siweChallenge, siweLogin, siweLogout, siweWalletOwner, tokenHash, type SiweSite, type SiweVerifier,
 } from "../lib/siwe-session";
 import {
-    ARCADE_SLUG, IMPORT_REFUSALS, isNameable, ITEM_KEY, parseItem, parseMine, parseServerImport, parseShelf, parseShop, parseShopPage, SERVICE_REFUSALS, SLUG, STORED_NAME,
+    browsableShop, IMPORT_REFUSALS, isNameable, ITEM_KEY, parseItem, parseMine, parseServerImport, parseShelf, parseShop, parseShopPage, SERVICE_REFUSALS, SLUG, STORED_NAME,
     type ImportRefusal, type ServiceRefusal,
 } from "./contract";
 
@@ -125,7 +125,7 @@ export async function marketplaceApi(request: Request, deps: MarketplaceApiDepen
     const ip = request.headers.get("CF-Connecting-IP") ?? (local ? "127.0.0.1" : null);
     try {
         if (!write && (target.name === "shops" || target.name === "shop")) {
-            if (slug !== undefined && (!STORED_NAME.test(slug) || slug === ARCADE_SLUG)) return refusal("not_found", 404);
+            if (slug !== undefined && (!STORED_NAME.test(slug) || !browsableShop(slug))) return refusal("not_found", 404);
             const minute = Math.floor(now / 60_000), until = (minute + 1) * 60_000;
             if (ip && !await deps.repo.rateLimit(`market-read-ip:${await tokenHash(ipBucket(ip))}:${minute}`, until, READS_PER_MINUTE)) return limited(until, now, refusal("rate_limited", 429));
             return await browse(url, slug !== undefined ? `/s/${slug}` : `/marketplace/shops${after ? `?after=${after}` : ""}`, target.name, service, deps.cache);
@@ -145,7 +145,7 @@ export async function marketplaceApi(request: Request, deps: MarketplaceApiDepen
             return await forward(seller, "GET", "/mine", undefined, parseMine, MAX_MINE_BYTES);
         }
         // Path names are checked before anything is counted or sent: they become part of the service's URL.
-        if (slug !== undefined && !STORED_NAME.test(slug)) return refusal("invalid_slug", 400);
+        if (slug !== undefined && (!STORED_NAME.test(slug) || isReleaseCheckShop(slug))) return refusal("invalid_slug", 400);
         if (key !== undefined && !ITEM_KEY.test(key)) return refusal("invalid_request", 400);
         if (!ip) return refusal("unavailable", 503);
         const window = Math.floor(now / TEN_MINUTES), until = (window + 1) * TEN_MINUTES;
@@ -169,7 +169,7 @@ export async function marketplaceApi(request: Request, deps: MarketplaceApiDepen
         if (slug === undefined) {
             const shop = fields(input, {slug: "string", name: "string", payTo: "string"});
             if (!shop) return refusal("invalid_request", 400);
-            if (!SLUG.test(shop.slug as string)) return refusal("invalid_slug", 400);
+            if (!SLUG.test(shop.slug as string) || isReleaseCheckShop(shop.slug as string)) return refusal("invalid_slug", 400);
             if (!ADDRESS.test(shop.payTo as string)) return refusal("invalid_pay_to", 400);
             return await forward(seller, "POST", "/shops", shop, parseShop);
         }

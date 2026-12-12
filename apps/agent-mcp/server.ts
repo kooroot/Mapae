@@ -15,6 +15,7 @@ import {
     parseListingUrl,
     redactForLog,
 } from "@mapae/shared";
+import {isReleaseCheckShop} from "@mapae/shared/marketplace";
 import {z} from "zod/v4";
 import {describePermission} from "./permission-status.js";
 
@@ -368,7 +369,7 @@ export function createAgentServer(
         },
         async ({shop}) => {
             const slug = shop ?? DEFAULT_SHOP;
-            if (!SHOP_SLUG.test(slug)) {
+            if (!SHOP_SLUG.test(slug) || isReleaseCheckShop(slug)) {
                 return textResult(
                     {ok: false, code: "INVALID_SHOP", detail: "shop must be a slug like demo-cafe"},
                     true,
@@ -472,7 +473,7 @@ export function createAgentServer(
                 const {shops} = parsed.data;
                 return textResult({
                     ok: true,
-                    shops: shops.map(({slug, name, kind, official, items}) => ({shop: slug, name, kind, official, items})),
+                    shops: shops.filter(shop => !isReleaseCheckShop(shop.slug)).map(({slug, name, kind, official, items}) => ({shop: slug, name, kind, official, items})),
                     next: "Pass a shop to mapae_list_items to see what it sells.",
                 });
             } catch (error) {
