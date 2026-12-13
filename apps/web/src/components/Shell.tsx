@@ -2,7 +2,7 @@ import {Dialog} from "@base-ui/react/dialog";
 import {Menu, X} from "lucide-react";
 import "./brand-controls.css";
 import {Lockup, PassEmblem, Tagline, Wordmark} from "../brand/marks";
-import {appUrl, docsUrl, faucetUrl, githubUrl, sellerGuideUrl} from "../lib/config";
+import {appUrl, docsUrl, faucetUrl, githubUrl, marketplaceUrl, sellerGuideUrl} from "../lib/config";
 import {localizePath, localizeUrl, type Locale} from "../lib/i18n";
 import {LocaleSwitch, useLocale} from "../lib/locale";
 
@@ -21,6 +21,7 @@ const COPY: Record<
         boundaries: string;
         security: string;
         evidence: string;
+        market: string;
         arcade: string;
         faucet: string;
         docs: string;
@@ -46,6 +47,7 @@ const COPY: Record<
         boundaries: "Boundaries",
         security: "Security",
         evidence: "Evidence",
+        market: "AI market",
         arcade: "Arcade",
         faucet: "Test tokens",
         docs: "Docs",
@@ -55,7 +57,7 @@ const COPY: Record<
         menuOpen: "Open menu",
         menuClose: "Close menu",
         menuTitle: "Explore Mapae",
-        menuDescription: "Product, security, arcade and documentation",
+        menuDescription: "Product, AI market, security, arcade and documentation",
         menuAria: "Mobile navigation",
         footNavAria: "Footer navigation",
         mottoLead: "The Mapae was not a token of privilege — it was ",
@@ -70,6 +72,7 @@ const COPY: Record<
         boundaries: "권한 경계",
         security: "보안",
         evidence: "증거",
+        market: "AI 마켓",
         arcade: "오락실",
         faucet: "테스트 토큰",
         docs: "문서",
@@ -79,7 +82,7 @@ const COPY: Record<
         menuOpen: "메뉴 열기",
         menuClose: "메뉴 닫기",
         menuTitle: "어디로 갈까요?",
-        menuDescription: "제품, 보안, 오락실과 문서로 이동",
+        menuDescription: "제품, AI 마켓, 보안, 오락실과 문서로 이동",
         menuAria: "모바일 메뉴",
         footNavAria: "바닥글 메뉴",
         mottoLead: "마패는 특권의 증표가 아니라 ",
@@ -104,9 +107,10 @@ function sectionLinks(locale: Locale): NavLink[] {
     ];
 }
 
-function outboundLinks(locale: Locale): {arcade: NavLink; faucet: NavLink; docs: NavLink; github: NavLink} {
+function outboundLinks(locale: Locale): {market: NavLink; arcade: NavLink; faucet: NavLink; docs: NavLink; github: NavLink} {
     const t = COPY[locale];
     return {
+        market: {href: localizeUrl(marketplaceUrl, locale), label: t.market, external: true},
         arcade: {href: localizePath("/arcade", locale), label: t.arcade, external: true},
         faucet: {href: localizeUrl(faucetUrl, locale), label: t.faucet, external: true},
         docs: {href: locale === "ko" ? `${docsUrl}/readme.ko` : docsUrl, label: t.docs, external: true},
@@ -114,9 +118,9 @@ function outboundLinks(locale: Locale): {arcade: NavLink; faucet: NavLink; docs:
     };
 }
 
-/** Mapae's own surfaces (the arcade, Studio, the faucet) open in place; other origins open in a new tab. */
+/** Mapae's own surfaces (the arcade, Studio, marketplace and faucet) open in place; other origins open in a new tab. */
 function targetProps(href: string) {
-    const own = [appUrl, faucetUrl].map(url => url.replace(/\/$/, ""));
+    const own = [appUrl, faucetUrl, marketplaceUrl].map(url => url.replace(/\/$/, ""));
     return href.startsWith("/") || own.some(url => href.startsWith(url)) ? {} : {target: "_blank", rel: "noreferrer noopener"};
 }
 
@@ -140,8 +144,8 @@ function GitHubMark() {
 export function Nav() {
     const {locale} = useLocale();
     const t = COPY[locale];
-    const {arcade, faucet, docs, github} = outboundLinks(locale);
-    const menu = [...sectionLinks(locale), arcade, faucet, docs, github];
+    const {market, arcade, faucet, docs, github} = outboundLinks(locale);
+    const menu = [market, arcade, faucet, ...sectionLinks(locale), docs, github];
     return (
         <header className="nav">
             <div className="wrap nav-inner">
@@ -150,7 +154,8 @@ export function Nav() {
                 </a>
                 <nav className="nav-links">
                     {sectionLinks(locale).map(link => <a key={link.href} href={link.href}>{link.label}</a>)}
-                    <a className="nav-arcade" href={arcade.href}>{arcade.label}<span aria-hidden="true">↗</span></a>
+                    <a className="nav-product" href={market.href}>{market.label}<span aria-hidden="true">↗</span></a>
+                    <a className="nav-product" href={arcade.href}>{arcade.label}<span aria-hidden="true">↗</span></a>
                     <a href={docs.href} {...targetProps(docs.href)}>{docs.label}</a>
                 </nav>
                 <div className="nav-actions">
@@ -203,9 +208,10 @@ export function Nav() {
 export function Footer() {
     const {locale} = useLocale();
     const t = COPY[locale];
-    const {arcade, faucet, docs, github} = outboundLinks(locale);
+    const {market, arcade, faucet, docs, github} = outboundLinks(locale);
     const links: NavLink[] = [
         {href: localizeUrl(appUrl, locale), label: "Studio"},
+        market,
         faucet,
         {href: sellerGuideUrl, label: t.sellerGuide, external: true},
         docs,

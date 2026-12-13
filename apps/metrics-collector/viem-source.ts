@@ -1,10 +1,10 @@
 /**
  * The viem side of {@link ChainSource}. Event ABIs come from the Framework's own
- * interfaces — `REDEEMED_DELEGATION_EVENT` is the one `delegation-status.ts` already
+ * interfaces — `REDEEMED_DELEGATION_EVENT` is the one `delegation-abi.ts` already
  * decodes for grant recovery, the other two are copied verbatim from
  * `IDelegationManager.sol` and `SimpleFactory.sol`.
  */
-import {REDEEMED_DELEGATION_EVENT} from "@mapae/delegation/delegation-status";
+import {REDEEMED_DELEGATION_EVENT} from "@mapae/delegation/delegation-abi";
 import {getAddress, parseAbiItem, type Address, type Hex, type PublicClient} from "viem";
 import type {ChainSource, RawLink} from "./indexer";
 

@@ -2,11 +2,11 @@ import {getAddress, isAddress, isHex, stringToHex, type Address, type Hex} from 
 import {ConnectorAlreadyConnectedError, type Config, type Connector} from "wagmi";
 import {connect} from "wagmi/actions";
 import {checkFaucetSiweMessage} from "../faucet/client";
-import {appUrl, faucetUrl, landingUrl} from "./config";
+import {appUrl, faucetUrl, landingUrl, marketplaceUrl} from "./config";
 import {localizePath, localizeUrl, type Locale} from "./i18n";
 
 /**
- * The faucet for a visitor whose only wallet is the Arcade's browser key.
+ * The faucet for a visitor using a browser key on the Arcade or Marketplace.
  *
  * The browser key lives in the Arcade origin's localStorage (mapae.io or app.mapae.io) and the
  * faucet is its own origin (faucet.mapae.io), so the faucet cannot read it — and must not: the key
@@ -26,12 +26,13 @@ import {localizePath, localizeUrl, type Locale} from "./i18n";
  */
 
 export type FaucetTab = "eth" | "musdc";
-const HASH_ARCADE_PATH = "/arcade";
+export const marketKeyOrigin = (origin?: string) => !!origin && marketplaceUrl.startsWith("https://") && origin === new URL(marketplaceUrl).origin;
+const keyPath = (origin: string) => marketKeyOrigin(origin) ? "/" : "/arcade";
 
-/** Origins that hold an Arcade browser key: the landing and the app (each its own localStorage), plus a dev server's own. */
+/** Each browser-key origin holds its own key. No keys pass between origins. */
 export function arcadeOrigins(): string[] {
     const origins = new Set<string>();
-    for (const url of [landingUrl, appUrl]) {
+    for (const url of [landingUrl, appUrl, marketplaceUrl]) {
         try {origins.add(new URL(url).origin);} catch { /* A relative dev URL resolves to the page's own origin below. */ }
     }
     if (typeof location !== "undefined") origins.add(location.origin);
@@ -73,12 +74,12 @@ export function parseFaucetArrival(hash: string, allowed: readonly string[] = ar
 
 /** Faucet → Arcade (step 2): ask the key's origin to sign the faucet's challenge. */
 export function arcadeSignUrl(arcade: string, locale: Locale, tab: FaucetTab, message: string): string {
-    return `${arcade}${localizePath(HASH_ARCADE_PATH, locale)}#${fragment({"faucet-sign": message, tab})}`;
+    return `${arcade}${localizePath(keyPath(arcade), locale)}#${fragment({"faucet-sign": message, tab})}`;
 }
 
 /** Faucet → Arcade, for a faucet visitor with no wallet: connect (or make) the key where the Arcade keeps it. */
 export function arcadeConnectUrl(locale: Locale, tab: FaucetTab, arcade = arcadeOrigins()[0] ?? "https://mapae.io"): string {
-    return `${arcade}${localizePath(HASH_ARCADE_PATH, locale)}#${fragment({"faucet-connect": "1", tab})}`;
+    return `${arcade}${localizePath(keyPath(arcade), locale)}#${fragment({"faucet-connect": "1", tab})}`;
 }
 
 /** What the Arcade was asked by the faucet, if anything. */

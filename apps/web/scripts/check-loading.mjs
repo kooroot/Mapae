@@ -24,6 +24,10 @@ for (const [path, selector] of pages) {
     const url = new URL(path, origin);
     const html = await read(path);
     assert.ok(html.slice(html.indexOf('<body')).includes(selector.slice(1)), `${path}: page content missing from SSR`);
+    if (selector === '.home-hero' || selector === '.studio-shell') {
+        const market = 'https://marketplace.mapae.io' + path;
+        assert.ok(html.includes('href="' + market + '"'), path + ' missing localized marketplace link');
+    }
     const head = html.slice(0, html.indexOf('</head>'));
     const links = [...head.matchAll(/<link\b[^>]*>/g)].map(([tag]) => tag).filter(tag => /rel="stylesheet"/.test(tag));
     assert.ok(links.length, `${path}: no stylesheets in the server-rendered head`);

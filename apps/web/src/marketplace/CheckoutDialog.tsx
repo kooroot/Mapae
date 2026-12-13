@@ -1,0 +1,197 @@
+import {Dialog} from "@base-ui/react/dialog";
+import {useQuery} from "@tanstack/react-query";
+import {ArrowUpRight, CircleCheck, Clock3, LoaderCircle, ShieldCheck, X} from "lucide-react";
+import {useEffect, useRef, useState} from "react";
+import {useAccount, useConfig} from "wagmi";
+import {MOCK_USDC, toTokenAmount} from "@mapae/shared";
+import {WalletPicker} from "../components/WalletPicker";
+import {explorerAddressUrl, explorerTxUrl, faucetUrl} from "../lib/config";
+import {arcadeToFaucetFragment} from "../lib/faucet-handoff";
+import {localizeUrl} from "../lib/i18n";
+import {useLocale} from "../lib/locale";
+import {parseBudget, units, type Product} from "./agent";
+import {CopyButton} from "./Browse";
+import {PAY_COPY} from "./checkout-copy";
+import {readQuote, record} from "./checkout";
+import {buyerBalance, PaymentError, purchase, type Delivery, type PaymentErrorCode, type PaymentOutcome, type PaymentPhase} from "./payment";
+import {clearOrder, lastOrder, saveOrder, type Order} from "./purchase-store";
+import {findSettlement, verifyOrder} from "./settlement";
+
+type Budget = {budget: string; setBudget: (value: string) => void; spent: bigint};
+type Change = {update: (result: PaymentOutcome | null) => void};
+type Props = Budget & Change & {paidHere: boolean; product?: Product; outcome?: PaymentOutcome; close: () => void};
+
+export function Checkout({product, outcome, close, update, paidHere, ...budget}: Props) {
+    const {locale} = useLocale(), t = PAY_COPY[locale];
+    const [busy, setBusy] = useState(false);
+    const title = outcome ? t.receipt : t.review;
+    return <Dialog.Root open onOpenChange={open => {if (!open && !busy) close();}}>
+        <Dialog.Portal>
+            <Dialog.Backdrop className="mk-overlay" />
+            <Dialog.Popup className="mk-checkout">
+                <div className="mk-line"><span className="mk-network-label">GIWA SEPOLIA · TESTNET</span>
+                    <Dialog.Close className="mk-close" disabled={busy} aria-label={t.close}><X size={19} /></Dialog.Close>
+                </div>
+                <Dialog.Title>{title}</Dialog.Title>
+                <Dialog.Description>{t.fee}</Dialog.Description>
+                {outcome ? <Receipt key={outcome.order.agent} paidHere={paidHere} outcome={outcome} update={update} close={close} {...budget} setBusy={setBusy} />
+                    : product && <Review product={product} update={update} {...budget} setBusy={setBusy} />}
+            </Dialog.Popup>
+        </Dialog.Portal>
+    </Dialog.Root>;
+}
+
+function AddressLink({value}: {value: string}) {
+    return <a className="mk-address" href={explorerAddressUrl(value)} target="_blank" rel="noopener noreferrer">{value}<ArrowUpRight size={13} aria-hidden="true" /></a>;
+}
+
+function Review({product, budget, setBudget, spent, update, setBusy}: Budget & Change & {product: Product; setBusy: (value: boolean) => void}) {
+    const {locale} = useLocale(), t = PAY_COPY[locale];
+    const {address, connector, status} = useAccount();
+    const config = useConfig();
+    const active = useRef<AbortController | null>(null);
+    const [phase, setPhase] = useState<PaymentPhase>();
+    const [error, setError] = useState<PaymentErrorCode>();
+    const quote = useQuery({
+        queryKey: ["market-quote", product], queryFn: ({signal}) => readQuote(product, signal),
+        retry: false, gcTime: 0, refetchOnReconnect: false,
+    });
+    const funds = useQuery({
+        queryKey: ["market-funds", address], enabled: !!address,
+        queryFn: () => buyerBalance(address!), retry: false, gcTime: 0, refetchOnReconnect: false,
+    });
+    const total = parseBudget(budget), price = toTokenAmount(product.item.price);
+    const left = total === null ? -1n : total - spent - price;
+    const short = funds.data && funds.data.balance < price;
+    const ready = !!address && !!connector && !!funds.data && !funds.isFetching && !funds.isError && !short &&
+        !!quote.data && !quote.isFetching && !quote.isError && left >= 0n;
+    const faucet = localizeUrl(faucetUrl, locale) + (connector?.id === "browser-key" && address ?
+        arcadeToFaucetFragment("musdc", address, location.origin) : "#tab=musdc");
+    useEffect(() => {
+        setError(undefined);
+        return () => active.current?.abort();
+    }, [address, connector?.uid]);
+
+    async function approve() {
+        if (active.current || !ready || !address || !connector || !quote.data || total === null) return;
+        const control = new AbortController();
+        active.current = control;
+        setBusy(true); setError(undefined); setPhase("offer");
+        try {
+            const result = await purchase(quote.data, total - spent, {config, connector, owner: address, locale, signal: control.signal, phase: setPhase});
+            update(result);
+        } catch (e) {
+            setError(e instanceof PaymentError ? e.code : "network");
+        } finally {
+            active.current = null;
+            setBusy(false); setPhase(undefined);
+        }
+    }
+
+    return <>
+        <div className="mk-order-title">
+            <span dir="auto">{product.shop.name}</span><strong dir="auto">{product.item.name}</strong>
+            {product.item.description && <p dir="auto">{product.item.description}</p>}
+        </div>
+        {quote.isFetching && <p role="status" className="mkt-quiet">{t.check}</p>}
+        {quote.isError && <div className="mkt-error" role="alert">{t.unavailable}<button type="button" className="mk-retry" onClick={() => void quote.refetch()}>{t.retry}</button></div>}
+        {quote.data && !quote.isError && <>
+            <dl className="mk-details">
+                <div><dt>{t.destination}</dt><dd><code>{quote.data.listing.url}</code></dd></div>
+                <div><dt>{t.recipient}</dt><dd><AddressLink value={quote.data.listing.payTo} /></dd></div>
+                {address && <div><dt>{t.wallet}</dt><dd><AddressLink value={address} /></dd></div>}
+                {funds.data && <div><dt>{t.payer}</dt><dd><AddressLink value={funds.data.payer} /></dd></div>}
+            </dl>
+            {quote.data.listing.external ? <p className="mk-warning">{t.external}</p> : <p className="mkt-quiet">{t.hosted}</p>}
+            <div className="mk-totals">
+                <label className="mk-line"><span>{t.limit}</span><span className="mk-amount"><input inputMode="decimal" aria-label={t.limit} autoComplete="off" value={budget} onChange={e => setBudget(e.target.value)} disabled={!!phase} /> {MOCK_USDC.symbol}</span></label>
+                {spent > 0n && <p className="mk-line"><span>{t.spend}</span><b>{units(spent)} {MOCK_USDC.symbol}</b></p>}
+                <p className="mk-line"><span>{t.cost}</span><strong>{product.item.price} {MOCK_USDC.symbol}</strong></p>
+                {left >= 0n && <p className="mk-line"><span>{t.after}</span><b>{units(left)} {MOCK_USDC.symbol}</b></p>}
+            </div>
+            {left < 0n && <p className="mkt-error" role="alert">{t.blocked}</p>}
+            {address && <div className="mk-line mk-account-funds">
+                {funds.isFetching ? <span role="status">{t.reading}</span> : funds.isError ? <span role="alert">{t.errors.network}</span>
+                    : funds.data && <span>{t.balance} · <b>{units(funds.data.balance)} {MOCK_USDC.symbol}</b></span>}
+                {!phase && (short || funds.isError) && <button type="button" className="mk-retry" onClick={() => void funds.refetch()} disabled={funds.isFetching}>{t.retry}</button>}
+            </div>}
+            {short && <p className="mk-warning">{t.errors.funds} <a target="_blank" rel="noopener noreferrer" href={faucet}>{t.fund}<ArrowUpRight size={14} /></a></p>}
+            <p className="mk-boundary"><ShieldCheck size={18} aria-hidden="true" />{t.boundary}</p>
+            {error && <p className="mkt-error" role="alert">{t.errors[error]}</p>}
+            <div className="mk-confirm">
+                {!address && !phase ? <WalletPicker context="marketplace" reconnecting={status === "reconnecting" || status === "connecting"} /> :
+                    <button type="button" className="mkt-action mkt-action-primary" onClick={() => void approve()} disabled={!!phase || !ready}>
+                        {phase ? <span role="status"><LoaderCircle size={16} className="mapae-spinner" />{t.phases[phase]}</span> : t.buy(product.item.price)}
+                    </button>}
+            </div>
+        </>}
+    </>;
+}
+
+function ticketCode(delivery: Delivery, order: Order): string | null {
+    if (!delivery.hosted || delivery.truncated || order.state !== "settled") return null;
+    try {
+        const data: unknown = JSON.parse(delivery.text);
+        if (!record(data) || !record(data.ticket)) return null;
+        const {code, shop, item, transaction} = data.ticket;
+        return record(shop) && shop.slug === order.slug && record(item) && item.key === order.key &&
+            transaction === order.transaction && typeof code === "string" && /^[0-9a-hjkmnp-tv-z]{16}$/.test(code) ? code : null;
+    } catch {return null;}
+}
+
+function Receipt({outcome, update, close, budget, spent, setBusy, paidHere}: Budget & Change & {paidHere: boolean; outcome: PaymentOutcome; close: () => void; setBusy: (value: boolean) => void}) {
+    const {locale} = useLocale(), t = PAY_COPY[locale];
+    const {order, delivery} = outcome;
+    const [checking, setChecking] = useState(false);
+    const [message, setMessage] = useState("");
+    const [expired, setExpired] = useState(false);
+    const stored = order.state === "settled" && !paidHere;
+    // A record restored from browser storage is only a pointer. Check the chain before showing confirmation.
+    const check = useQuery({
+        queryKey: ["market-receipt", order], enabled: stored, retry: false, gcTime: 0,
+        queryFn: () => verifyOrder(order, order.transaction!),
+    });
+    const settled = order.state === "settled" && (paidHere || check.data === true);
+    const total = parseBudget(budget);
+    const code = delivery && ticketCode(delivery, order);
+
+    async function recover() {
+        if (checking) return;
+        setChecking(true); setBusy(true); setMessage("");
+        try {
+            const result = await findSettlement(order);
+            if (result.kind === "settled") {
+                if (lastOrder(order.owner)?.agent === order.agent) saveOrder(result.order);
+                update({...outcome, order: result.order});
+            } else if (result.kind === "expired") {
+                clearOrder(order); setExpired(true);
+            } else setMessage(t.pendingNote);
+        } catch {setMessage(t.errors.network);}
+        finally {setChecking(false); setBusy(false);}
+    }
+    if (expired) return <><p role="status" className="mk-notice">{t.expired}</p><button type="button" className="mkt-action mkt-action-primary" onClick={() => {update(null); close();}}>{t.clearing}</button></>;
+    return <>
+        <div className="mk-receipt" data-state={settled ? "settled" : "pending"}>
+            {settled ? <CircleCheck size={24} /> : <Clock3 size={24} />}
+            <strong role="status">{settled ? t.confirmed : t.pending}</strong>
+            <b>{order.price} {MOCK_USDC.symbol}</b>
+            <code>{order.slug} / {order.key}</code>
+        </div>
+        <dl className="mk-details">
+            <div><dt>{t.payer}</dt><dd><AddressLink value={order.payer} /></dd></div>
+            <div><dt>{t.recipient}</dt><dd><AddressLink value={order.payTo} /></dd></div>
+            {settled && order.transaction && <div><dt>{t.tx}</dt><dd><a className="mk-address" target="_blank" rel="noopener noreferrer" href={explorerTxUrl(order.transaction)}>{order.transaction}<ArrowUpRight size={13} /></a></dd></div>}
+            {settled && paidHere && total !== null && total >= spent && <div><dt>{t.current}</dt><dd>{units(total - spent)} {MOCK_USDC.symbol}</dd></div>}
+        </dl>
+        {stored && !settled && (check.isFetching ? <p role="status">{t.phases.verifying}</p> :
+            <p role="alert" className="mk-warning">{t.unverified} <button type="button" className="mk-retry" onClick={() => void check.refetch()}>{t.retry}</button></p>)}
+        {order.state === "pending" && <><p className="mk-warning" role="status">{message || t.pendingNote}</p>
+            <button className="mkt-action mkt-action-primary" type="button" onClick={() => void recover()} disabled={checking}>{checking && <LoaderCircle size={16} className="mapae-spinner" />}{t.recovery}</button></>}
+        {delivery ? <div className="mk-delivery">
+            {code && <div className="mk-ticket">{t.gift}<strong>{code}</strong><CopyButton value={code} label={t.copyCode} locale={locale} /></div>}
+            <div className="mk-line"><strong>{t.delivery}</strong><CopyButton value={delivery.text} label={t.save} locale={locale} /></div>
+            {code ? <details><summary>{t.details}</summary><pre dir="auto">{delivery.text}</pre></details> : <pre dir="auto">{delivery.text}</pre>}
+            {delivery.truncated && <small>{t.truncated}</small>}
+        </div> : <p className="mkt-quiet">{settled ? t.missing : t.noAnswer}</p>}
+    </>;
+}

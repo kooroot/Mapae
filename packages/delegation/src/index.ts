@@ -3,6 +3,7 @@ export * from "./admin.js";
 export * from "./agent-runtime.js";
 export * from "./config.js";
 export * from "./composition.js";
+export * from "./delegation-abi.js";
 export * from "./delegation-status.js";
 export * from "./deployment-record.js";
 export * from "./facilitator-contract.js";

@@ -46,20 +46,16 @@ export const ERROR_COPY: Record<MarketPageError, Record<Locale, string>> = {
 };
 
 const en = {
-    title: "Shops an agent",
-    titleEnd: "can pay on its own.",
-    intro: "Open a hosted shop with a wallet sign-in, or connect a server you already run, and list what you offer. AI agents pay for it within the limit their owner set. Everything here runs on test tokens, not real money.",
+    intro: "Sign in with your wallet to open a shop or list the paid APIs on your own server. Buyers use test tokens, not real money.",
     testnet: `Testnet only. Every price is in ${SYM} on GIWA Sepolia: a test token, not real money.`,
     nav: {studio: "Studio", faucet: "Faucet", docs: "Docs"},
     tabsLabel: "Marketplace views",
-    tabs: {browse: "Browse", sell: "Sell"},
-    tabNote: {browse: "Shops and their items", sell: "Open and manage your shop"},
     /** A price as it is read everywhere: amount, then the test token's symbol. */
     price: (amount: string) => `${amount} ${SYM}`,
     browse: {
         title: "Open shops",
         loading: "Loading shops…",
-        empty: "No shops are listed yet. Open the first one from the Sell tab.",
+        empty: "No shops are listed yet. Open the first one in the Seller center.",
         official: "Official",
         external: "Seller’s server",
         externalNote: (origin: string) => `These items are served by the seller’s own server at ${origin}. Your agent pays that server directly, and what it returns is the seller’s content.`,
@@ -69,7 +65,9 @@ const en = {
         more: "Show more shops",
         shelfLoading: "Loading items…",
         shelfEmpty: "Nothing is on this shelf right now.",
-        say: "Tell your agent",
+        review: "Review purchase",
+        intro: "Open a shop and select an item to review the latest price and recipient. You’ll approve each purchase in your wallet.",
+        say: "For a desktop agent",
         /** Built from the path alone: a name is the seller's text, and it must never become part of what a buyer pastes into an agent. */
         prompt: (path: string) => `Use Mapae to buy the item at ${path}.`,
         path: "Resource path",
@@ -126,7 +124,7 @@ const en = {
             suspended: "The operator suspended this shop. It is hidden from buyers and can’t be edited.",
         } satisfies Record<ShopStatus, string>,
         items: "Items",
-        noItems: "No items yet. A shop appears in Browse once it has a listed item.",
+        noItems: "No items yet. A shop appears in Shops once it has a listed item.",
         addItem: "Add an item",
         itemLimit: "This shop has reached its item limit.",
         key: "Item path",
@@ -173,19 +171,15 @@ const en = {
 export type MarketCopy = typeof en;
 
 const ko: MarketCopy = {
-    title: "에이전트가 스스로",
-    titleEnd: "결제하는 가게들.",
-    intro: "지갑 로그인만으로 호스팅 가게를 열거나 운영 중인 서버를 연결해 상품을 올려 보세요. AI 에이전트가 소유자가 정한 한도 안에서 결제해요. 여기서 오가는 것은 모두 테스트 토큰이고 실제 돈이 아니에요.",
+    intro: "지갑으로 로그인해 가게를 열거나 운영 중인 서버의 유료 API를 등록하세요. 결제에는 테스트 토큰을 사용해요. 실제 돈이 아니에요.",
     testnet: `테스트넷 전용이에요. 모든 가격은 GIWA Sepolia의 ${SYM} 기준이고, 테스트 토큰이라 실제 돈이 아니에요.`,
     nav: {studio: "Studio", faucet: "Faucet", docs: "문서"},
     tabsLabel: "마켓플레이스 화면",
-    tabs: {browse: "둘러보기", sell: "판매하기"},
-    tabNote: {browse: "가게와 상품 보기", sell: "내 가게 열고 관리하기"},
     price: (amount) => `${amount} ${SYM}`,
     browse: {
         title: "열려 있는 가게",
         loading: "가게를 불러오는 중…",
-        empty: "아직 올라온 가게가 없어요. 판매하기 탭에서 첫 가게를 열어 보세요.",
+        empty: "아직 올라온 가게가 없어요. 판매자 센터에서 첫 가게를 열어 보세요.",
         official: "공식",
         external: "판매자 서버",
         externalNote: (origin) => `이 상품들은 판매자가 직접 운영하는 서버 ${origin}에서 제공돼요. 에이전트가 그 서버에 바로 결제하고, 돌려받는 내용은 판매자의 콘텐츠예요.`,
@@ -195,7 +189,9 @@ const ko: MarketCopy = {
         more: "가게 더 보기",
         shelfLoading: "상품을 불러오는 중…",
         shelfEmpty: "지금은 진열된 상품이 없어요.",
-        say: "에이전트에게 이렇게 말해요",
+        review: "구매 확인",
+        intro: "가게를 열고 상품을 고르면 최신 가격과 수취 주소를 확인할 수 있어요. 결제할 때마다 지갑에서 직접 승인해요.",
+        say: "데스크톱 에이전트에게 이렇게 말해요",
         prompt: (path) => `마패로 ${path} 상품을 사 줘.`,
         path: "리소스 경로",
         copy: "경로 복사",

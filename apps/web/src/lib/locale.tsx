@@ -93,14 +93,14 @@ function GlobeMark() {
  * behind until reload. Switching language is a once-a-session act; a document load is
  * the cheap and correct mechanism for it.
  */
-export function LocaleSwitch({className}: {className?: string}) {
+export function LocaleSwitch({className, fragment = ""}: {className?: string; fragment?: string}) {
     const {locale} = useLocale();
     const pathname = useRouterState({select: (state) => state.location.pathname});
     const target: Locale = locale === "en" ? "ko" : "en";
     return (
         <a
             className={`lang-switch ${className ?? ""}`}
-            href={localizePath(pathname, target)}
+            href={localizePath(pathname, target) + fragment}
             hrefLang={target}
             // The accessible name opens with the visible label rather than replacing it.
             // "KO" alone does not say a language switch is on offer, so the name has to

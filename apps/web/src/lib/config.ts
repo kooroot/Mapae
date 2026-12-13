@@ -16,7 +16,7 @@ function readSiteSurface(raw: string | undefined): SiteSurface {
  * Local development keeps `/`, `/app`, `/faucet` and `/marketplace` on one server.
  * Production builds select a surface so `mapae.io/` is the landing, `app.mapae.io/`
  * is the product root, `faucet.mapae.io/` hands out testnet tokens and
- * `marketplace.mapae.io/` lists hosted shops. The faucet is its own origin on
+ * `marketplace.mapae.io/` hosts the web agent, listings and seller tools. The faucet is its own origin on
  * purpose: its Turnstile script never runs beside the arcade's session storage.
  * The marketplace is its own origin for the same kind of reason: a seller's session
  * never shares an origin with the Studio's agent key. URLs stay configurable for

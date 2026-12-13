@@ -41,6 +41,7 @@ import {
     explorerTxUrl,
     faucetUrl,
     landingUrl,
+    marketplaceUrl,
     publicSubmitterAvailability,
     submitterAvailability,
 } from "../lib/config";
@@ -98,6 +99,7 @@ const COPY: Record<
         openGrantLabel: string;
         createGrant: string;
         aboutMapae: string;
+        market: string;
         techDocs: string;
         footCaption: string;
         availableNow: string;
@@ -178,6 +180,7 @@ const COPY: Record<
         openGrantLabel: "OPEN GRANT",
         createGrant: "Create a grant",
         aboutMapae: "About Mapae",
+        market: "AI market",
         techDocs: "Technical docs",
         footCaption: "TESTNET · WALLET SIGNING",
         availableNow: "Available now",
@@ -275,6 +278,7 @@ const COPY: Record<
         openGrantLabel: "열린 권한",
         createGrant: "권한 만들기",
         aboutMapae: "Mapae 소개",
+        market: "AI 마켓",
         techDocs: "기술 문서",
         footCaption: "테스트넷 · 지갑 서명",
         availableNow: "현재 사용 가능",
@@ -664,6 +668,10 @@ function StudioSidebar({
                     <WalletCards size={18} />
                     <span>{t.myAgents}</span>
                 </button>
+                <a href={localizeUrl(marketplaceUrl, locale)} target="_blank" rel="noopener noreferrer">
+                    <ArrowUpRight size={18} aria-hidden="true" />
+                    <span>{t.market}</span>
+                </a>
             </nav>
 
             {activeGrant ? (

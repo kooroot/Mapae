@@ -1,3 +1,4 @@
+import {REDEEMED_DELEGATION_EVENT, ROOT_AUTHORITY} from "./delegation-abi.js";
 import {
     ERC20PeriodTransferEnforcer,
     ERC20TransferAmountEnforcer,
@@ -466,24 +467,6 @@ export async function readSettlementReceipts(params: {
         };
     });
 }
-
-/**
- * The delegation the `DelegationManager` publishes when a payment settles.
- *
- * Emitted once per link, so a single payment writes both the leaf and the root, and the
- * struct is complete — delegate, delegator, authority, caveats, salt *and signature*. That
- * completeness is what makes recovery possible rather than approximate: `permissionContext`
- * is nothing but the ABI encoding of this same tuple array, so a context rebuilt from these
- * logs is byte-identical to the one the browser lost.
- */
-export const REDEEMED_DELEGATION_EVENT = parseAbiItem([
-    "event RedeemedDelegation(address indexed rootDelegator, address indexed redeemer, Delegation delegation)",
-    "struct Delegation { address delegate; address delegator; bytes32 authority; Caveat[] caveats; uint256 salt; bytes signature; }",
-    "struct Caveat { address enforcer; bytes terms; bytes args; }",
-]);
-
-/** `DelegationManager.ROOT_AUTHORITY` — the sentinel marking a link as a root. */
-export const ROOT_AUTHORITY: Hex = `0x${"f".repeat(64)}`;
 
 /**
  * Reduce a stream of redeemed links to the distinct roots among them.

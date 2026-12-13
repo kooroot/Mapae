@@ -9,7 +9,7 @@ import {d1} from "../arcade/profile/test-db";
 import {FAUCET_ORIGIN, faucetApi, type FaucetApiDependencies} from "../faucet/api";
 import {BROWSER_KEY_STORAGE_KEY, createBrowserKeyProvider, type BrowserKeyRequest, type KeyStore} from "./browser-key-connector";
 import {
-    arcadeConnectUrl, arcadeSignUrl, faucetConnectedUrl, FAUCET_HANDOFF_COPY, parseArcadeFaucetRequest, parseFaucetArrival, signFaucetLogin,
+    arcadeConnectUrl, arcadeOrigins, arcadeSignUrl, faucetConnectedUrl, FAUCET_HANDOFF_COPY, marketKeyOrigin, parseArcadeFaucetRequest, parseFaucetArrival, signFaucetLogin,
 } from "./faucet-handoff";
 import {derivePayerAccount} from "./grant";
 import {createConfig, createStorage, http} from "wagmi";
@@ -238,5 +238,29 @@ describe("the Arcade handoff page with a stored browser key", () => {
         const source = readFileSync(new URL("../arcade/FaucetHandoff.tsx", import.meta.url), "utf8");
         expect(source).toContain("runArcadeHandoff(config, browserKey, request");
         expect(source).not.toContain("connectAsync");
+    });
+});
+
+describe("Marketplace faucet handoff", () => {
+    test("a Marketplace browser wallet returns to its own localized root for signatures", () => {
+        const market = "https://marketplace.mapae.io";
+        const owner = privateKeyToAccount(generatePrivateKey()).address;
+        expect(marketKeyOrigin(market)).toBe(true);
+        expect(arcadeOrigins()).toContain(market);
+        for (const locale of ["ko","en"] as const) {
+            const hint = faucetHintUrl(locale, "musdc", {owner, arcade: market});
+            const arrival = parseFaucetArrival(new URL(hint).hash);
+            expect(arrival).toEqual({kind: "arcade-key", tab: "musdc", owner, arcade: market});
+            const url = new URL(arcadeSignUrl(market, locale, "musdc", "faucet request"));
+            expect(url.origin).toBe(market);
+            expect(url.pathname).toBe(locale === "ko" ? "/ko" : "/");
+            expect(url.search).toBe("");
+            expect(parseArcadeFaucetRequest(url.hash)).toEqual({kind: "sign", tab: "musdc", message: "faucet request"});
+        }
+        for (const arcade of [market + ".example.org", "https://seller.mapae.io", "https://marketplace.mapae.io:443/other"]) {
+            expect(marketKeyOrigin(arcade)).toBe(false);
+            const hint = faucetHintUrl("en", "musdc", {owner, arcade});
+            expect(parseFaucetArrival(new URL(hint).hash)).toEqual({kind: "plain", tab: "musdc"});
+        }
     });
 });

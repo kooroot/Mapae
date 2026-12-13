@@ -17,7 +17,7 @@
 | `apps/account-bootstrap` | Recovers the owner from a pre-deployment signature → sponsored CREATE2 deploy of the payer account | Bun + Hono |
 | `apps/faucet` | Testnet tokens behind faucet.mapae.io: tops the payer account's tUSDC up to a target and, once the operator turns it on, sends 0.0005 GIWA Sepolia ETH to the wallet | Bun + Hono + SQLite |
 | `apps/delegation-lab` | Deployment previews, negative-path and e2e suites, fork orchestration | Bun |
-| `apps/web` | Public landing + Studio (sponsored onboarding; grant, inspect, and revoke a delegation) + the marketplace (marketplace.mapae.io — browsing and the seller dashboard) | TanStack Start + Cloudflare |
+| `apps/web` | Public landing + Studio (sponsored onboarding; grant, inspect, and revoke a delegation) + the marketplace (web AI agent, checkout and seller center at marketplace.mapae.io) | TanStack Start + Cloudflare |
 
 **Language rationale** — The delegation layer depends on MetaMask Smart
 Accounts Kit (formerly Delegation Toolkit), the ERC-7710/7715 TS SDK, which is

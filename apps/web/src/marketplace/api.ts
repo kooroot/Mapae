@@ -1,4 +1,8 @@
+import {boundedJson, type Service} from "./service";
+import {SELLER_ORIGIN} from "./checkout";
+import {marketplaceCheckout} from "./checkout-api";
 import {isReleaseCheckShop, MARKETPLACE_MANIFEST_PATH, parseMarketplaceManifest, parsePublicOrigin, type MarketplaceManifest} from "@mapae/shared/marketplace";
+import {marketplaceAgent, type MarketAI} from "./agent-api";
 import {ipBucket} from "@mapae/shared/net";
 import type {ProfileRepository} from "../arcade/profile/repository";
 import {fromEdgeCache} from "../lib/edge-cache";
@@ -20,16 +24,13 @@ import {
  * header, body or path a browser sends can choose it. The service then decides everything
  * else: names, prices, quotas and whether registration is open.
  *
- * One route reaches past the service: listing a seller's own server reads that server's
- * manifest from here. It is the only request in this Worker to an address a visitor chose,
- * so it is held to a public HTTPS origin, follows no redirect, carries no credential, and
- * is bounded in time and size; only what the shared parser keeps of the answer travels on.
+ * Seller imports read a public HTTPS manifest without credentials or redirects.
+ * Buyer requests use only an exact listing re-resolved from the service. The AI
+ * gets a bounded catalog projection and has no access to either payment route.
  */
 
 export const MARKETPLACE_ORIGIN = "https://marketplace.mapae.io";
-const UPSTREAM = "https://seller.mapae.io";
-/** The largest honest public answer is a hundred directory rows, or one shelf of thirty items in three-byte script. */
-const MAX_RESPONSE_BYTES = 256 * 1024;
+
 /**
  * A seller's own shops are larger than anything public when each is a server: the service
  * keeps up to sixty rows per server (thirty listed, thirty withdrawn), and a row carries a
@@ -58,6 +59,7 @@ export const MARKET_SITE: SiweSite = {
 export type MarketplaceApiDependencies = {
     repo: ProfileRepository;
     serviceToken?: string;
+    ai?: MarketAI;
     fetcher?: (url: string, init?: RequestInit) => Promise<Response>;
     cache?: Promise<Cache>;
     development?: boolean;
@@ -67,9 +69,8 @@ export type MarketplaceApiDependencies = {
     now?: number;
 };
 
-type Service = {base: string; fetcher: (url: string, init?: RequestInit) => Promise<Response>};
 type Route =
-    | {name: "challenge" | "login" | "logout" | "session" | "mine" | "shops"}
+    | {name: "challenge" | "login" | "logout" | "session" | "mine" | "shops" | "agent" | "quote" | "purchase" | "bootstrap"}
     | {name: "shop" | "external"; slug: string}
     | {name: "item"; slug: string; key: string};
 
@@ -80,7 +81,7 @@ const refusal = (code: string, status: number) => json({error: {code}}, status);
 function route(path: string): Route | undefined {
     if (!path.startsWith(`${PREFIX}/`)) return undefined;
     const rest = path.slice(PREFIX.length);
-    const fixed = (["challenge", "login", "logout", "session", "mine", "shops"] as const).find((name) => rest === `/${name}`);
+    const fixed = (["challenge", "login", "logout", "session", "mine", "shops", "agent", "quote", "purchase", "bootstrap"] as const).find((name) => rest === `/${name}`);
     if (fixed) return {name: fixed};
     const parts = rest.split("/");
     if (parts.length === 3 && parts[1] === "external" && parts[2]) return {name: "external", slug: parts[2]};
@@ -92,16 +93,16 @@ function route(path: string): Route | undefined {
 
 /** The methods a route answers, read first. */
 const METHODS: Record<Route["name"], readonly string[]> = {
-    challenge: ["POST"], login: ["POST"], logout: ["POST"], session: ["GET"], mine: ["GET"], shops: ["GET", "POST"], shop: ["GET", "PUT"], item: ["PUT"], external: ["PUT"],
+    quote: ["POST"], purchase: ["POST"], bootstrap: ["POST"], agent: ["POST"], challenge: ["POST"], login: ["POST"], logout: ["POST"], session: ["GET"], mine: ["GET"], shops: ["GET", "POST"], shop: ["GET", "PUT"], item: ["PUT"], external: ["PUT"],
 };
 
 function upstreamBase(deps: MarketplaceApiDependencies, local: boolean): string {
-    if (!local || !deps.devUpstream) return UPSTREAM;
+    if (!local || !deps.devUpstream) return SELLER_ORIGIN;
     try {
         const url = new URL(deps.devUpstream);
         if (url.protocol === "http:" && LOOPBACK.includes(url.hostname) && url.pathname === "/" && !url.search) return url.origin;
     } catch { /* An unreadable override is ignored, never guessed at. */ }
-    return UPSTREAM;
+    return SELLER_ORIGIN;
 }
 
 export async function marketplaceApi(request: Request, deps: MarketplaceApiDependencies): Promise<Response> {
@@ -129,6 +130,17 @@ export async function marketplaceApi(request: Request, deps: MarketplaceApiDepen
             const minute = Math.floor(now / 60_000), until = (minute + 1) * 60_000;
             if (ip && !await deps.repo.rateLimit(`market-read-ip:${await tokenHash(ipBucket(ip))}:${minute}`, until, READS_PER_MINUTE)) return limited(until, now, refusal("rate_limited", 429));
             return await browse(url, slug !== undefined ? `/s/${slug}` : `/marketplace/shops${after ? `?after=${after}` : ""}`, target.name, service, deps.cache);
+        }
+        if (target.name === "agent") {
+            if (!ip) return refusal("unavailable", 503);
+            return await marketplaceAgent(request, deps.repo, deps.ai, await tokenHash(ipBucket(ip)), now);
+        }
+        if (target.name === "quote" || target.name === "purchase" || target.name === "bootstrap") {
+            if (!ip) return refusal("unavailable", 503);
+            const minute = Math.floor(now / 60_000), until = (minute + 1) * 60_000;
+            const max = target.name === "bootstrap" ? 3 : 30;
+            if (!await deps.repo.rateLimit(`market-${target.name}:${await tokenHash(ipBucket(ip))}:${minute}`, until, max)) return limited(until, now);
+            return await marketplaceCheckout(request, target.name, service);
         }
         if (target.name === "challenge") return await siweChallenge(request, deps.repo, MARKET_SITE, now);
         if (target.name === "login") return await siweLogin(request, deps.repo, MARKET_SITE, now, {verify: deps.verify});
@@ -260,7 +272,7 @@ async function browse(url: URL, path: string, kind: "shops" | "shop", service: S
  * the service's status; a refusal is relayed only when it is one of the closed set under
  * the status that set gives it. Everything else is plain unavailability.
  */
-async function forward(seller: Service & {token: string; owner: string}, method: "GET" | "POST" | "PUT", path: string, payload: unknown, parse: (value: unknown) => unknown, max = MAX_RESPONSE_BYTES): Promise<Response> {
+async function forward(seller: Service & {token: string; owner: string}, method: "GET" | "POST" | "PUT", path: string, payload: unknown, parse: (value: unknown) => unknown, max?: number): Promise<Response> {
     const response = await seller.fetcher(`${seller.base}/marketplace${path}`, {
         method,
         headers: {Authorization: `Bearer ${seller.token}`, "X-Mapae-Owner": seller.owner, Accept: "application/json", ...(payload === undefined ? {} : {"Content-Type": "application/json"})},
@@ -274,19 +286,4 @@ async function forward(seller: Service & {token: string; owner: string}, method:
     if (code === "disabled" && response.status === 503) return refusal("marketplace_off", 503);
     if (typeof code !== "string" || !Object.hasOwn(SERVICE_REFUSALS, code) || SERVICE_REFUSALS[code as ServiceRefusal] !== response.status) return refusal("unavailable", 503);
     return refusal(code, response.status);
-}
-
-async function boundedJson(response: Response, max = MAX_RESPONSE_BYTES): Promise<unknown> {
-    const advertised = response.headers.get("Content-Length");
-    if (advertised && Number(advertised) > max) {await response.body?.cancel(); throw new Error("too_large");}
-    const reader = response.body?.getReader(); if (!reader) throw new Error("empty");
-    const decoder = new TextDecoder(); let size = 0, text = "";
-    for (;;) {
-        const next = await reader.read(); if (next.done) break;
-        size += next.value.byteLength;
-        if (size > max) {await reader.cancel(); throw new Error("too_large");}
-        text += decoder.decode(next.value, {stream: true});
-    }
-    // A parse failure here is the service's, not the browser's: never answer it as invalid_json.
-    try {return JSON.parse(text + decoder.decode());} catch {throw new Error("upstream_json");}
 }

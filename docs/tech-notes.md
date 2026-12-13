@@ -28,7 +28,7 @@ GIWA Chain 위에서 에이전트가 **위임받은 한도 안에서** 정산을
 | `apps/account-bootstrap` | 배포 전 서명에서 owner 복원 → payer 계정 CREATE2 대납 배포 | Bun + Hono |
 | `apps/faucet` | faucet.mapae.io 뒤의 테스트넷 지급: 지불 계정 tUSDC 목표 잔액 보충, 운영자가 켜면 지갑에 GIWA Sepolia ETH 0.0005 | Bun + Hono + SQLite |
 | `apps/delegation-lab` | 배포 preview·negative-path·e2e 수트·fork 오케스트레이션 | Bun |
-| `apps/web` | 공개 랜딩 + Studio (스폰서드 온보딩·위임 발급·조회·회수) + 마켓플레이스(marketplace.mapae.io — 둘러보기·판매자 대시보드) | TanStack Start + Cloudflare |
+| `apps/web` | 공개 랜딩 + Studio (스폰서드 온보딩·위임 발급·조회·회수) + 마켓플레이스(marketplace.mapae.io — 웹 AI 에이전트·결제·판매자 센터) | TanStack Start + Cloudflare |
 
 **언어 선택 근거** — 위임 레이어가 ERC-7710/7715 TS SDK인 MetaMask Smart
 Accounts Kit(구 Delegation Toolkit)에 의존하고 이는 TypeScript 전용이므로
@@ -301,14 +301,29 @@ HMAC한 키를 확인한 뒤 Bearer로 서비스를 부른다. 서비스는 tUSD
 
 ### 마켓플레이스
 
-marketplace.mapae.io는 에이전트가 결제할 수 있는 상점의 목록이고, 등록 경로는 둘이다.
+[AI 마켓](https://marketplace.mapae.io/ko)은 로그인 없이 상품을 검색하고, 한영 번역·요약·GIWA 최신 블록 조회를 이용할 수 있다.
+AI 검색에는 요청한 글, 직전 상품 검색 질문 일부와 공개 상품 정보가 최대 24개까지 전달된다.
+Cloudflare Workers AI는 검색 결과를 상품 번호로 반환한다. 브라우저가 표시할 가격은 등록 정보에서 읽는다.
+직접 선택한 번역·요약에는 입력한 글만 보낸다. 블록 조회는 브라우저에서 GIWA RPC로 요청한다.
+
+이번 방문의 기본 예산은 1 mUSDC다. 처음 페이지를 열거나 새로 고치면 초기화된다.
+구매자는 상품을 열고 금액과 수취 주소를 확인한 다음 건별로 지갑에서 승인한다.
+Worker는 402 요청과 서명 제출 직전에 각각 등록 상태를 다시 확인한다.
+판매자 제안이 등록 가격이나 수취 주소와 다르면 서명을 요청하지 않는다.
+브라우저에서 만든 일회용 키에 수취인과 상품 가격만큼의 누적 한도를 지정하며 권한은 5분 뒤 만료된다.
+
+결제 결과가 불확실하면 **정산 다시 확인**을 누른다. 기존 요청을 다시 보내지 않고
+해당 키의 루트 위임 사용 기록과 같은 거래의 정확한 토큰 이체를 조회한다.
+브라우저에는 지갑별 마지막 주문의 공개 식별 정보만 남는다. 대화와 판매자 응답은 새로 고치면 사라진다.
+
+[판매자 센터](https://marketplace.mapae.io/ko#sell)에서 가게를 등록하는 방법은 두 가지다.
 **호스팅 상점**은 지갑으로 로그인한 판매자가 가게(slug·이름·수취 주소)와 상품(이름·설명·
 가격 0.01~10.00)을 적어 `apps/delegated-seller`에 올리는 것으로, 팔리는 것은 기존
 호스티드 상점과 같은 티켓이다. **외부 상점**은 판매자가 `@mapae/seller`로 직접 운영하는
 서버를 목록에 올리는 것으로, 결제는 그 서버로 바로 가고 호스티드 상점 서비스는 그
 상품을 보여 주기만 한다. 가격은 모두 tUSDC(테스트넷, 실제 돈 아님)다.
 
-쓰기 경로는 하나다. 서비스의 `/marketplace/*`는 누가 묻는지 알 수 없으므로, 웹 Worker가
+판매자 쓰기 경로는 하나다. 서비스의 `/marketplace/*`는 누가 묻는지 알 수 없으므로, 웹 Worker가
 그 오리진에 묶인 SIWE 세션으로 지갑을 확인한 뒤 둘만 아는 Bearer
 (`MARKETPLACE_SERVICE_TOKEN`, 32자 이상)와 함께 `X-Mapae-Owner`로 그 지갑을 서비스에
 알린다. 소유자는 언제나 세션의 지갑이고, 브라우저가 보낸 헤더·본문·경로로는 정해지지

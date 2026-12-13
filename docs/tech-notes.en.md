@@ -28,7 +28,7 @@ gate in `bun run check` refuses any mismatch between the generated output and th
 | `apps/account-bootstrap` | Recovers the owner from a pre-deployment signature → sponsored CREATE2 deploy of the payer account | Bun + Hono |
 | `apps/faucet` | Testnet tokens behind faucet.mapae.io: tops the payer account's tUSDC up to a target and, once the operator turns it on, sends 0.0005 GIWA Sepolia ETH to the wallet | Bun + Hono + SQLite |
 | `apps/delegation-lab` | Deployment previews, negative-path and e2e suites, fork orchestration | Bun |
-| `apps/web` | Public landing + Studio (sponsored onboarding; grant, inspect, and revoke a delegation) + the marketplace (marketplace.mapae.io — browsing and the seller dashboard) | TanStack Start + Cloudflare |
+| `apps/web` | Public landing + Studio (sponsored onboarding; grant, inspect, and revoke a delegation) + the marketplace (web AI agent, checkout and seller center at marketplace.mapae.io) | TanStack Start + Cloudflare |
 
 **Language rationale** — The delegation layer depends on MetaMask Smart
 Accounts Kit (formerly Delegation Toolkit), the ERC-7710/7715 TS SDK, which is
@@ -327,15 +327,29 @@ to disk before broadcasting, so a restart finishes the same transaction.
 
 ### Marketplace
 
-marketplace.mapae.io is the list of shops an agent can pay, and there are two ways onto
-it. A **hosted shop** is opened by a seller who signs in with a wallet and enters a shop
+The [AI market](https://marketplace.mapae.io) supports product search, Korean and English translation, summaries and GIWA block reports without a wallet.
+For shopping requests, Cloudflare Workers AI receives the question, part of the previous shopping question and up to 24 public product summaries.
+It returns catalog indexes. The browser reads prices from the listings. The dedicated translation and summary tools send only the source text.
+The browser reads the latest block directly from the GIWA RPC.
+
+The budget starts at 1 mUSDC per visit and resets on reload. Review the item, price and recipient,
+then approve each purchase in your wallet. The Worker checks the live listing before requesting the 402 offer
+and again before passing on the signed payment. An offer must match the listed price and payee.
+The browser generates a one-use agent key with a five-minute grant restricted to that recipient
+and a lifetime cap equal to the item price.
+
+If a response is lost, choose **Check settlement**. The browser looks for the root delegation
+to that specific agent and the exact transfer in the same transaction without resending the payment.
+It saves the public reference for the latest order per wallet. Chat and seller responses disappear on reload.
+
+The [Seller center](https://marketplace.mapae.io/#sell) supports two kinds of shops. A **hosted shop** is opened by a seller who signs in with a wallet and enters a shop
 (slug, name, receiving address) and its items (name, description, a price from 0.01 to
 10.00) on `apps/delegated-seller`; what it sells is the same ticket the existing hosted
 shop sells. An **external shop** is a server the seller runs with `@mapae/seller`, listed
 here; the payment goes straight to that server, and the hosted shop service only shows its
 items. Every price is in tUSDC (testnet, not real money).
 
-There is one write path. The service's `/marketplace/*` cannot tell who is asking, so the
+There is one seller write path. The service's `/marketplace/*` cannot tell who is asking, so the
 web Worker proves the wallet with a SIWE session bound to its own origin and names that
 wallet to the service in `X-Mapae-Owner`, beside a bearer only the two of them hold
 (`MARKETPLACE_SERVICE_TOKEN`, at least 32 characters). The owner is always the session's

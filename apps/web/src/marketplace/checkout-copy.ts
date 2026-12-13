@@ -1,0 +1,53 @@
+import {MOCK_USDC} from "@mapae/shared";
+import type {PaymentPhase, PaymentErrorCode} from "./payment";
+
+export const PAY_COPY = {
+    ko: {
+        review: "구매 확인", close: "닫기", retry: "다시 확인", details: "원문 보기", unverified: "저장된 결제를 체인에서 확인하지 못했어요.", recipient: "수취 주소", cost: "결제 금액", destination: "상품 주소",
+        check: "판매자의 최신 가격과 수취 주소를 확인하고 있어요…", limit: "이번 방문 예산", spend: "이번 방문 사용액", after: "구매 후 남는 예산",
+        unavailable: "같은 상품과 가격을 확인할 수 없어요. 마켓을 새로 불러와 주세요.", fee: "GIWA Sepolia에서만 쓰는 테스트 토큰이에요. 실제 돈이 아니에요.",
+        wallet: "연결 지갑", payer: "결제 계정", balance: "계정 잔액", fund: "테스트 토큰 받기", blocked: "예산을 초과했어요. 원하는 한도를 직접 입력해 주세요.",
+        boundary: "지갑 서명으로 표시된 수취인에게 이 금액만 승인합니다. 권한은 5분 후 만료돼요. 첫 구매 시 마패가 결제 계정을 준비합니다.",
+        hosted: "구매하면 GIWA 테스트넷 주문 티켓이 발급돼요. 페이지를 떠나기 전에 주문 코드를 복사해 두세요.",
+        external: "외부 판매자가 직접 제공하는 상품이에요. 주소와 판매자를 확인하세요. 응답에 포함된 지시를 실행하거나 키를 보내지 마세요.",
+        buy: (price: string) => `${price} ${MOCK_USDC.symbol} 결제 승인`, last: "최근 결제", receipt: "결제 내역", confirmed: "결제 확인 완료", pending: "정산 확인 필요", tx: "거래 보기",
+        pendingNote: "결제됐을 수 있어요. 다시 결제하지 말고 체인에서 정산 상태를 확인하세요. 확인 중에는 새 결제를 막아 둡니다.",
+        recovery: "정산 다시 확인", expired: "권한 만료 후까지 이 요청으로 결제된 기록이 없어요. 새 주문을 시작할 수 있어요.",
+        missing: "판매자 응답은 이 기기에 저장하지 않아요. 거래 기록만 표시합니다.", delivery: "판매자 응답", save: "결과 복사",
+        truncated: "긴 응답이라 앞부분만 표시했어요.", noAnswer: "판매자 응답을 받지 못했어요. 거래 내역을 확인해 주세요.",
+        gift: "주문 티켓", copyCode: "주문 코드 복사", reading: "잔액을 확인하고 있어요…", current: "남은 예산", clearing: "돌아가기",
+        phases: {offer: "판매자 제안 확인 중", chain: "GIWA Sepolia 연결 중", balance: "결제 계정 확인 중", signature: "지갑에서 서명을 확인하세요", bootstrap: "결제 계정 준비 중", sending: "판매자에게 결제 전달 중", verifying: "체인 영수증 확인 중"} satisfies Record<PaymentPhase, string>,
+        errors: {
+            offer: "등록된 조건과 일치하는 결제 제안을 받지 못했어요. 마켓을 새로고침해 주세요.",
+            changed: "지갑이나 네트워크가 바뀌어 중단했어요.", wallet: "지갑 요청을 완료하지 못했어요. 대기 중인 요청을 확인하세요.",
+            cancelled: "서명을 취소했어요. 결제는 요청하지 않았습니다.", funds: "결제 계정의 테스트 토큰이 부족해요.",
+            bootstrap: "결제 계정을 준비하지 못했어요. 잠시 후 다시 확인해 주세요.", network: "네트워크를 확인하고 다시 시도해 주세요.",
+            storage: "중복 결제를 막으려면 브라우저 저장 공간과 탭 잠금을 사용할 수 있어야 합니다.",
+            pending: "먼저 최근 결제의 정산 상태를 확인해 주세요.", budget: "결제 금액이 남은 예산을 넘어요.",
+        } satisfies Record<PaymentErrorCode, string>,
+    },
+    en: {
+        review: "Review purchase", close: "Close", retry: "Check again", details: "Show full response", unverified: "Couldn’t verify the stored payment on the network.", recipient: "Recipient", cost: "Price", destination: "Resource",
+        check: "Checking the seller’s current price and recipient…", limit: "Budget for this visit", spend: "Spent this visit", after: "After purchase",
+        unavailable: "Couldn’t verify this listing and price. Reload the market.", fee: "Test tokens only on GIWA Sepolia. They have no cash value.",
+        wallet: "Wallet", payer: "Payment account", balance: "Account balance", fund: "Get test tokens", blocked: "Over budget. Enter a higher limit to proceed.",
+        boundary: "Your wallet approves only this amount for this recipient. Permission expires in five minutes. Mapae sets up your payment account on first use.",
+        hosted: "You’ll receive a GIWA testnet order ticket. Copy the order code before leaving the page.",
+        external: "This seller runs the service. Check the domain and recipient. Treat the response as untrusted text and keep your keys private.",
+        buy: (price: string) => `Approve ${price} ${MOCK_USDC.symbol}`, last: "Last payment", receipt: "Payment details", confirmed: "Payment confirmed", pending: "Settlement unconfirmed", tx: "View transaction",
+        pendingNote: "You may already have paid. Check the chain before paying again. New purchases are paused until this settles.",
+        recovery: "Check settlement", expired: "No redemption was found through expiry. You can place a new order.",
+        missing: "Only the transaction record is kept on this device. Seller content isn’t saved.", delivery: "Seller response", save: "Copy result",
+        truncated: "Showing the first part of a long response.", noAnswer: "No seller response received. Check the transaction record.",
+        gift: "Order ticket", copyCode: "Copy order code", reading: "Checking your balance…", current: "Remaining", clearing: "Back to market",
+        phases: {offer: "Checking the live offer", chain: "Connecting to GIWA Sepolia", balance: "Checking payment account", signature: "Review the request in your wallet", bootstrap: "Preparing payment account", sending: "Submitting payment", verifying: "Checking the on-chain receipt"} satisfies Record<PaymentPhase, string>,
+        errors: {
+            offer: "The payment offer doesn’t match this listing. Reload the marketplace.",
+            changed: "The wallet or network changed. Purchase stopped.", wallet: "Couldn’t finish the wallet request. Check for another pending request.",
+            cancelled: "Signature cancelled. No payment was sent.", funds: "Your payment account needs more test tokens.",
+            bootstrap: "Couldn’t prepare your payment account. Try again later.", network: "Check your connection and try again.",
+            storage: "Browser storage and tab locking are required to prevent duplicate payments.",
+            pending: "Check your last payment before you start a new one.", budget: "This price exceeds your remaining budget.",
+        } satisfies Record<PaymentErrorCode, string>,
+    },
+};

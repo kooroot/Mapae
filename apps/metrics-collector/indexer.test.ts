@@ -4,7 +4,7 @@ import {mkdtempSync, readFileSync, rmSync, symlinkSync} from "node:fs";
 import {openStore} from "@mapae/store";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
-import {ROOT_AUTHORITY} from "@mapae/delegation/delegation-status";
+import {ROOT_AUTHORITY} from "@mapae/delegation/delegation-abi";
 import {encodeAbiParameters, encodeEventTopics, erc20Abi, getAddress, keccak256, toHex, type Address, type Hex} from "viem";
 import {indexChain, openMetricsDb, payeeFromReceipt, readChainEvents, type ChainSource, type Receipt} from "./indexer";
 

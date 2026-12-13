@@ -7,7 +7,7 @@
 | `https://mapae.io` | `mapae` | `landing` | 제품 설명, 기술 근거, Studio 진입 |
 | `https://app.mapae.io` | `mapae-app` | `app` | 스폰서드 온보딩(계정 대납 배포)과 위임 발급, permission context 기반 온체인 권한·정산·회수 상태 확인 |
 | `https://faucet.mapae.io` | `mapae-faucet` | `faucet` | 테스트넷 토큰 받기 |
-| `https://marketplace.mapae.io` | `mapae-marketplace` | `marketplace` | 가게 둘러보기, 지갑 로그인으로 호스팅 가게 열기와 내 서버 연결 |
+| `https://marketplace.mapae.io` | `mapae-marketplace` | `marketplace` | 웹 AI 에이전트, 상품 검색·결제, 호스팅 가게와 판매자 서버 관리 |
 
 로컬 개발의 기본값은 `combined`다. `/`에서 랜딩을, `/app`에서 Studio를 함께
 확인할 수 있다.
@@ -124,9 +124,14 @@ bunx wrangler secret put FAUCET_IP_SALT --env faucet         # 32자 이상 무�
 
 ## marketplace.mapae.io
 
-가게 목록(둘러보기)과 판매자 대시보드(판매하기)를 한 페이지에서 탭으로 전환한다. 가게는 두 종류다 —
-가게 서비스가 호스팅하는 가게와, 판매자가 `@mapae/seller`로 직접 운영하는 서버(외부 가게). 개발 서버는
-`/marketplace`, `/ko/marketplace`다. faucet과 같은 규칙으로 별도 출처이며, 이 Worker는 `/`, `/ko`,
+AI 마켓, 상점 목록(`#browse`), 판매자 센터(`#sell`)가 같은 카탈로그를 사용한다.
+`bun run dev`의 `/marketplace`, `/ko/marketplace`에서 화면을 확인할 수 있다.
+실제 Workers AI를 사용하려면 `bun run dev:marketplace`로 시작해서 `/` 또는 `/ko`를 연다.
+이 명령은 Cloudflare에 연결해 모델을 호출하므로 개발 중에도 사용량이 발생한다.
+로컬 D1에는 `schema/arcade.sql`이 필요하다. API에 게재되는 상품은 테스트 토큰으로
+구매하는 호스팅 가게 티켓과 판매자가 `@mapae/seller`로 공개한 고정 GET 경로다.
+
+마켓 Worker는 별도 출처에서 `/`, `/ko`,
 `/api/marketplace/*`만 답하고 나머지 주소는 `mapae.io`로 보낸다(다른 표면의 `/marketplace`는 이쪽으로 온다).
 
 `release-check-`로 시작하는 이름은 배포 검증용으로 예약한다. 검증은 로컬 상점에서 진행한다.
@@ -140,11 +145,29 @@ bunx wrangler secret put FAUCET_IP_SALT --env faucet         # 32자 이상 무�
 | 경로 | 인증 | 하는 일 |
 |---|---|---|
 | `GET /shops`, `GET /shops/:slug` | 없음 | 서비스의 `GET /marketplace/shops`와 가게 매니페스트 `GET /s/:slug`를 읽어 검증한 값만 돌려준다. 30초 edge 캐시, IP당 분당 120회 |
+| `POST /agent` | 없음 | Workers AI로 검색·한영 번역·요약. IP당 분당 6회, 전체 UTC 하루 180회 |
+| `POST /quote` | 없음 | 판매자의 최신 공개 상품과 퍼실리테이터의 서명 주소를 조회한다. IP당 분당 30회 |
+| `POST /purchase` | x402 | 구매 전 402 조회와 결제 제출 양쪽에서 등록 정보와 주소를 대조한다. IP당 분당 30회 |
+| `POST /bootstrap` | 서명된 루트 위임 | 새 지불 계정 생성을 위해 고정된 퍼실리테이터로 전달한다. IP당 분당 3회 |
 | `POST /challenge`, `/login`, `/logout`, `GET /session` | SIWE | faucet과 같은 `siwe-session`. 쿠키 `__Host-mapae-market-session`(24시간), 이 출처에 묶인다 |
 | `GET /mine`, `POST /shops`, `PUT /shops/:slug`, `PUT /shops/:slug/items/:key` | 세션 | 서비스의 `/marketplace/*`로 전달한다. `Authorization: Bearer`는 Worker 비밀, `X-Mapae-Owner`는 세션의 소유자만 쓴다 |
 | `PUT /external/:slug` | 세션 | 본문은 `{origin}` 하나. Worker가 그 서버의 `/.well-known/mapae.json`을 읽고(리디렉션 미추종, 5초, 64KiB, `application/json`), `owner`가 세션의 지갑일 때만 걸러 낸 `{name, origin, endpoints}`를 서비스의 `PUT /marketplace/external/:slug`로 보낸다. 응답은 `{shop, imported, skipped}`. 새 가게 등록과 "서버에서 다시 불러오기"가 같은 경로다 |
 
-쓰기는 10분에 소유자당 30회, IP당 60회로 제한한다. 서버 연결은 Worker가 방문자가 적은 주소를 읽는
+`wrangler.jsonc`의 `marketplace` 환경만 `AI` 바인딩을 가진다. 입력은 1,800자까지 받는다.
+검색에는 바로 앞 검색 질문에서 최대 400자와 공개 상품 요약 최대 24개를 함께 전달한다.
+번역·요약을 직접 선택하면 원문만 보낸다. 모델은 결제 요청을 만들거나 서명할 수 없다.
+대화와 판매자 응답을 D1에 저장하지 않는다. AI 이용 한도를 넘겨도 카탈로그와 GIWA 조회는 동작한다.
+
+잔여 예산은 이 페이지에서 확인한 결제만 차감한다. 블록체인 권한은 주문마다 별도로 서명하며,
+수취인과 누적 금액을 고정하고 5분 뒤 만료된다. 같은 브라우저의 중복 결제를 막기 위해
+서명 제출 직전에 공개 주문 참조를 브라우저에 기록한다. 미확정 주문은 재전송하지 않는다.
+정산 확인은 같은 거래의 위임 사용 이벤트와 토큰 이체를 모두 대조한다.
+브라우저 키로 토큰을 받을 때는 Faucet이 마켓 출처로 돌아와 로그인 서명을 요청한다.
+
+`bun run check:release`는 저장소 루트에서 실행한다. 브라우저 테스트는 모델·체인·결제 경로를 로컬 응답으로 대체한다.
+`node scripts/check-marketplace.mjs`는 배포된 정적 화면으로 같은 경로를 확인한다.
+
+판매자 쓰기는 10분에 소유자당 30회, IP당 60회로 제한한다. 서버 연결은 Worker가 방문자가 적은 주소를 읽는
 유일한 요청이라 더 좁다 — 10분에 소유자당 10회, IP당 20회. 서버 주소는 공개 HTTPS 도메인만 받고
 (`@mapae/shared/marketplace`의 `parsePublicOrigin`), 매니페스트 거절은 `manifest_unreachable`·
 `manifest_invalid`·`facilitator_unsupported`·`owner_missing`·`owner_mismatch`·`no_listable_endpoints`

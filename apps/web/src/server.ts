@@ -79,7 +79,7 @@ const entry = createServerEntry({fetch: (request, options) => {
     // Every surface routes it; only the marketplace origin (or a loopback dev server) is answered.
     if (path.startsWith("/api/marketplace/")) return marketplaceApi(request, {
         repo: profileRepository(env.ARCADE_DB), development: import.meta.env.DEV, cache: caches.open("mapae-marketplace"),
-        serviceToken: env.MARKETPLACE_SERVICE_TOKEN, devUpstream: env.MARKETPLACE_DEV_UPSTREAM,
+        ai: env.AI, serviceToken: env.MARKETPLACE_SERVICE_TOKEN, devUpstream: env.MARKETPLACE_DEV_UPSTREAM,
     });
     if (path.startsWith("/api/arcade/profile")) {
         const profiles = profileRepository(env.ARCADE_DB);

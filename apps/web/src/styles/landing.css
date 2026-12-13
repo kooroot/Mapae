@@ -70,7 +70,8 @@
 
 .nav-links {
     display: flex;
-    gap: 28px;
+    gap: clamp(15px, 1.7vw, 28px);
+    white-space: nowrap;
     margin-left: auto;
 }
 
@@ -105,8 +106,8 @@
     transform: scaleX(1);
 }
 
-.nav-links .nav-arcade {display: inline-flex; align-items: center; gap: 7px; color: #e6b382}
-.nav-links .nav-arcade > span {font-size: 12px}
+.nav-links .nav-product {display: inline-flex; align-items: center; gap: 7px; color: #e6b382}
+.nav-links .nav-product > span {font-size: 12px}
 
 .nav-actions {
     display: flex;

@@ -6,6 +6,7 @@ import {tmpdir} from "node:os";
 import {join, resolve} from "node:path";
 import {stripVTControlCharacters} from "node:util";
 import {checkHandoff} from "./check-handoff.mjs";
+import {checkMarketplace} from "./check-marketplace.mjs";
 
 const web = resolve(import.meta.dirname, "..");
 const docs = resolve(web, "../docs");
@@ -46,7 +47,7 @@ async function preview(config, state) {
 }
 
 try {
-    let landing;
+    let landing, marketplace;
     for (const site of ["landing", "app", "marketplace", "faucet"]) {
         const output = join(web, "dist");
         rmSync(output, {recursive: true, force: true});
@@ -74,7 +75,11 @@ try {
             assert.equal((await fetch(health)).status, 200);
             console.log("LOCAL_CLEANUP_OK");
         }
-        if (site === "faucet") await checkHandoff(landing, origin);
+        if (site === "marketplace") marketplace = origin;
+        if (site === "faucet") {
+            await checkHandoff(landing, origin);
+            await checkMarketplace(marketplace, origin);
+        }
     }
     run("bun", ["run", "build"], docs);
     run(wrangler, ["deploy", "--dry-run"], docs);

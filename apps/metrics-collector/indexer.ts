@@ -8,7 +8,7 @@
  * run that is repeated over a committed range writes nothing twice.
  */
 import {Database} from "bun:sqlite";
-import {ROOT_AUTHORITY} from "@mapae/delegation/delegation-status";
+import {ROOT_AUTHORITY} from "@mapae/delegation/delegation-abi";
 import {decodeEventLog, erc20Abi, getAddress, isAddress, type Address, type Hex} from "viem";
 import type {ChainEvents} from "./metrics";
 

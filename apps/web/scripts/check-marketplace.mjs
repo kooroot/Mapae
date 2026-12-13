@@ -1,0 +1,151 @@
+import assert from "node:assert/strict";
+import {chromium} from "playwright";
+import {createSiweMessage} from "viem/siwe";
+
+const market = "https://marketplace.mapae.io", tap = "https://faucet.mapae.io";
+const shop = {slug: "tea-house", name: "Tea House", kind: "hosted", items: 2, official: false};
+const item = {key: "tea", name: "Oolong", description: "A cup of tea", price: "0.75"};
+const receiptAddress = "0x0000000000000000000000000000000000000001";
+const listing = {...item, slug: shop.slug, shop: shop.name, payTo: receiptAddress, external: false, url: "https://seller.mapae.io/s/tea-house/tea"};
+
+// Exercise the compiled UI across origins. No request for AI, a wallet, a seller or a faucet leaves this browser.
+export async function checkMarketplace(marketplace, faucet) {
+    const staticHosts = new Map([[market, marketplace], [tap, faucet]]);
+    const browser = await chromium.launch();
+    try {
+        for (const ko of [true, false]) {
+            const errors = [], requests = [];
+            const context = await browser.newContext({
+                serviceWorkers: "block", reducedMotion: "reduce", viewport: {width: ko ? 375 : 1440, height: 915},
+            });
+            context.setDefaultTimeout(15_000);
+            context.on("weberror", error => errors.push(error.error().message));
+            await context.route("**/*", async route => {
+                const req = route.request(), url = new URL(req.url());
+                const base = staticHosts.get(url.origin), path = url.pathname;
+                if (!base) {
+                    if (req.method() === "OPTIONS") return route.fulfill({status: 204, headers: {
+                        "Access-Control-Allow-Origin": market, "Access-Control-Allow-Methods": "POST", "Access-Control-Allow-Headers": "content-type",
+                    }});
+                    if (req.method() === "POST" && url.origin === "https://sepolia-rpc.giwa.io") {
+                        const {id, method} = req.postDataJSON();
+                        if (method === "eth_call") return route.fulfill({
+                            json: {id, jsonrpc: "2.0", result: "0x" + "0".repeat(64)}, headers: {"Access-Control-Allow-Origin": market},
+                        });
+                        errors.push(method);
+                    }
+                    return route.abort();
+                }
+                if (path === "/api/arcade/engagement") {
+                    if (/Hello|Oolong|faucet-sign|signature|permissionContext|0x[0-9a-f]{40}/i.test(req.postData() || "")) errors.push("private analytics");
+                    return route.fulfill({status: 202, json: {ok: true}});
+                }
+                if (path === "/api/marketplace/shops") return route.fulfill({json: {shops: [shop], next: null}});
+                if (path === "/api/marketplace/shops/tea-house") return route.fulfill({json: {
+                    ...shop, items: [item, {...item, key: "bread", name: "Bread", price: "1.50"}],
+                }});
+                if (path === "/api/marketplace/agent") {
+                    const input = req.postDataJSON();
+                    requests.push(input);
+                    const result = input.tool === "ask" ? {action: "search", matches: [0, 1]} : {action: input.tool, answer: "<b>Safe text</b>"};
+                    return route.fulfill({json: result});
+                }
+                if (path === "/api/marketplace/quote") return route.fulfill({json: {listing, facilitators: [receiptAddress]}});
+                if (path === "/api/faucet/status") return route.fulfill({json: {
+                    siteKey: "test", musdc: {enabled: true, targetBase: "1000000000", windowMs: 86_400_000, missions: []},
+                    eth: {enabled: true, amountWei: "500000000000000", windowMs: 604_800_000, missions: []},
+                }});
+                if (path === "/api/faucet/challenge") return route.fulfill({json: {message: createSiweMessage({
+                    address: req.postDataJSON().address, chainId: 91342, domain: "faucet.mapae.io",
+                    uri: tap + "/", version: "1", nonce: "markettest01",
+                })}});
+                if (path.endsWith("/session")) return route.fulfill({status: 401, json: {error: {code: "login_required"}}});
+                if (req.method() !== "GET" || path.startsWith("/api/")) {
+                    errors.push(req.method() + " " + path);
+                    return route.abort();
+                }
+                if (["font", "media"].includes(req.resourceType())) return route.abort();
+                return route.fulfill({response: await context.request.get(base + path + url.search, {maxRedirects: 0})});
+            });
+            const page = await context.newPage();
+            await page.goto(market + (ko ? "/ko" : "/"));
+            const cards = page.locator(".mk-product");
+            await cards.nth(4).waitFor();
+            assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+            await page.locator(".mk-filter button").nth(1).click();
+            assert.equal(await cards.count(), 3);
+            await page.locator(".mk-filter button").first().click();
+            await page.locator(".mk-search input").fill("oolong");
+            assert.equal(await cards.count(), 1);
+            await page.locator(".mk-search button").click();
+            await page.locator(".mk-sort select").selectOption("2");
+            assert.match(await cards.first().innerText(), /Bread/);
+
+            const input = page.locator(".mk-composer textarea"), submit = page.locator(".mk-send");
+            await page.locator('.mk-product[data-art="translate"]').click();
+            await input.fill("Hello");
+            await submit.click();
+            await page.locator(".mk-prose").waitFor();
+            assert.equal(await page.locator(".mk-prose").innerText(), "<b>Safe text</b>");
+            assert.deepEqual(requests[0].candidates, []);
+            await input.fill(ko ? "0.75 mUSDC 이하" : "up to 0.75 mUSDC");
+            await submit.click();
+            const result = page.locator(".mk-match");
+            await result.waitFor();
+            assert.equal(await result.count(), 1);
+            assert.match(await result.innerText(), /Oolong/);
+            assert.equal(await page.locator(".mk-budget input").inputValue(), "0.75");
+            assert.deepEqual(Object.keys(requests[1].candidates[0]).sort(), ["description", "name", "price", "shop"]);
+            assert.equal(requests[1].previous, "");
+            await result.click();
+            await page.locator(".mk-totals input").fill("0.74");
+            await page.locator(".mk-checkout [role=alert]").waitFor();
+            await page.locator(".mk-totals input").fill("1");
+            await page.locator(".mk-confirm button").click();
+            await page.locator(".arc-browser-key .arc-wallet-list button").click();
+            const fund = page.locator(".mk-warning a");
+            await fund.waitFor();
+            assert.equal(await page.locator(".mk-confirm button").isDisabled(), true);
+            const url = new URL(await fund.getAttribute("href"));
+            assert.equal(url.origin, tap);
+            assert.equal(new URLSearchParams(url.hash.slice(1)).get("arcade"), market);
+            const popup = context.waitForEvent("page");
+            await fund.click();
+            const handoff = await popup;
+            await handoff.getByRole("button", {name: ko ? "마켓에서 서명하고 로그인" : "Sign in from Marketplace"}).click();
+            await handoff.getByRole("button", {name: ko ? "거절" : "Reject", exact: true}).click();
+            assert.equal(new URL(handoff.url()).origin, market);
+            const back = await handoff.getByRole("link", {name: ko ? "Faucet으로 돌아가기" : "Back to the faucet"}).getAttribute("href");
+            const retry = new URLSearchParams(new URL(back).hash.slice(1));
+            assert.equal(retry.get("arcade"), market);
+            assert.equal(retry.get("owner"), new URLSearchParams(url.hash.slice(1)).get("owner"));
+            assert.deepEqual([...retry.keys()].sort(), ["arcade", "owner", "tab"]);
+            await handoff.close();
+
+            await page.locator(".mk-close").click();
+            await page.locator('.mk-tabs a[href="#browse"]').click();
+            await page.locator(".mkt-shop summary").click();
+            await page.locator(".mk-buy").first().click();
+            await page.locator(".mk-totals").waitFor();
+            await page.locator(".mk-close").click();
+            await page.locator('.mk-tabs a[href="#sell"]').click();
+            await page.locator(".mkt-wallet").waitFor();
+            assert.match(await page.locator(".lang-switch").getAttribute("href"), /#sell$/);
+            assert.equal(await page.locator(".mkt-workspace").isVisible(), false);
+            assert.equal(requests.length, 2);
+            await page.close();
+            await context.unrouteAll({behavior: "wait"});
+            assert.deepEqual(errors, []);
+            await context.close();
+            console.log("MARKETPLACE_AND_FAUCET_OK", ko ? "ko" : "en");
+        }
+    } finally {
+        for (const context of browser.contexts()) {
+            for (const page of context.pages()) await page.close();
+            await context.unrouteAll({behavior: "wait"});
+        }
+        await browser.close();
+    }
+}
+
+if (import.meta.main) await checkMarketplace(market, tap);

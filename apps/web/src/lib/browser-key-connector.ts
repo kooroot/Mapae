@@ -1,3 +1,4 @@
+import type {TransferReview} from "./transfer-review";
 import {createConnector} from "wagmi";
 import {createWalletClient, formatEther, getAddress, hexToString, http, isHex, numberToHex, type Address, type Chain, type Hex, type HttpTransportConfig, type TypedDataDefinition} from "viem";
 import {generatePrivateKey, privateKeyToAccount, type PrivateKeyAccount} from "viem/accounts";
@@ -21,7 +22,7 @@ export type KeyStore = Pick<Storage, "getItem" | "setItem">;
 /** What the in-page dialog shows before anything is signed or sent. */
 export type BrowserKeyRequest =
     | {kind: "message"; domain?: string; uri?: string; message: string}
-    | {kind: "typed"; primaryType: string; verifyingContract?: string}
+    | {kind: "typed"; primaryType: string; verifyingContract?: string; transfer?: TransferReview}
     | {kind: "transaction"; to?: string; valueEth: string};
 
 export type BrowserKeyConfirm = (request: BrowserKeyRequest) => Promise<boolean>;
@@ -122,7 +123,8 @@ export function createBrowserKeyProvider({store, confirm, chain = giwaChain, rpc
                 case "eth_signTypedData_v4": {
                     const owner = signer(args[0]);
                     const typed = (typeof args[1] === "string" ? JSON.parse(args[1]) : args[1]) as TypedDataDefinition & {domain?: {verifyingContract?: string}};
-                    await approve({kind: "typed", primaryType: String(typed.primaryType), verifyingContract: typed.domain?.verifyingContract});
+                    const transfer = typed.primaryType === "Delegation" ? (await import("./transfer-review")).transferReview(typed) : undefined;
+                    await approve({kind: "typed", primaryType: String(typed.primaryType), verifyingContract: typed.domain?.verifyingContract, ...(transfer && {transfer})});
                     return owner.signTypedData(typed);
                 }
                 case "eth_sendTransaction": {

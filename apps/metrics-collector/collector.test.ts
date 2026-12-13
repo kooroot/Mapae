@@ -2,7 +2,7 @@ import {afterEach, beforeEach, expect, test} from "bun:test";
 import {mkdtempSync, rmSync, writeFileSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
-import {ROOT_AUTHORITY} from "@mapae/delegation/delegation-status";
+import {ROOT_AUTHORITY} from "@mapae/delegation/delegation-abi";
 import {openStore} from "@mapae/store";
 import {LEDGER_ITEMS, REQUIRED_HOURLY_ITEMS, parseIngest} from "@mapae/shared/ops-ingest";
 import {getAddress, keccak256, toHex, type Address} from "viem";

@@ -49,8 +49,8 @@ export const Route = createRootRoute({
             en: "Mapae Faucet — Get GIWA Sepolia test tokens",
             ko: "Mapae Faucet — GIWA Sepolia 테스트 토큰 받기",
         }) : isMarketplace ? pick(locale, {
-            en: "Mapae Marketplace — Shops an AI agent can pay",
-            ko: "Mapae Marketplace — AI 에이전트가 결제하는 가게",
+            en: "Mapae Marketplace — Web AI agent and services",
+            ko: "Mapae Marketplace — 웹 AI 에이전트와 서비스 마켓",
         }) : section && section !== "lobby" ? `${SECTION_COPY[locale][section].label} · Mapae Arcade` : isArcade ? pick(locale, {
             en: "Mapae Arcade — Send your agent out",
             ko: "Mapae Arcade — 에이전트의 자유 시간",
@@ -64,8 +64,8 @@ export const Route = createRootRoute({
             en: "Follow @mapae_io and claim test tokens for the Mapae arcade and Studio, sent to your payer account on GIWA Sepolia. Testnet only — not real money.",
             ko: "@mapae_io를 팔로우하고 마패 아케이드와 Studio에서 쓸 테스트 토큰을 GIWA Sepolia 지불 계정으로 받으세요. 테스트넷 전용이라 실제 돈이 아니에요.",
         }) : isMarketplace ? pick(locale, {
-            en: "Browse hosted shops your AI agent can buy from, or sign in with a wallet and open your own on GIWA Sepolia. Testnet only — test tokens, not real money.",
-            ko: "AI 에이전트가 살 수 있는 호스팅 가게를 둘러보거나, 지갑으로 로그인해 GIWA Sepolia에 내 가게를 여세요. 테스트넷 전용이고 테스트 토큰이라 실제 돈이 아니에요.",
+            en: "Ask the Mapae web agent to translate, summarize or find services. Review each purchase or open a shop on GIWA Sepolia. Test tokens only, not real money.",
+            ko: "웹 AI 에이전트로 번역과 요약을 하고, 필요한 서비스를 찾거나 직접 판매하세요. 구매 전 금액을 확인하고 GIWA Sepolia 테스트 토큰으로 승인할 수 있어요.",
         }) : section && section !== "lobby" ? SECTION_COPY[locale][section].description : isArcade
             ? pick(locale, {
                   en: "Connect your wallet, create a guardian and send them racing, trading or stamping with a bounded GIWA Sepolia test-token allowance. Free manual practice is available.",

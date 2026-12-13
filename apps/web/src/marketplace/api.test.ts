@@ -844,3 +844,89 @@ describe("listing a seller's own server", () => {
         expect(net.calls).toHaveLength(0);
     });
 });
+
+describe("public agent and checkout boundaries", () => {
+    const ask = {locale: "ko", tool: "ask", prompt: "차를 찾아줘", previous: "", candidates: [{shop: SHOP.name, name: ITEM.name, description: ITEM.description, price: ITEM.price}]};
+
+    test("buyer routes accept same-origin JSON posts with a network bucket only", async () => {
+        const {fetcher, calls} = network();
+        const d = deps(repo(), fetcher);
+        for (const path of ["/agent", "/quote", "/purchase", "/bootstrap"]) {
+            expect((await marketplaceApi(request(path), d)).status).toBe(405);
+            const invalid: Record<string, string>[] = [{Origin: FAUCET_ORIGIN}, {"Content-Type": "text/plain"}, {"Sec-Fetch-Site": "cross-site"}];
+            for (const headers of invalid) {
+                expect((await marketplaceApi(request(path, "POST", ask, headers), d)).status).toBe(403);
+            }
+            const noEdge = request(path, "POST", ask);
+            noEdge.headers.delete("CF-Connecting-IP");
+            expect((await marketplaceApi(noEdge, d)).status).toBe(503);
+            expect((await marketplaceApi(request(path + "?to=elsewhere", "POST", ask), d)).status).toBe(403);
+        }
+        expect(calls).toHaveLength(0);
+    });
+
+    test("only the bounded prompt and products reach AI, and only known indexes come back", async () => {
+        const {fetcher, calls} = network();
+        const inputs: string[] = [];
+        const ai = {run: async (_model: string, input: unknown) => {
+            inputs.push(JSON.stringify(input));
+            return {response: JSON.stringify({action: "search", matches: [0,0], url: "https://other.example", payTo: PAY_TO})};
+        }};
+        const d = deps(repo(), fetcher, {ai});
+        const result = await marketplaceApi(request("/agent", "POST", ask, {Cookie: "secret", "X-Mapae-Wallet": PAY_TO}), d);
+        expect(result.headers.get("cache-control")).toContain("no-store");
+        expect(await result.json()).toEqual({action: "search", matches: [0]});
+        expect(inputs).toHaveLength(1);
+        for (const field of [ITEM.name, ask.prompt]) expect(inputs[0]).toContain(field);
+        for (const field of [PAY_TO, TOKEN, "secret", "203.0.113.7"]) expect(inputs[0]).not.toContain(field);
+        expect(calls).toHaveLength(0);
+        for (const extra of [{prompt: PAY_TO}, {wallet: PAY_TO}, {tool: "translate"}, {candidates: [{...ask.candidates[0], origin: SERVICE}]}]) {
+            expect((await marketplaceApi(request("/agent", "POST", {...ask, ...extra}), d)).status).toBe(400);
+        }
+        expect((await marketplaceApi(request("/agent", "POST", {...ask, prompt: "가".repeat(13000)}), d)).status).toBe(413);
+        expect(inputs).toHaveLength(1);
+    });
+
+    test("unavailable models, unsafe results and upstream errors disclose no provider details", async () => {
+        const {fetcher} = network();
+        const d = deps(repo(), fetcher);
+        const run = () => marketplaceApi(request("/agent", "POST", ask), d);
+        expect(await code(await run())).toBe("agent_offline");
+        for (const response of ["no json", {action: "purchase"}, {action: "search", matches: [22]}, {action: "translate", answer: PAY_TO}]) {
+            d.ai = {run: async () => ({response})};
+            expect(await code(await run())).toBe("agent_offline");
+        }
+        d.ai = {run: async () => {throw new Error(TOKEN);}};
+        expect(await (await run()).json()).toEqual({error: {code: "agent_offline"}});
+    });
+
+    test("direct tools take plain text and never select products", async () => {
+        const {fetcher} = network();
+        for (const tool of ["translate","summarize"]) {
+            const input = {...ask, tool, candidates: [], prompt: "Welcome to Mapae"};
+            const result = await marketplaceApi(request("/agent", "POST", input), deps(repo(), fetcher, {ai: {run: async () => ({response: "마패에 오신 것을 환영합니다."})}}));
+            expect(await result.json()).toEqual({action: tool, answer: "마패에 오신 것을 환영합니다."});
+        }
+    });
+
+    test("a seventh AI call per IP per minute is denied and an independent daily counter resets at UTC midnight", async () => {
+        const {fetcher} = network();
+        let runs = 0;
+        const d = deps(repo(), fetcher, {ai: {run: async () => {runs++; return {response: {action: "help"}};}}});
+        const run = (ip: number) => marketplaceApi(request("/agent", "POST", ask, {"CF-Connecting-IP": "203.0.113." + ip}), d);
+        for (let i = 0; i < 6; i++) expect((await run(1)).status).toBe(200);
+        const ipLimit = await run(1);
+        expect(ipLimit.status).toBe(429);
+        expect(Number(ipLimit.headers.get("retry-after"))).toBeLessThanOrEqual(60);
+        expect(runs).toBe(6);
+        d.now = now + 60_000;
+        for (let i = 0; i < 174; i++) expect((await run(i + 1)).status).toBe(200);
+        const dayLimit = await run(200);
+        expect(dayLimit.status).toBe(429);
+        expect(Number(dayLimit.headers.get("retry-after"))).toBeGreaterThan(60);
+        expect(runs).toBe(180);
+        d.now = (Math.floor(now / 86_400_000) + 1) * 86_400_000;
+        expect((await run(200)).status).toBe(200);
+        expect(runs).toBe(181);
+    });
+});

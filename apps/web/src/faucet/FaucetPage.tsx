@@ -17,7 +17,7 @@ import {localizeUrl} from "../lib/i18n";
 import {LocaleSwitch, useLocale} from "../lib/locale";
 import {ClaimPanel} from "./ClaimPanel";
 import {claimFaucet, completeFaucetLogin, FaucetError, loginFaucet, logoutFaucet, readFaucetAccount, readFaucetStatus, requestFaucetChallenge} from "./client";
-import {arcadeConnectUrl, arcadeSignUrl, FAUCET_HANDOFF_COPY, parseFaucetArrival} from "../lib/faucet-handoff";
+import {arcadeConnectUrl, arcadeSignUrl, marketKeyOrigin, FAUCET_HANDOFF_COPY, parseFaucetArrival} from "../lib/faucet-handoff";
 import {FAUCET_COPY, formatAmount} from "./copy";
 import "./faucet.css";
 
@@ -129,6 +129,15 @@ function FaucetScreen() {
     };
 
     const tHandoff = FAUCET_HANDOFF_COPY[locale];
+    const keyCopy = marketKeyOrigin(handoff?.arcade) ? (locale === "ko" ? {
+        arcadeKey: (address: string) => `마켓 브라우저 키 · ${address}`,
+        arcadeKeyNote: "마켓에서 연결한 지갑으로 받아요. 키는 마켓에 남고 로그인 서명만 Faucet으로 돌아와요.",
+        leaving: "마켓으로 이동 중…", signIn: "마켓에서 서명하고 로그인",
+    } : {
+        arcadeKey: (address: string) => `Marketplace browser key · ${address}`,
+        arcadeKeyNote: "Receive tokens for your Marketplace wallet. Only your sign-in signature returns to the faucet.",
+        leaving: "Opening the marketplace…", signIn: "Sign in from Marketplace",
+    }) : tHandoff;
     const arcadeSignIn = async () => {
         if (!handoff?.arcade) return;
         setLeaving(true); setHandoffError(false);
@@ -142,11 +151,11 @@ function FaucetScreen() {
     const wallet = handoff ? (
         <div className="fct-wallet">
             <div className="fct-wallet-row">
-                <span className="fct-chip"><i aria-hidden="true" />{tHandoff.arcadeKey(shortAddress(handoff.owner))}</span>
+                <span className="fct-chip"><i aria-hidden="true" />{keyCopy.arcadeKey(shortAddress(handoff.owner))}</span>
                 <button type="button" className="fct-text-button" onClick={leaveHandoff}>{t.disconnect}</button>
             </div>
-            <p className="fct-hint">{tHandoff.arcadeKeyNote}</p>
-            {!signedIn && handoff.arcade && <button type="button" className="fct-action fct-action-primary fct-action-small" disabled={leaving} onClick={() => void arcadeSignIn()}>{leaving ? tHandoff.leaving : tHandoff.signIn}</button>}
+            <p className="fct-hint">{keyCopy.arcadeKeyNote}</p>
+            {!signedIn && handoff.arcade && <button type="button" className="fct-action fct-action-primary fct-action-small" disabled={leaving} onClick={() => void arcadeSignIn()}>{leaving ? keyCopy.leaving : keyCopy.signIn}</button>}
             {handoffError && <p className="fct-error" role="alert">{tHandoff.refused}</p>}
         </div>
     ) : address ? (

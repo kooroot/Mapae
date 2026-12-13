@@ -4,22 +4,16 @@ import {useState} from "react";
 import {appUrl, docsUrl, faucetUrl} from "../lib/config";
 import {localizeUrl, type Locale} from "../lib/i18n";
 import {useLocale} from "../lib/locale";
+import {parseListingPrice} from "@mapae/shared/marketplace";
+import type {Product} from "./agent";
 import {MarketError, readShelf, readShops} from "./client";
-import {resourcePath, type ListedShop, type Shelf} from "./contract";
+import {resourcePath, type ListedShop, type Shelf, type ShelfItem} from "./contract";
 import {ERROR_COPY, MARKET_COPY} from "./copy";
 
-/**
- * The public directory: every visible shop, each opening onto its items.
- *
- * A shop's items are read only when it is opened, from the shop's own manifest, so the
- * list stays one small request however many shops there are. What a buyer takes away from
- * an item is a sentence for their agent and the resource that sentence names — a path on
- * the shop service for a hosted shop, the full URL on the seller's own server for an
- * external one. Nothing is bought on this page.
- */
-export function Browse() {
-    const {locale} = useLocale(), t = MARKET_COPY[locale];
-    const shops = useInfiniteQuery({
+/** The catalog and directory share a single paged list and per-shop queries. */
+export function useDirectory(enabled = true) {
+    return useInfiniteQuery({
+        enabled,
         queryKey: ["market-shops"],
         queryFn: ({pageParam}) => readShops(pageParam),
         initialPageParam: undefined as string | undefined,
@@ -27,6 +21,13 @@ export function Browse() {
         staleTime: 30_000,
         retry: 1,
     });
+}
+
+type Selection = {select: (product: Product) => void};
+
+export function Browse({select}: Selection) {
+    const {locale} = useLocale(), t = MARKET_COPY[locale];
+    const shops = useDirectory();
     const rows = shops.data?.pages.flatMap((page) => page.shops) ?? [];
     return (
         <div className="mkt-browse">
@@ -34,7 +35,7 @@ export function Browse() {
             {shops.isPending && <p className="mkt-quiet">{t.browse.loading}</p>}
             {shops.isError && <p className="mkt-error" role="alert">{ERROR_COPY[errorCode(shops.error)][locale]}</p>}
             {shops.isSuccess && rows.length === 0 && <p className="mkt-quiet">{t.browse.empty}</p>}
-            <div className="mkt-shops">{rows.map((shop) => <ShopRow key={shop.slug} shop={shop} />)}</div>
+            <div className="mkt-shops">{rows.map((shop) => <ShopRow key={shop.slug} shop={shop} select={select} />)}</div>
             {shops.hasNextPage && <button type="button" className="mkt-action mkt-action-secondary" disabled={shops.isFetchingNextPage} onClick={() => void shops.fetchNextPage()}>{t.browse.more}</button>}
         </div>
     );
@@ -42,7 +43,7 @@ export function Browse() {
 
 const errorCode = (e: unknown) => e instanceof MarketError ? e.code : "unavailable";
 
-function ShopRow({shop}: {shop: ListedShop}) {
+function ShopRow({shop, select}: {shop: ListedShop} & Selection) {
     const {locale} = useLocale(), t = MARKET_COPY[locale];
     const [open, setOpen] = useState(false);
     const shelf = useQuery({queryKey: ["market-shelf", shop.slug], queryFn: () => readShelf(shop.slug), enabled: open, staleTime: 30_000, retry: 1});
@@ -55,13 +56,13 @@ function ShopRow({shop}: {shop: ListedShop}) {
             </summary>
             {open && shelf.isPending && <p className="mkt-quiet">{t.browse.shelfLoading}</p>}
             {shelf.isError && <p className="mkt-error" role="alert">{ERROR_COPY[errorCode(shelf.error)][locale]}</p>}
-            {shelf.data && <ShelfList shelf={shelf.data} locale={locale} />}
+            {shelf.data && <ShelfList shelf={shelf.data} locale={locale} select={item => select({shop, item})} />}
         </details>
     );
 }
 
 /** One shop's items as a buyer reads them: name, price, what to tell the agent, and the resource to copy. */
-export function ShelfList({shelf, locale}: {shelf: Shelf; locale: Locale}) {
+export function ShelfList({shelf, locale, select}: {shelf: Shelf; locale: Locale; select: (item: ShelfItem) => void}) {
     const t = MARKET_COPY[locale];
     if (shelf.items.length === 0) return <p className="mkt-quiet">{t.browse.shelfEmpty}</p>;
     return (
@@ -74,6 +75,9 @@ export function ShelfList({shelf, locale}: {shelf: Shelf; locale: Locale}) {
                     <li key={item.key} className="mkt-item">
                         <div className="mkt-item-head"><strong>{item.name}</strong><span className="mkt-price">{t.price(item.price)}</span></div>
                         {item.description && <p className="mkt-item-description">{item.description}</p>}
+                        {parseListingPrice(item.price) !== null && <button type="button" className="mkt-action mkt-action-primary mkt-action-small mk-buy" onClick={() => select(item)}>
+                            {t.browse.review}<ArrowUpRight size={15} aria-hidden="true" />
+                        </button>}
                         <p className="mkt-say">{t.browse.say}</p>
                         <p className="mkt-prompt">{t.browse.prompt(path)}</p>
                         <div className="mkt-path"><span>{item.url ? t.browse.url : t.browse.path}</span><code>{path}</code><CopyButton value={path} label={item.url ? t.browse.copyUrl : t.browse.copy} locale={locale} /></div>
@@ -89,7 +93,9 @@ export function CopyButton({value, label, locale}: {value: string; label: string
     const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
     return (
         <>
-            <button type="button" className="mkt-action mkt-action-secondary mkt-action-small" onClick={() => void navigator.clipboard.writeText(value).then(() => setState("copied"), () => setState("failed"))}>
+            <button type="button" className="mkt-action mkt-action-secondary mkt-action-small" onClick={async () => {
+                try {await navigator.clipboard.writeText(value); setState("copied");} catch {setState("failed");}
+            }}>
                 {state === "copied" ? <Check size={15} aria-hidden="true" /> : <Copy size={15} aria-hidden="true" />}{state === "copied" ? t.copied : label}
             </button>
             {state === "failed" && <small className="mkt-copy-failed" role="status">{t.copyFailed}</small>}
@@ -97,7 +103,7 @@ export function CopyButton({value, label, locale}: {value: string; label: string
     );
 }
 
-/** How a listed item is actually bought: by an agent, in Claude Desktop, inside its owner's limit. */
+/** Instructions for buyers who also use a desktop agent. */
 export function HowToBuy({locale}: {locale: Locale}) {
     const t = MARKET_COPY[locale].howTo;
     return (

@@ -1,77 +1,135 @@
-import {Tabs} from "@base-ui/react/tabs";
-import {Store, Tags} from "lucide-react";
-import {useEffect, useState} from "react";
+import {Clock3, ExternalLink, LogOut, ReceiptText, Store} from "lucide-react";
+import {lazy, Suspense, useEffect, useState} from "react";
+import {useAccount, useDisconnect} from "wagmi";
+import {MOCK_USDC, toTokenAmount} from "@mapae/shared";
+import {FaucetHandoff} from "../arcade/FaucetHandoff";
 import {Lockup} from "../brand/marks";
+import {WalletPicker} from "../components/WalletPicker";
 import {Web3Providers} from "../dapp/Web3Providers";
 import {appUrl, docsUrl, faucetUrl, marketplaceUrl} from "../lib/config";
+import {shortAddress} from "../lib/dial";
 import {localizeUrl} from "../lib/i18n";
 import {LocaleSwitch, useLocale} from "../lib/locale";
+import type {Product} from "./agent";
+import {AgentDesk} from "./AgentDesk";
 import {Browse, HowToBuy} from "./Browse";
+import {PAY_COPY} from "./checkout-copy";
 import {MARKET_COPY} from "./copy";
-import {Sell} from "./Sell";
+import type {PaymentOutcome} from "./payment";
+import {lastOrder} from "./purchase-store";
 import "./marketplace.css";
+import "./market.css";
 
-/**
- * marketplace.mapae.io: a directory of hosted shops an agent can pay, and the place a
- * seller opens one with a wallet sign-in.
- *
- * Two views on one address. Browsing needs no wallet and reads only what the shop
- * service already publishes; selling needs a session, and everything it changes goes
- * through this origin's own API. Nothing is bought here — a buyer's agent pays at the
- * shop service, inside the limit its owner set.
- */
+const Checkout = lazy(() => import("./CheckoutDialog").then(module => ({default: module.Checkout})));
+const Sell = lazy(() => import("./Sell").then(module => ({default: module.Sell})));
+
 export function MarketplacePage() {
-    return <Web3Providers><MarketScreen /></Web3Providers>;
+    return <Web3Providers><MarketScreen /><FaucetHandoff /></Web3Providers>;
 }
 
-const VIEWS = ["browse", "sell"] as const;
+const VIEWS = ["market", "browse", "sell"] as const;
 type View = (typeof VIEWS)[number];
+const NAV = {
+    ko: {market: "AI 마켓", browse: "상점 목록", sell: "판매자 센터", disconnect: "지갑 연결 해제", active: "테스트넷 전용 · 실제 돈이 아니에요", loading: "불러오는 중…"},
+    en: {market: "AI market", browse: "Shops", sell: "Seller center", disconnect: "Disconnect wallet", active: "Testnet only · No real money", loading: "Loading…"},
+};
 
 function MarketScreen() {
-    const {locale} = useLocale(), t = MARKET_COPY[locale];
-    const [view, setView] = useState<View>("browse");
-    // `#sell` opens the seller's view, read after hydration so the served markup still matches.
-    useEffect(() => {if (location.hash === "#sell") setView("sell");}, []);
+    const {locale} = useLocale(), t = MARKET_COPY[locale], nav = NAV[locale], pay = PAY_COPY[locale];
+    const {address, status} = useAccount(), {disconnect} = useDisconnect();
+    const [view, setView] = useState<View>("market");
+    const [budget, setBudget] = useState("1.00");
+    const [charges, setCharges] = useState<Record<string, bigint>>({});
+    const [previous, setPrevious] = useState<PaymentOutcome>();
+    const [product, setProduct] = useState<Product>();
+    const [receipt, setReceipt] = useState(false);
+    const [storageError, setStorageError] = useState(false);
+    const spent = Object.values(charges).reduce((a,b) => a + b, 0n);
+    const visible = address && previous?.order.owner.toLowerCase() === address.toLowerCase() ? previous : undefined;
+    const pending = visible?.order.state === "pending";
+
+    useEffect(() => {
+        function syncView() {
+            setView(VIEWS.find(name => location.hash === "#" + name) ?? "market");
+        }
+        syncView();
+        addEventListener("hashchange", syncView);
+        return () => removeEventListener("hashchange", syncView);
+    }, []);
+    useEffect(() => {
+        setReceipt(false);
+        function syncOrder() {
+            try {
+                const order = address && lastOrder(address);
+                setPrevious(current => order ? {order, delivery: current?.order.owner === order.owner && current.order.agent === order.agent ? current.delivery : undefined} : undefined);
+                setStorageError(false);
+            } catch {setPrevious(undefined); setStorageError(true);}
+        }
+        syncOrder();
+        addEventListener("storage", syncOrder);
+        return () => removeEventListener("storage", syncOrder);
+    }, [address]);
+
+    function update(result: PaymentOutcome | null) {
+        setProduct(undefined);
+        setPrevious(result ?? undefined);
+        setReceipt(!!result);
+        if (result?.order.state === "settled") {
+            const {agent, price} = result.order;
+            setCharges(old => ({...old, [agent]: toTokenAmount(price)}));
+        }
+    }
+
+    function select(item: Product) {
+        if (pending) {setReceipt(true); return;}
+        setProduct(item);
+    }
+
     return (
         <div className="mkt-page">
             <header className="mkt-header">
-                <a className="mkt-home" href={localizeUrl(marketplaceUrl, locale)} aria-label="Mapae Marketplace"><Lockup /><span className="mkt-tag">Marketplace</span></a>
-                <nav className="mkt-nav">
-                    <a href={localizeUrl(appUrl, locale)}>{t.nav.studio}</a>
-                    <a href={localizeUrl(faucetUrl, locale)}>{t.nav.faucet}</a>
-                    <a href={docsUrl} target="_blank" rel="noopener noreferrer">{t.nav.docs}</a>
-                    <LocaleSwitch />
+                <a className="mkt-home" href={localizeUrl(marketplaceUrl, locale)} aria-label="Mapae Marketplace"><Lockup /></a>
+                <nav className="mk-tabs" aria-label={t.tabsLabel}>
+                    {VIEWS.map(name => <a key={name} aria-current={name === view ? "page" : undefined} href={`#${name}`}>
+                        {name === "sell" && <Store size={16} aria-hidden="true" />}{nav[name]}</a>)}
                 </nav>
+                <div className="mkt-nav">
+                    <LocaleSwitch fragment={view === "market" ? "" : "#" + view} />
+                    {address ? <button className="mkt-action mkt-action-secondary mk-disconnect" type="button" title={nav.disconnect} aria-label={nav.disconnect} onClick={() => disconnect()}><code>{shortAddress(address)}</code><LogOut size={15} /></button> :
+                        <WalletPicker context="marketplace" variant="header" reconnecting={status === "connecting" || status === "reconnecting"} />}
+                </div>
             </header>
             <main className="mkt-main">
-                <section className="mkt-workspace" aria-labelledby="mkt-title">
+                <div className="mkt-workspace" hidden={view !== "market"}>
+                    {visible && <button type="button" className="mk-recent" data-pending={pending} onClick={() => setReceipt(true)}>
+                        {pending ? <Clock3 size={16} /> : <ReceiptText size={16} />}{pending ? pay.pending : pay.last} · {visible.order.price} {MOCK_USDC.symbol} <ExternalLink size={14} />
+                    </button>}
+                    {storageError && <p role="alert" className="mkt-error">{pay.errors.storage}</p>}
+                    <AgentDesk visible={view === "market"} select={select} budget={budget} setBudget={setBudget} spent={spent} />
+                </div>
+                {view !== "market" && <section className="mkt-secondary" aria-labelledby="mk-secondary-title">
                     <div className="mkt-intro">
                         <p className="mkt-eyebrow"><span />GIWA SEPOLIA TESTNET</p>
-                        <h1 id="mkt-title">{t.title}<br /><span>{t.titleEnd}</span></h1>
-                        <p className="mkt-lead">{t.intro}</p>
-                        <p className="mkt-testnet">{t.testnet}</p>
+                        <h1 id="mk-secondary-title">{nav[view]}</h1>
+                        <p className="mkt-lead">{view === "browse" ? t.browse.intro : t.intro}</p>
+                        {view === "browse" && <p className="mkt-testnet">{t.testnet}</p>}
                     </div>
-                    <HowToBuy locale={locale} />
-                    <Tabs.Root className="mkt-tabs" value={view} onValueChange={(value) => setView(value as View)}>
-                        <Tabs.List className="mkt-tablist" aria-label={t.tabsLabel}>
-                            {VIEWS.map((name) => (
-                                <Tabs.Tab key={name} value={name} className="mkt-tab">
-                                    {name === "browse" ? <Tags size={17} aria-hidden="true" /> : <Store size={17} aria-hidden="true" />}
-                                    <span><strong>{t.tabs[name]}</strong><small>{t.tabNote[name]}</small></span>
-                                </Tabs.Tab>
-                            ))}
-                        </Tabs.List>
-                        <Tabs.Panel value="browse" className="mkt-panel"><Browse /></Tabs.Panel>
-                        <Tabs.Panel value="sell" className="mkt-panel"><Sell /></Tabs.Panel>
-                    </Tabs.Root>
-                </section>
+                    {view === "browse" && <HowToBuy locale={locale} />}
+                    <div className="mkt-tabs mkt-panel">
+                        {view === "sell" ? <Suspense fallback={<p role="status">{nav.loading}</p>}><Sell /></Suspense> : <Browse select={select} />}
+                    </div>
+                </section>}
             </main>
             <footer className="mkt-foot">
-                <span>{t.footer}</span>
+                <span>{t.footer} · {nav.active}</span>
                 <a href={localizeUrl(appUrl, locale)}>{t.nav.studio}</a>
                 <a href={localizeUrl(faucetUrl, locale)}>{t.nav.faucet}</a>
-                <a href={docsUrl} target="_blank" rel="noopener noreferrer">Docs</a>
+                <a href={docsUrl} target="_blank" rel="noopener noreferrer">{t.nav.docs}</a>
             </footer>
+            {(product || (receipt && visible)) && <Suspense fallback={<div role="status" className="mk-loading">{nav.loading}</div>}>
+                <Checkout product={product} outcome={receipt || pending ? visible : undefined} paidHere={!!visible && charges[visible.order.agent] !== undefined} budget={budget} setBudget={setBudget} spent={spent} update={update}
+                    close={() => {setProduct(undefined); setReceipt(false);}} />
+            </Suspense>}
         </div>
     );
 }

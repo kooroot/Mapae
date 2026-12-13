@@ -11,7 +11,7 @@ GIWA, and Mapae pays the gas for account creation, settlement and revocation.
 [![Network: GIWA Sepolia](https://img.shields.io/badge/network-GIWA%20Sepolia-111827)](https://docs.giwa.io/giwa-chain/en/get-started/connect-to-giwa)
 ![x402 v2](https://img.shields.io/badge/x402-v2-635BFF)
 ![ERC-7710](https://img.shields.io/badge/delegation-ERC--7710-3C3C3D)
-![Tests](https://img.shields.io/badge/tests-2713%20TS%20%2B%2079%20Foundry-16A34A)
+![Tests](https://img.shields.io/badge/tests-2742%20TS%20%2B%2079%20Foundry-16A34A)
 
 **Mapae is not a symbol of unlimited authority. It is a proof of where authority
 ends.**
@@ -25,7 +25,7 @@ Everything below runs on GIWA Sepolia with a testnet token, testnet USDC(tUSDC).
 | [Studio](https://app.mapae.io) | Sign one limit (amount, period, expiry). Mapae deploys your payer account and pays the gas. You can inspect the permission, issue a new one to the same agent, or revoke it. |
 | Claude Desktop extension | From Studio, download `mapae.mcpb` and install it. Then ask Claude: *"마패로 아메리카노 사 줘"* (buy me an americano with Mapae). Setup: [MCP guide](docs/mcp-guide.md). |
 | [Mapae Arcade](https://mapae.io/arcade) | Mapae's own first shop: games where an agent pays the entry fee within the allowance you signed. |
-| [Marketplace](https://marketplace.mapae.io) | Shops an agent can pay. Sign in with a wallet to open a hosted shop, or list a server you already run with `@mapae/seller`. The Claude Desktop extension browses the shops and buys from them. |
+| [AI market](https://marketplace.mapae.io) | Ask the web agent to compare listings within a budget, translate, summarize or check GIWA. Review the price and recipient before signing each purchase. Open a shop or list your own `@mapae/seller` API in the [Seller center](https://marketplace.mapae.io/#sell). |
 | [Faucet](https://faucet.mapae.io) | Testnet tokens for your payer account. |
 | [Facilitator](https://facilitator.mapae.io/supported) | The live x402 facilitator. Open it in a browser for its status page. |
 | [Product demo (64 s)](https://youtu.be/oc38PcC62ho) | Grant a limit in Studio, pay from Claude Desktop, and see an over-limit request refused. |
@@ -130,7 +130,7 @@ logging, storage, dependency-advisory and test-count checks, every TypeScript
 suite, the web and docs builds, and the Foundry suite. GitHub Actions runs it on
 every pull request and push to `main`.
 
-- Regression suite: **2713 TypeScript tests (1770 core packages and services + 51 MCP + 857 web + 35 docs)
+- Regression suite: **2742 TypeScript tests (1770 core packages and services + 51 MCP + 886 web + 35 docs)
   + 79 Foundry tests**, checked against the suites by `check:counts`.
 
 For release checks, install Chromium once and run the following from the root.
