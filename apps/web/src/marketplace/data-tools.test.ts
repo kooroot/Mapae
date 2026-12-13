@@ -37,6 +37,7 @@ test("structured text tools share the model cap and reject an answer for another
             {
                 run: async (_name, args) => {
                     calls.push(JSON.stringify(args));
+                    if (tool === "translate") expect(JSON.stringify(args)).toContain("Korean source into English");
                     return {response: "4월 8일"};
                 },
             },
@@ -46,6 +47,22 @@ test("structured text tools share the model cap and reject an answer for another
         expect(await response.json()).toEqual({action: tool, answer: "4월 8일"});
     }
     expect(new Set(calls).size).toBe(5);
+    const prompt = "Introducing the Ethereum Kernel";
+    const translated = await agentResponse(
+        {tool: "translate", locale: "ko", prompt, candidates: [], previous: ""},
+        state.repo,
+        {
+            run: async (_name, args) => {
+                const {messages} = JSON.parse(JSON.stringify(args));
+                expect(messages[0].content).toContain("English source into Korean");
+                expect(messages[1]).toEqual({role: "user", content: prompt});
+                return {response: "이더리움 커널 소개"};
+            },
+        },
+        "unit",
+        123_000,
+    );
+    expect(await translated.json()).toEqual({action: "translate", answer: "이더리움 커널 소개"});
 });
 
 test("GIWA routes never accept a network, freeform URL, extra parameter or malformed identifier", () => {

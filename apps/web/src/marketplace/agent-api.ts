@@ -10,7 +10,9 @@ function modelInput(request: AgentRequest): ModelInput {
     const language = request.locale === "ko" ? "Korean" : "English";
     if (request.tool !== "ask") {
         const instruction = {
-            translate: "Translate Korean to English or English to Korean. Preserve the tone and meaning. Return only the translation.",
+            translate: /[가-힣]/u.test(request.prompt)
+                ? "Translate the entire Korean source into English. Preserve the tone, names and meaning. Return only the English translation."
+                : "Translate the entire English source into Korean (한국어). Write the translation in Hangul, including short headlines. Preserve names, actions and numbers. 원문의 의미를 모두 담은 자연스러운 한국어 번역만 출력하세요.",
             summarize: "Summarize the important points concisely in " + language + ". Keep names, dates and amounts accurate. Return only the summary.",
             actions: "Extract a checklist of agreed actions in " + language + ". Each line should give the action, assignee and due date if present. Flag missing information and never invent commitments.",
             email: "Write a concise, polite email in " + language + " based on these notes. Include a subject line and message. Keep facts intact, never invent details or claim the email was sent.",
