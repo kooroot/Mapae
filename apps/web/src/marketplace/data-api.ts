@@ -14,6 +14,7 @@ import {
 } from "viem";
 import {deployment, publicClient} from "../lib/chain-client";
 import {body, error, json} from "../lib/siwe-session";
+import {marketReader} from "./service";
 import {dataRequest, type DataRequest} from "./data-tools";
 
 const transfer = getAbiItem({abi: erc20Abi, name: "Transfer"});
@@ -110,11 +111,11 @@ export async function marketData(input: DataRequest, client: PublicClient = publ
 }
 export type MarketData = Awaited<ReturnType<typeof marketData>>;
 
-export async function readMarketData(request: Request) {
+export async function readMarketData(request: Request, rpcUrl?: string) {
     const input = dataRequest(await body(request, 256));
     if (!input) return error("invalid_request", 400);
     try {
-        return json(await marketData(input));
+        return json(await marketData(input, marketReader(rpcUrl)));
     } catch {
         return error("unavailable", 503);
     }

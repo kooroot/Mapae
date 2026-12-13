@@ -46,7 +46,8 @@ declare namespace Cloudflare {
 		ASSETS: Fetcher;
 		ARCADE_DB: D1Database;
 		MARKETPLACE_SERVICE_TOKEN?: string;
-	MARKET_TASK_KEY?: string;
+		MARKET_TASK_KEY?: string;
+		GIWA_SEPOLIA_RPC_URL?: string;
 	}
 	interface Env extends __BaseEnv_Env {}
 }

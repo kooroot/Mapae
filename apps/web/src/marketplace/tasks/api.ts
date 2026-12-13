@@ -2,12 +2,12 @@ import {getAddress} from "viem";
 import {body, error, json, limited, object} from "../../lib/siwe-session";
 import type {MarketplaceApiDependencies} from "../api";
 import {SELLER_ORIGIN} from "../checkout";
-import type {Service} from "../service";
-import {publicClient} from "../../lib/chain-client";
+import {marketReader, type Service} from "../service";
 import {validateApprovals} from "./authority";
 import {inHorizon, MAX_PAYMENTS, MINUTE, parsePlan, taskId} from "./plan";
 import {listed, runTask, tick, type Runtime} from "./runner";
 import {controlTask, createTask, existingTask, expireTasks, readResult, taskPage} from "./store";
+import {markTick} from "./scheduler";
 import {revokeTaskGrant} from "./revoke-api";
 import {vault} from "./vault";
 
@@ -19,7 +19,7 @@ async function runtime(deps: MarketplaceApiDependencies, service: Service): Prom
         ai: deps.ai,
         service,
         vault: await vault(deps.taskKey),
-        chain: publicClient,
+        chain: marketReader(deps.rpcUrl),
         now: () => deps.now ?? Date.now(),
     };
 }
@@ -73,7 +73,7 @@ export async function taskApi(
             if (await existing()) return json({id: plan.id});
             throw cause;
         }
-        if (plan.start <= rt.now()) deps.defer(runTask(rt, plan.id));
+        if (plan.start <= rt.now()) deps.defer(runTask(rt, plan.id).catch(() => { throw new Error("task_processing_failed"); }));
         return json({id: plan.id}, 201);
     }
     if (action === "stop-all" || (taskId(id) && (action === "pause" || action === "cancel" || action === "resume"))) {
@@ -85,8 +85,9 @@ export async function taskApi(
 }
 
 export async function scheduledMarket(deps: MarketplaceApiDependencies, at: number) {
-    const service: Service = {base: SELLER_ORIGIN, db: deps.db, defer: deps.defer, fetcher: (url, init) => fetch(url, init)};
+    const service: Service = {base: SELLER_ORIGIN, db: deps.db, rpcUrl: deps.rpcUrl, defer: deps.defer, fetcher: (url, init) => fetch(url, init)};
     const rt = await runtime(deps, service);
     if (new Date(at).getUTCMinutes() === 17) await expireTasks(rt.db, rt.now());
     await tick(rt);
+    await markTick(rt.db,at);
 }

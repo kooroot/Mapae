@@ -127,7 +127,7 @@ bun run deploy:landing
 bun run deploy:app
 ```
 
-두 배포의 Worker version ID를 따로 보관한다. landing Worker의 하루 한 번 cron이 지표 보관 기한을 정리한다. 이미지 API는 `ASSETS` binding에서 기존 WebP를 읽어 독립 SVG에 포함한다. 공개(reveal)된 그림은 seed가 바뀌지 않으므로 Cache API(`mapae-guardian-art`)에 컬렉션·`ART_REVISION` 키로 7일 보관하고, 적중하면 RPC를 읽지 않는다. 레이어 그림이나 합성 방식을 바꾸면 `apps/web/src/arcade/guardian-art/api.ts`의 `ART_REVISION`을 올려 다시 그리게 한다. 대기 그림은 캐시하지 않는다. 없는 토큰 ID는 404(`max-age=30`), RPC·그림 장애만 503(`no-store`, `Retry-After: 5`)이다. seller만 재시작해도 웹 UI나 D1은 업데이트되지 않는다.
+두 배포의 Worker version ID를 따로 보관한다. 마켓 Worker의 공유 예약 트리거가 매일 15:17 UTC에 오락실 지표를 정리한다. 랜딩은 공유 D1에서 정리 상태를 조회한다. 이미지 API는 `ASSETS` binding에서 기존 WebP를 읽어 독립 SVG에 포함한다. 공개(reveal)된 그림은 seed가 바뀌지 않으므로 Cache API(`mapae-guardian-art`)에 컬렉션·`ART_REVISION` 키로 7일 보관하고, 적중하면 RPC를 읽지 않는다. 레이어 그림이나 합성 방식을 바꾸면 `apps/web/src/arcade/guardian-art/api.ts`의 `ART_REVISION`을 올려 다시 그리게 한다. 대기 그림은 캐시하지 않는다. 없는 토큰 ID는 404(`max-age=30`), RPC·그림 장애만 503(`no-store`, `Retry-After: 5`)이다. seller만 재시작해도 웹 UI나 D1은 업데이트되지 않는다.
 
 ## 4. 한 개의 실제 뽑기와 한 번의 외출로 확인
 

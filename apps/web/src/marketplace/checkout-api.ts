@@ -101,7 +101,7 @@ export async function relay(service: Service, listing: Listing, signature: strin
     if (tracked && db && defer) {
         const receipt = upstream.headers.get(PAYMENT_RESPONSE_HEADER);
         defer(tracked.then(async leaf => {
-            if (leaf) await deliveryStatus(db, leaf, upstream.ok, receipt);
+            if (leaf) await deliveryStatus(db, leaf, upstream.ok, receipt, service.rpcUrl);
         }).catch(() => { /* The payment does not depend on analytics. */ }));
     }
     const headers = new Headers(json({}).headers);

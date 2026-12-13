@@ -79,7 +79,7 @@ const entry = createServerEntry({fetch: (request, options) => {
     // Every surface routes it; only the marketplace origin (or a loopback dev server) is answered.
     if (path.startsWith("/api/marketplace/")) return marketplaceApi(request, {
         repo: profileRepository(env.ARCADE_DB), development: import.meta.env.DEV, cache: caches.open("mapae-marketplace"),
-        db: env.ARCADE_DB, taskKey: env.MARKET_TASK_KEY, defer: job => waitUntil(job), ai: env.AI, serviceToken: env.MARKETPLACE_SERVICE_TOKEN, devUpstream: env.MARKETPLACE_DEV_UPSTREAM,
+        db: env.ARCADE_DB, taskKey: env.MARKET_TASK_KEY, rpcUrl: env.GIWA_SEPOLIA_RPC_URL, defer: job => waitUntil(job), ai: env.AI, serviceToken: env.MARKETPLACE_SERVICE_TOKEN, devUpstream: env.MARKETPLACE_DEV_UPSTREAM,
     });
     if (path.startsWith("/api/arcade/profile")) {
         const profiles = profileRepository(env.ARCADE_DB);
@@ -94,10 +94,15 @@ const entry = createServerEntry({fetch: (request, options) => {
 }});
 
 export default {...entry, scheduled(event: ScheduledController, _bindings: unknown, context: ExecutionContext) {
+    // One trigger for the shared database. These independent jobs must not block each other.
     if (siteSurface === "marketplace") {
+        const clock = new Date(event.scheduledTime);
+        if (clock.getUTCHours() === 15 && clock.getUTCMinutes() === 17) {
+            context.waitUntil(engagementRepository(env.ARCADE_DB).cleanup(Date.now()));
+        }
         context.waitUntil(import("./marketplace/tasks/api").then(({scheduledMarket}) => scheduledMarket({
             db: env.ARCADE_DB, repo: profileRepository(env.ARCADE_DB), ai: env.AI, taskKey: env.MARKET_TASK_KEY,
-            defer: job => context.waitUntil(job),
+            rpcUrl: env.GIWA_SEPOLIA_RPC_URL, defer: job => context.waitUntil(job),
         }, event.scheduledTime)));
-    } else if (siteSurface === "landing") context.waitUntil(engagementRepository(env.ARCADE_DB).cleanup(Date.now()));
+    }
 }};

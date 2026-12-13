@@ -63,9 +63,9 @@ try {
         run(wrangler, ["deploy", "--env", site, "--dry-run"]);
         const dir = join(temp, site);
         cpSync(output, dir, {recursive: true});
-        const config = join(dir, "server/wrangler.json"), state = join(dir, "state");
+        const config = join(dir, "server/wrangler.json"), state = join(temp, "web-state");
         if (site === "landing" || site === "marketplace") {
-            for (const file of ["schema/arcade.sql", site === "landing" ? "src/arcade/engagement/schema.sql" : "schema/market.sql"]) {
+            for (const file of site === "landing" ? ["schema/arcade.sql", "src/arcade/engagement/schema.sql"] : ["schema/market.sql"]) {
                 run(wrangler, ["d1", "execute", "ARCADE_DB", "--config", config, "--local", "--persist-to", state, "--file", join(web, file)], temp);
             }
         }
@@ -75,9 +75,6 @@ try {
             landing = origin;
             const health = origin + "/api/arcade/engagement/health";
             assert.equal((await fetch(health)).status, 503);
-            assert.equal((await fetch(origin + "/cdn-cgi/local/scheduled?cron=17+15+*+*+*")).status, 200);
-            assert.equal((await fetch(health)).status, 200);
-            console.log("LOCAL_CLEANUP_OK");
         }
         if (site === "marketplace") {
             marketplace = origin;
@@ -87,7 +84,22 @@ try {
                 assert.match(response.headers.get("content-disposition"), /attachment/);
                 assert.equal(await response.text(), readFileSync(join(web, "public/sdk", file), "utf8"));
             }
+            const health = landing + "/api/arcade/engagement/health";
+            const scheduler = marketplace + "/api/marketplace/health";
+            const runAt = async (minute) => {
+                const time = new Date();
+                time.setUTCHours(15,minute,0,0);
+                if (time.getTime() > Date.now()) time.setUTCDate(time.getUTCDate()-1);
+                assert.equal((await fetch(origin + "/cdn-cgi/local/scheduled?cron=*+*+*+*+*&time=" + time.getTime())).status, 200);
+            };
+            assert.equal((await fetch(scheduler)).status, 503);
+            await runAt(16);
+            assert.equal((await fetch(health)).status, 503);
+            await runAt(17);
+            assert.equal((await fetch(health)).status, 200);
             assert.equal((await fetch(origin + "/cdn-cgi/local/scheduled?cron=*+*+*+*+*")).status, 200);
+            assert.equal((await fetch(scheduler)).status, 200);
+            console.log("LOCAL_SHARED_CRON_OK");
             await checkPasskeys(origin);
         }
         if (site === "faucet") {

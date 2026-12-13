@@ -11,7 +11,7 @@ import {localizeUrl} from "../../lib/i18n";
 import {useLocale} from "../../lib/locale";
 import {parseBudget, units} from "../agent";
 import {PAY_COPY} from "../checkout-copy";
-import type {AccountInfo} from "../client";
+import {marketRequest, type AccountInfo} from "../client";
 import {buyerBalance, PaymentError, type PaymentPhase} from "../payment";
 import {lastOrder} from "../purchase-store";
 import {approveTask} from "./approve";
@@ -56,6 +56,15 @@ export function TaskSign({
         retry: false,
         gcTime: 0,
         refetchOnWindowFocus: false,
+    });
+    const scheduled = plan.runs > 1 || plan.start > Date.now();
+    const scheduler = useQuery({
+        queryKey: ["market-scheduler"],
+        enabled: scheduled && user.wallet,
+        queryFn: () => marketRequest("/health"),
+        retry: false,
+        gcTime: 0,
+        refetchInterval: 60_000,
     });
     if (!address || !connector || !user.wallet || user.owner !== getAddress(address)) return null;
     const insufficient = !!funds.data && funds.data.balance < eachCost(plan.items) + parseBudget(plan.keep)!;
@@ -104,6 +113,10 @@ export function TaskSign({
                     </b>
                 </p>
             )}
+            {scheduled && scheduler.isError && <p role="alert" className="mk-warning">
+                {ko ? "예약 실행 상태를 확인할 수 없습니다. 서명하기 전에 다시 확인해 주세요." : "Could not verify scheduled execution. Recheck before signing."}
+                <button type="button" className="mk-retry" onClick={() => void scheduler.refetch()}>{t.retry}</button>
+            </p>}
             {(insufficient || funds.isError) && (
                 <p className="mk-warning">
                     {insufficient ? t.errors.funds : t.errors.network}{" "}
@@ -129,7 +142,7 @@ export function TaskSign({
             <button
                 className="mkt-action mkt-action-primary"
                 type="button"
-                disabled={!!phase || !accepted || !funds.data || funds.isError || (insufficient && plan.start <= Date.now())}
+                disabled={!!phase || !accepted || (scheduled && !scheduler.isSuccess) || !funds.data || funds.isError || (insufficient && plan.start <= Date.now())}
                 onClick={() => void sign()}
             >
                 {phase ? (

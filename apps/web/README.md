@@ -20,8 +20,8 @@ Secure/HttpOnly/SameSite 쿠키에 담고 D1에는 토큰 해시를 보관한다
 
 네 Worker가 같은 `ARCADE_DB`를 사용한다. Landing과 App에서 아케이드 프로필·랭킹·공유와
 참여 이벤트를 처리한다. Faucet은 `/api/faucet/*`과 `/api/arcade/engagement`만,
-Marketplace는 `/api/marketplace/*`만 처리한다. 오락실의 만료 데이터 정리는 Landing에서만
-매일 15:17 UTC에 실행한다. 이벤트를 수집할 때는 전체 정리 작업을 실행하지 않는다.
+Marketplace는 `/api/marketplace/*`만 처리한다. 오락실의 만료 데이터는 마켓 Worker가 공유 DB에서 매일 15:17 UTC에 한 번 정리한다.
+랜딩의 상태 API가 같은 DB에서 결과를 확인한다. 이벤트를 수집할 때는 전체 정리 작업을 실행하지 않는다.
 `arcade_engagement_cleanup`에 마지막 정리 시간과 D1 배치의 읽기·쓰기 행 수만 남긴다.
 `GET https://mapae.io/api/arcade/engagement/health`는 성공 여부만 반환한다.
 아직 실행되지 않았거나 26시간이 지났거나 한 번에 50만 행 이상을 읽으면 503이다.
@@ -148,6 +148,7 @@ AI 마켓, 상점 목록(`#browse`), 작업 관리(`#tasks`), 판매자 센터(`
 |---|---|---|
 | `GET /shops`, `GET /shops/:slug` | 없음 | 서비스의 `GET /marketplace/shops`와 가게 매니페스트 `GET /s/:slug`를 읽어 검증한 값만 돌려준다. 30초 edge 캐시, IP당 분당 120회 |
 | `POST /agent` | 없음 | Workers AI로 검색·번역·요약·할 일·이메일 초안·정보 추출. IP당 분당 6회, 작업 후처리는 소유자당 분당 6회, 전체 UTC 하루 180회 |
+| `GET /health` | 없음 | 마지막 예약 점검이 5분 이내에 성공했으면 `{"ok":true}`와 200, 그 외에는 503을 반환한다 |
 | `POST /data` | 없음 | GIWA 블록·가스·계정·거래·최근 1만 블록 입출금 조회. IP당 분당 12회 |
 | `POST /diagnose` | 없음 | 판매자의 서명 없는 402 응답과 최신 상품·네트워크·중계 서명자를 대조한다. IP당 분당 30회 |
 | `POST /quote` | 없음 | 판매자의 최신 공개 상품과 퍼실리테이터의 서명 주소를 조회한다. IP당 분당 30회 |
@@ -191,6 +192,10 @@ cd apps/web
 bunx wrangler secret put MARKETPLACE_SERVICE_TOKEN --env marketplace   # apps/delegated-seller/.env와 같은 값
 ```
 
+**체인 읽기.** 배포할 때 기존 전용 GIWA Sepolia RPC를 `GIWA_SEPOLIA_RPC_URL`이라는 Worker 비밀로 마켓에도 바인딩한다.
+`bunx wrangler secret put GIWA_SEPOLIA_RPC_URL --env marketplace`를 사용한다. 브라우저의 `VITE_RPC_URL`에는 노출하지 않는다.
+데이터 도구, 예약 결제, 판매 통계의 정산 확인은 이 서버에 연결한다.
+
 **예약 결제 운영.** 마켓 전용 [Worker 비밀](https://developers.cloudflare.com/workers/configuration/secrets/) `MARKET_TASK_KEY`를 최초 배포 전에 한 번 등록한다.
 다른 환경과 공유하지 않는 무작위 32바이트를 64자리 소문자 16진 문자열로 사용한다. 복구용 원본이 필요하면 운영자가 관리하는 비밀 저장소에만 보관한다.
 `wrangler secret list --env marketplace`로 이름을 확인한다. 이미 있으면 배포 때 다시 만들지 않는다.
@@ -204,6 +209,8 @@ bunx wrangler secret put MARKET_TASK_KEY --env marketplace
 
 - 지갑으로 등록한 [패스키](https://simplewebauthn.dev/docs/packages/server)는 출처별로 최대 5개다. 전용 세션으로 조회·중지할 수 있다. 패스키를 삭제하면 해당 지갑의 패스키 세션도 종료한다.
 - 브라우저가 상품별 임시 키로 정해진 시각, 수취인, 금액에 한정된 결제별 위임을 만든다. Worker는 서명을 재구성해 검증하고 AES-GCM으로 작업, 사용 전 위임, 실행 결과를 각각 암호화한다. 개인키는 받지 않는다.
+- 마켓과 오락실은 [Cron 트리거](https://developers.cloudflare.com/workers/configuration/cron-triggers/) 하나를 공유한다. 랜딩의 이전 일일 트리거를 제거하는 배포를 먼저 하고 마켓을 배포한다. 일일 정리는 15:17 UTC에 별도로 실행한다.
+- `market_scheduler` 한 행에 마지막 점검 시각을 기록한다. `bun scripts/ops/check.ts`로 마켓과 오락실 상태를 함께 검증한다. 상태가 5분 넘게 갱신되지 않으면 새 예약의 지갑 서명 전에 사용자에게 알린다.
 - [마켓 Cron](https://developers.cloudflare.com/workers/configuration/cron-triggers/)이 매분 만기 작업과 미확정 결제를 확인한다. 실행 창은 15분이며 마지막 1분에는 새 회차를 시작하지 않는다. 시간 단위는 고정 간격이고 최종 만료는 90일 이내다.
 - [D1 배치](https://developers.cloudflare.com/d1/worker-api/d1-database/)로 작업과 결제 단계를 함께 만든다. 전송 직전 조건부 쓰기에서 예산을 예약하고 일회용 위임을 삭제한다. 전송 뒤 응답이 유실되면 같은 서명의 사용 이벤트와 이체만 조회한다. 정산을 확인해도 유실된 판매자 응답은 복원하지 못한다.
 - 지갑별 실행을 직렬화한다. 미확정 정산이 있으면 같은 지갑의 다음 작업은 대기한다. 일시정지해도 시간 창은 연장되지 않는다. 취소는 미사용 위임을 지우고 이미 전송한 거래는 계속 확인한다.

@@ -4,6 +4,8 @@ import {generatePrivateKey, privateKeyToAccount} from "viem/accounts";
 import {MOCK_USDC, GIWA_SEPOLIA_CAIP2} from "@mapae/shared";
 import {MARKETPLACE_FACILITATOR_URL} from "@mapae/shared/marketplace";
 import {marketplaceApi, MARKETPLACE_ORIGIN, MARKET_SITE} from "./api";
+import {markTick} from "./tasks/scheduler";
+import {marketReader} from "./service";
 import {marketTestDb} from "./market-test-db";
 import {tokenHash} from "../lib/siwe-session";
 import {currentListing, marketplaceCheckout} from "./checkout-api";
@@ -144,4 +146,31 @@ test("passkey sessions allow personal reads only, wallet-only changes and cross-
     expect((await call("account", undefined, address, "https://example.org")).status).toBe(403);
     expect((await call("logout", {})).status).toBe(200);
     expect((await call("mine")).status).toBe(401);
+});
+
+test("scheduler health exposes one bit and expires after five minutes without a completed tick", async () => {
+    using state = marketTestDb();
+    const {db,repo,sqlite} = state;
+    const health = (now:number) => marketplaceApi(new Request(MARKETPLACE_ORIGIN + "/api/marketplace/health"),{
+        repo,db,now,taskKey:"03".repeat(32),
+    });
+    const at = 1780000000000;
+    expect((await health(at)).status).toBe(503);
+    await markTick(db,at);
+    await markTick(db,at-60000);
+    expect((await health(at-1)).status).toBe(503);
+    const ok = await health(at+300000);
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toEqual({ok:true});
+    const stale = await health(at+300001);
+    expect(stale.status).toBe(503);
+    expect(await stale.json()).toEqual({ok:false});
+    expect(sqlite.query("SELECT count(*) n FROM market_scheduler").get()).toEqual({n:1});
+});
+
+test("the dedicated GIWA reader selects the configured endpoint and refuses insecure remote URLs", () => {
+    const privateUrl = "https://rpc.example.com/worker-test";
+    expect(marketReader(privateUrl).transport.url).toBe(privateUrl);
+    expect(() => marketReader("http://rpc.example.com")).toThrow();
+    expect(() => marketReader("https://me@rpc.example.com")).toThrow();
 });

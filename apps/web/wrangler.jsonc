@@ -17,7 +17,7 @@
         "landing": {
             "name": "mapae",
             "assets": {"binding": "ASSETS"},
-            "triggers": {"crons": ["17 15 * * *"]},
+            "triggers": {"crons": []},
             "workers_dev": false,
             "preview_urls": false,
             "routes": [

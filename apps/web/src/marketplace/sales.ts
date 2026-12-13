@@ -3,7 +3,8 @@ import {decodeDelegations} from "@metamask/smart-accounts-kit/utils";
 import {decodePaymentHeader, decodePaymentResponseHeader, MOCK_USDC, toTokenAmount} from "@mapae/shared";
 import {reconcileSettlementReceipt} from "@mapae/delegation/settlement-evidence";
 import {REDEEMED_DELEGATION_EVENT, ROOT_AUTHORITY} from "@mapae/delegation/delegation-abi";
-import {deployment, publicClient} from "../lib/chain-client";
+import {marketReader} from "./service";
+import {deployment} from "../lib/chain-client";
 import {object} from "../lib/siwe-session";
 import type {Listing} from "./checkout";
 import type {MarketDb} from "./passkey-api";
@@ -78,15 +79,15 @@ export async function noteSale(db: MarketDb, listing: Listing, signature: string
     return id;
 }
 
-export async function deliveryStatus(db: MarketDb, leaf: Hex, ok: boolean, header: string | null) {
+export async function deliveryStatus(db: MarketDb, leaf: Hex, ok: boolean, header: string | null, rpcUrl?: string) {
     if (ok) await db.prepare("UPDATE market_sales SET delivered = 1 WHERE leaf = ?").bind(leaf).run();
     if (!header) return;
     const data = decodePaymentResponseHeader(header);
     if (!object(data) || data.success !== true || typeof data.transaction !== "string" || !isHash(data.transaction)) return;
-    await resolveSale(db, data.transaction);
+    await resolveSale(db, data.transaction, rpcUrl);
 }
 
-export async function resolveSale(db: MarketDb, hash: Hex) {
-    const receipt = await publicClient.getTransactionReceipt({hash});
+export async function resolveSale(db: MarketDb, hash: Hex, rpcUrl?: string) {
+    const receipt = await marketReader(rpcUrl).getTransactionReceipt({hash});
     if (receipt.transactionHash === hash) await confirmSale(db, receipt, Date.now());
 }

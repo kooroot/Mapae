@@ -1,5 +1,15 @@
+import {giwaSepolia, parseNodeRpcUrl} from "@mapae/shared";
+import {createPublicClient, http} from "viem";
+import {publicClient} from "../lib/chain-client";
 import type {MarketDb} from "./passkey-api";
-export type Service = {db?: MarketDb; defer?: (job: Promise<void>) => void; base: string; fetcher: (url: string, init?: RequestInit) => Promise<Response>};
+// The dedicated endpoint is a Worker secret. Only local tests and development use the public client.
+export function marketReader(rpcUrl?: string) {
+    return rpcUrl ? createPublicClient({chain:giwaSepolia, transport:http(parseNodeRpcUrl(rpcUrl), {
+        retryCount:2, retryDelay:200, timeout:5000, fetchOptions:{redirect:"error"},
+    })}) : publicClient;
+}
+
+export type Service = {db?: MarketDb; rpcUrl?: string; defer?: (job: Promise<void>) => void; base: string; fetcher: (url: string, init?: RequestInit) => Promise<Response>};
 
 /** The largest honest public answer is a hundred directory rows, or one shelf of thirty items in three-byte script. */
 const MAX_RESPONSE_BYTES = 256 * 1024;

@@ -79,3 +79,9 @@ CREATE TABLE IF NOT EXISTS market_steps (
 CREATE INDEX IF NOT EXISTS market_steps_pending ON market_steps(state, checked);
 CREATE INDEX IF NOT EXISTS market_steps_sent ON market_steps(task) WHERE state = 'sent';
 CREATE INDEX IF NOT EXISTS market_steps_due ON market_steps(state, expires);
+
+-- Update a single heartbeat. No per-minute event log or wallet details.
+CREATE TABLE IF NOT EXISTS market_scheduler (
+    id INTEGER PRIMARY KEY CHECK(id = 1),
+    last_success INTEGER NOT NULL
+);
