@@ -7,6 +7,7 @@ import {tmpdir} from "node:os";
 import {join, resolve} from "node:path";
 import {stripVTControlCharacters} from "node:util";
 import {checkHandoff} from "./check-handoff.mjs";
+import {checkBriefing} from "./check-briefing.mjs";
 import {checkPasskeys} from "./check-passkeys.mjs";
 import {checkMarketplace} from "./check-marketplace.mjs";
 
@@ -129,6 +130,7 @@ try {
             });
             console.log("LOCAL_MARKET_RPC_OK");
             await checkPasskeys(origin);
+            await checkBriefing(origin);
         }
         if (site === "faucet") {
             await checkHandoff(landing, origin);

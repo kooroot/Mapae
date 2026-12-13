@@ -85,3 +85,54 @@ CREATE TABLE IF NOT EXISTS market_scheduler (
     id INTEGER PRIMARY KEY CHECK(id = 1),
     last_success INTEGER NOT NULL
 );
+-- Private briefing preferences share the market session, never a payment permission.
+-- Coins and bands are indexed under a random profile ID. Contact details stay sealed.
+CREATE TABLE IF NOT EXISTS market_brief_profiles (
+    id TEXT PRIMARY KEY,
+    owner TEXT NOT NULL UNIQUE,
+    rev TEXT NOT NULL,
+    preferences TEXT NOT NULL,
+    updated INTEGER NOT NULL,
+    next_daily INTEGER,
+    last_day TEXT,
+    seen INTEGER NOT NULL DEFAULT 0,
+    device TEXT UNIQUE,
+    subscription TEXT,
+    CHECK ((device IS NULL) = (subscription IS NULL))
+);
+CREATE INDEX IF NOT EXISTS market_brief_due ON market_brief_profiles(next_daily) WHERE next_daily IS NOT NULL;
+CREATE TABLE IF NOT EXISTS market_brief_rules (
+    profile TEXT NOT NULL REFERENCES market_brief_profiles(id) ON DELETE CASCADE,
+    coin TEXT NOT NULL,
+    period TEXT NOT NULL CHECK (period IN ('hour','day')),
+    threshold REAL NOT NULL CHECK (threshold BETWEEN 0.1 AND 100),
+    PRIMARY KEY(profile, coin)
+);
+CREATE INDEX IF NOT EXISTS market_brief_threshold ON market_brief_rules(coin,period,threshold,profile);
+
+-- One common market baseline. A price check never updates every subscriber.
+CREATE TABLE IF NOT EXISTS market_brief_baseline (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    source_at INTEGER NOT NULL,
+    quotes TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS market_brief_messages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    profile TEXT NOT NULL REFERENCES market_brief_profiles(id) ON DELETE CASCADE,
+    event TEXT NOT NULL,
+    created INTEGER NOT NULL,
+    content TEXT NOT NULL,
+    device TEXT,
+    push_at INTEGER,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    UNIQUE(profile, event)
+);
+CREATE INDEX IF NOT EXISTS market_brief_inbox ON market_brief_messages(profile,id DESC);
+CREATE INDEX IF NOT EXISTS market_brief_expiry ON market_brief_messages(created);
+CREATE INDEX IF NOT EXISTS market_brief_delivery ON market_brief_messages(push_at) WHERE push_at IS NOT NULL;
+
+-- Generated only after the first explicit Web Push setup. Encrypted by MARKET_TASK_KEY.
+CREATE TABLE IF NOT EXISTS market_brief_vapid (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    sealed TEXT NOT NULL
+);

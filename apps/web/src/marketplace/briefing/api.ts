@@ -1,0 +1,85 @@
+import {error, json} from "../../lib/siwe-session";
+import {boundedText, type Service} from "../service";
+import {giwaNotice, giwaStatus, headlines, quotes, sentiment} from "./sources";
+import {COINS} from "./watch";
+import {SOURCES} from "./topics";
+
+const feeds = {
+    market: "https://api.coinlore.net/api/v2/ticker/?id=" + Object.values(COINS).join(","),
+    sentiment: "https://api.alternative.me/fng/?limit=7",
+    status: SOURCES.status + "/api/v2/summary.json",
+    ko: SOURCES.ko + "/giwa-chain/readme.md",
+    en: SOURCES.en + "/giwa-chain/readme.md",
+    btc: SOURCES.btc + "/en/rss.xml",
+    eth: SOURCES.eth + "/en/feed.xml",
+};
+
+type Snapshot<T> = {checked: number; value: T} | null;
+
+// Each source has its own freshness horizon. No incoming headers, URLs or wallet details cross to publishers.
+export async function snapshot<T>(
+    url: URL,
+    fetcher: Service["fetcher"],
+    now: number,
+    cache: Cache | undefined,
+    key: string,
+    source: string,
+    seconds: number,
+    limit: number,
+    parse: (body: string) => T | null | Promise<T | null>,
+): Promise<Snapshot<T>> {
+    const slot = new Request(url.origin + "/api/marketplace/briefing/" + key);
+    const hit = await cache?.match(slot).catch(() => undefined);
+    if (hit) {
+        const saved = await hit.json<Snapshot<T>>().catch(() => undefined);
+        if (saved === null || (saved && now >= saved.checked && now - saved.checked < seconds * 1000)) return saved;
+    }
+    let result: Snapshot<T> = null;
+    try {
+        const response = await fetcher(source, {redirect: "manual", signal: AbortSignal.timeout(5500)});
+        if (response.status === 200) {
+            const value = await parse(await boundedText(response, limit));
+            if (value !== null) result = {checked: now, value};
+        } else await response.body?.cancel();
+    } catch {
+        /* An unavailable publisher cannot make the others look unavailable. */
+    }
+    await cache
+        ?.put(slot, Response.json(result, {headers: {"Cache-Control": "public, max-age=" + (result ? seconds : 30)}}))
+        .catch(() => undefined);
+    return result;
+}
+
+export async function briefing(url: URL, fetcher: Service["fetcher"], now: number, cache?: Cache, marketOnly = false) {
+    function read<T>(key: keyof typeof feeds, seconds: number, parse: (body: string) => T | null | Promise<T | null>) {
+        if (marketOnly && key !== "market") return null;
+        return snapshot(
+            url,
+            fetcher,
+            now,
+            cache,
+            key,
+            feeds[key],
+            seconds,
+            key === "btc" || key === "eth" ? 1024 * 1024 : 64 * 1024,
+            parse,
+        );
+    }
+    const [market, mood, status, ko, en, btc, eth] = await Promise.all([
+        read("market", 120, (body) => quotes(JSON.parse(body), now)),
+        read("sentiment", 1800, (body) => sentiment(JSON.parse(body), now)),
+        read("status", 120, (body) => giwaStatus(JSON.parse(body))),
+        read("ko", 1800, (body) => giwaNotice(body, now)),
+        read("en", 1800, (body) => giwaNotice(body, now)),
+        read("btc", 1800, (body) => headlines(body, "btc", now)),
+        read("eth", 1800, (body) => headlines(body, "eth", now)),
+    ]);
+    return {market, mood, status, ko, en, btc, eth};
+}
+
+export type Briefing = Awaited<ReturnType<typeof briefing>>;
+
+export async function briefingApi(url: URL, fetcher: Service["fetcher"], now: number, cache?: Promise<Cache>) {
+    const data = await briefing(url, fetcher, now, await cache?.catch(() => undefined));
+    return Object.values(data).some(Boolean) ? json(data) : error("unavailable", 503);
+}

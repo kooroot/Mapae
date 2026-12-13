@@ -23,6 +23,6 @@ export function detectDataTool(text: string): DataRequest | undefined {
     const identifiers = text.match(/0x[a-f0-9]{40,}/gi) ?? [];
     if (!identifiers.length && /(?:GIWA|가스|gas)/i.test(text) && /(?:가스비|수수료|gas price|gas fee)/i.test(text)) return {tool: "fees"};
     if (identifiers.length !== 1 || !isAddress(identifiers[0]!)) return;
-    if (/입출금|자금 흐름|송금 내역|transfers?|cash flow/i.test(text)) return {tool: "flows", value: getAddress(identifiers[0]!)};
+    if (/입출금|자금\s*(흐름|이동|분석)|송금 내역|transfers?|(?:cash|funds?|token)\s*flows?/i.test(text)) return {tool: "flows", value: getAddress(identifiers[0]!)};
     if (/잔액|결제 계정|지불 계정|balance|payer account/i.test(text)) return {tool: "account", value: getAddress(identifiers[0]!)};
 }

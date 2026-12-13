@@ -3,7 +3,7 @@ import {useHydrated} from "@tanstack/react-router";
 import {lazy, Suspense, useEffect, useRef, useState} from "react";
 import {MOCK_USDC, toTokenAmount} from "@mapae/shared";
 import {useLocale} from "../lib/locale";
-import {AgentError, askAgent, CANDIDATE_LIMIT, parseBudget, projectCandidate, PROMPT_LIMIT, requestLimit, searchCandidates, units, type AgentRequest, type Product, type Tool} from "./agent";
+import {AgentError, askAgent, CANDIDATE_LIMIT, parseBudget, projectCandidate, PROMPT_LIMIT, requestLimit, searchCandidates, sensitiveInput, units, type AgentRequest, type Product, type Tool} from "./agent";
 import {ASSISTANT_COPY} from "./assistant-copy";
 import {CopyButton} from "./Browse";
 import {Catalog, SERVICES, useCatalog, type FreeService} from "./Catalog";
@@ -11,11 +11,16 @@ import {detectDataTool, isDataTool, type DataTool} from "./data-tools";
 import type {TextTool} from "./agent";
 import {MARKET_COPY} from "./copy";
 import {draftFromSearch, type Draft} from "./tasks/draft";
+import {viewLink, type BriefView} from "./briefing/watch";
+import {briefingTopic, personalTopic, type Topic} from "./briefing/topics";
 import {MarketLandscape} from "./MarketplaceArt";
 
+const BriefingReply = lazy(() => import("./briefing/Briefing").then(module => ({default: module.BriefingReply})));
 const NetworkReport = lazy(() => import("./NetworkReport").then(module => ({default: module.NetworkReport})));
 const TOOLS = {ask: CircleDollarSign, translate: Languages, summarize: FileText, network: ChartNoAxesCombined};
 type Reply =
+    | {action: "briefing"; topic: Topic}
+    | {action: "open-briefing"; section: Exclude<BriefView,"overview">}
     | {action: TextTool; answer: string}
     | {action:"data"; name: DataTool; value?: string}
     | {action: "help"} | {action: "network"}
@@ -27,6 +32,13 @@ function ResponseBody({turn, select, task}: {turn: Turn; select: (product: Produ
     const {locale} = useLocale(), t = ASSISTANT_COPY[locale];
     const {reply} = turn;
     if (reply.action === "error") return <p role="alert" className="mkt-error">{reply.message}</p>;
+    if (reply.action === "open-briefing") {
+        const label = locale === "ko"
+            ? {watch:"관심 코인과 급등락 알림, 매일 브리핑 설정하기", flows:"GIWA 자금 흐름 분석하기", inbox:"내 알림함 열기"}
+            : {watch:"Set up your watchlist, price alerts and daily briefing", flows:"Analyze GIWA token flows", inbox:"Open your inbox"};
+        return <a className="mkt-action mkt-action-secondary" href={viewLink(reply.section)}>{label[reply.section]} ↗</a>;
+    }
+    if (reply.action === "briefing") return <Suspense fallback={<p role="status">{t.busy}</p>}><BriefingReply topic={reply.topic} request={turn.request} /></Suspense>;
     if (reply.action === "data") return <Suspense fallback={<p role="status">{t.busy}</p>}><NetworkReport name={reply.name} value={reply.value} /></Suspense>;
     if (reply.action === "network") return <Suspense fallback={<p role="status">{t.busy}</p>}><NetworkReport /></Suspense>;
     if (reply.action === "help") return <p>{t.help}</p>;
@@ -102,6 +114,7 @@ export function AgentDesk({visible, select, task, budget, setBudget, spent}: {vi
     function choose(choice: FreeService | "ask") {
         if (inFlight.current) return;
         setError("");
+        if (choice === "briefing") {location.hash = "briefing"; return;}
         if (isDataTool(choice)) append(SERVICES[locale][choice].name, "ask", {action:"data",name:choice});
         else {
             setTool(choice);
@@ -120,6 +133,20 @@ export function AgentDesk({visible, select, task, budget, setBudget, spent}: {vi
     async function submit() {
         if (inFlight.current || !prompt.trim() || prompt.length > PROMPT_LIMIT) return;
         const message = prompt.trim();
+        const section = tool === "ask" && personalTopic(message);
+        if (section) {
+            if (sensitiveInput(message)) {setError(t.invalid); return;}
+            setPrompt(""); setError("");
+            append(message, "ask", {action:"open-briefing",section});
+            return;
+        }
+        const topic = tool === "ask" && briefingTopic(message);
+        if (topic) {
+            if (sensitiveInput(message)) {setError(t.invalid); return;}
+            setPrompt(""); setError("");
+            append(message, "ask", {action: "briefing", topic});
+            return;
+        }
         const read = tool === "ask" && detectDataTool(message);
         if (read) {
             setPrompt(""); setError("");

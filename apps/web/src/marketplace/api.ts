@@ -59,7 +59,7 @@ export const MARKET_SITE: SiweSite = {
     sessionSeconds: 24 * 60 * 60,
     uriPath: "/",
     limitPrefix: "market-",
-    statement: "Sign in to Mapae Marketplace to manage your tasks and shops. This does not authorize payments or spending.",
+    statement: "Sign in to Mapae Marketplace to manage your briefings, tasks and shops. This does not authorize payments or spending.",
 };
 
 export type MarketplaceApiDependencies = {
@@ -81,7 +81,7 @@ export type MarketplaceApiDependencies = {
 };
 
 type Route =
-    | {name: "health" | "challenge" | "login" | "account" | "tasks" | "report" | "confirm" | "passkey" | "logout" | "session" | "mine" | "shops" | "agent" | "data" | "diagnose" | "quote" | "purchase" | "bootstrap"}
+    | {name: "health" | "challenge" | "login" | "account" | "tasks" | "report" | "confirm" | "passkey" | "logout" | "session" | "mine" | "shops" | "agent" | "data" | "briefing" | "activity" | "watch" | "diagnose" | "quote" | "purchase" | "bootstrap"}
     | {name: "shop" | "external"; slug: string}
     | {name: "item"; slug: string; key: string};
 
@@ -92,7 +92,7 @@ const refusal = (code: string, status: number) => json({error: {code}}, status);
 function route(path: string): Route | undefined {
     if (!path.startsWith(`${PREFIX}/`)) return undefined;
     const rest = path.slice(PREFIX.length);
-    const fixed = (["health", "challenge", "login", "account", "tasks", "report", "confirm", "passkey", "logout", "session", "mine", "shops", "agent", "data", "diagnose", "quote", "purchase", "bootstrap"] as const).find((name) => rest === `/${name}`);
+    const fixed = (["health", "challenge", "login", "account", "tasks", "report", "confirm", "passkey", "logout", "session", "mine", "shops", "agent", "data", "briefing", "activity", "watch", "diagnose", "quote", "purchase", "bootstrap"] as const).find((name) => rest === `/${name}`);
     if (fixed) return {name: fixed};
     const parts = rest.split("/");
     if (parts.length === 3 && parts[1] === "external" && parts[2]) return {name: "external", slug: parts[2]};
@@ -104,7 +104,7 @@ function route(path: string): Route | undefined {
 
 /** The methods a route answers, read first. */
 const METHODS: Record<Route["name"], readonly string[]> = {
-    health: ["GET"], account: ["GET"], tasks: ["POST"], report: ["POST", "PUT"], confirm: ["POST"], passkey: ["POST"], data: ["POST"], diagnose: ["POST"], quote: ["POST"], purchase: ["POST"], bootstrap: ["POST"], agent: ["POST"], challenge: ["POST"], login: ["POST"], logout: ["POST"], session: ["GET"], mine: ["GET"], shops: ["GET", "POST"], shop: ["GET", "PUT"], item: ["PUT"], external: ["PUT"],
+    health: ["GET"], briefing: ["GET"], activity:["GET"], watch: ["POST"], account: ["GET"], tasks: ["POST"], report: ["POST", "PUT"], confirm: ["POST"], passkey: ["POST"], data: ["POST"], diagnose: ["POST"], quote: ["POST"], purchase: ["POST"], bootstrap: ["POST"], agent: ["POST"], challenge: ["POST"], login: ["POST"], logout: ["POST"], session: ["GET"], mine: ["GET"], shops: ["GET", "POST"], shop: ["GET", "PUT"], item: ["PUT"], external: ["PUT"],
 };
 
 function upstreamBase(deps: MarketplaceApiDependencies, local: boolean): string {
@@ -140,10 +140,18 @@ export async function marketplaceApi(request: Request, deps: MarketplaceApiDepen
             const ok = !!deps.db && !!deps.taskKey && await recentTick(deps.db, now);
             return json({ok}, ok ? 200 : 503);
         }
-        if (!write && (target.name === "shops" || target.name === "shop")) {
+        if (!write && (target.name === "shops" || target.name === "shop" || target.name === "briefing" || target.name === "activity")) {
             if (slug !== undefined && (!STORED_NAME.test(slug) || !browsableShop(slug))) return refusal("not_found", 404);
             const minute = Math.floor(now / 60_000), until = (minute + 1) * 60_000;
             if (ip && !await deps.repo.rateLimit(`market-read-ip:${await tokenHash(ipBucket(ip))}:${minute}`, until, READS_PER_MINUTE)) return limited(until, now, refusal("rate_limited", 429));
+            if (target.name === "activity") {
+                const {activityApi} = await import("./briefing/activity");
+                return await activityApi(url,service.fetcher,now,deps.cache);
+            }
+            if (target.name === "briefing") {
+                const {briefingApi} = await import("./briefing/api");
+                return await briefingApi(url, service.fetcher, now, deps.cache);
+            }
             return await browse(url, slug !== undefined ? `/s/${slug}` : `/marketplace/shops${after ? `?after=${after}` : ""}`, target.name, service, deps.cache);
         }
         if (target.name === "agent") {
@@ -180,6 +188,11 @@ export async function marketplaceApi(request: Request, deps: MarketplaceApiDepen
         if (!identity || identity.owner !== request.headers.get("X-Mapae-Wallet")?.toLowerCase()) return refusal("login_required", 401);
         const {owner} = identity;
         if (target.name === "logout") return await siweLogout(request, deps.repo, MARKET_SITE);
+        if (target.name === "watch") {
+            if (!ip) return error("unavailable",503);
+            const {watchApi} = await import("./briefing/watch-api");
+            return await watchApi(request,deps,owner,now);
+        }
         if (target.name === "tasks") {
             if (!ip || !deps.db || !deps.taskKey) return error("unavailable",503);
             const {taskApi} = await import("./tasks/api");

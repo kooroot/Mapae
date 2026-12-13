@@ -52,12 +52,12 @@ export async function checkMarketplace(marketplace, faucet) {
     const staticHosts = new Map([[market, marketplace], [tap, faucet]]);
     const browser = await chromium.launch();
     try {
-        // The ten built-in cards render on the server, before controls can handle input.
+        // The eleven built-in cards render on the server, before controls can handle input.
         const initialContext = await browser.newContext({javaScriptEnabled: false, serviceWorkers: "block"});
         const initial = await initialContext.newPage();
         await initial.route("**/*", route => route.request().resourceType() === "document" ? route.continue() : route.abort());
         await initial.goto(marketplace + "/");
-        assert.equal(await initial.locator(".mk-product").count(), 10);
+        assert.equal(await initial.locator(".mk-product").count(), 11);
         assert.equal(await initial.locator(".mkt-workspace :is(input, textarea, select, button):enabled").count(), 0);
         await initialContext.close();
         console.log("MARKETPLACE_SSR_CONTROLS_OK");
@@ -92,9 +92,26 @@ export async function checkMarketplace(marketplace, faucet) {
                 if (path === "/api/marketplace/shops/tea-house") return route.fulfill({json: {
                     ...shop, items: [item, {...item, key: "bread", name: "Bread", price: "1.50"}],
                 }});
+                if (path === "/api/marketplace/briefing") {
+                    assert.equal(req.method(), "GET");
+                    assert.equal(url.search, "");
+                    const at = Date.now(), snapshot = value => ({checked:at, value});
+                    return route.fulfill({json:{
+                        status:snapshot({level:"none",alerts:[],maintenance:0}),
+                        ko:snapshot({title:"기와 테스트넷 변경",at}), en:snapshot({title:"GIWA testnet update",at}),
+                        market:snapshot({at,coins:{BTC:{usd:40000,day:2,hour:1},ETH:{usd:1500,day:-1,hour:-.5},SOL:{usd:101,day:3,hour:1}}}), mood:null,
+                        btc:snapshot([{title:"Bitcoin Core release",kind:"release",path:"/en/2026/01/01/release-1.0/",at}]),
+                        eth:snapshot([{title:"Ethereum security notice",kind:"security",path:"/en/2026/01/02/notice",at}]),
+                    }});
+                }
                 if (path === "/api/marketplace/agent") {
                     const input = req.postDataJSON();
                     requests.push(input);
+                    if (input.tool === "translate" && input.prompt === "Ethereum security notice") {
+                        assert.deepEqual(input.candidates, []);
+                        assert.equal(input.previous, "");
+                        return route.fulfill({json:{action:"translate",answer:"이더리움 보안 공지"}});
+                    }
                     const result = input.tool === "ask" ? {action: "search", matches: [0, 1]} : {action: input.tool, answer: "<b>Safe text</b>"};
                     return route.fulfill({json: result});
                 }
@@ -128,10 +145,10 @@ export async function checkMarketplace(marketplace, faucet) {
             await page.goto(market + (ko ? "/ko" : "/"));
             const cards = page.locator(".mk-product");
             await cards.filter({hasText: item.name}).waitFor();
-            assert.equal(await cards.count(), 12);
+            assert.equal(await cards.count(), 13);
             assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
             await page.locator(".mk-filter button").nth(1).click();
-            assert.equal(await cards.count(), 10);
+            assert.equal(await cards.count(), 11);
             await page.locator(".mk-filter button").first().click();
             await page.locator(".mk-search input").fill("oolong");
             assert.equal(await cards.count(), 1);
@@ -215,6 +232,29 @@ export async function checkMarketplace(marketplace, faucet) {
             await page.locator('.mk-product[data-art="network"]').click();
             await page.locator(".mk-stats").getByText("#12345").waitFor();
             assert.equal(requests.length, 2);
+            await page.locator('.mk-product[data-art="briefing"]').click();
+            await page.locator(".brief-giwa").getByText(ko ? "기와 테스트넷 변경" : "GIWA testnet update").waitFor();
+            assert.match(await page.locator(".brief-coins").innerText(), /40,000/);
+            assert.match(await page.locator(".brief-mood").innerText(), /불러오지 못|unavailable/);
+            assert.equal(await page.locator(".brief-news li").count(),2);
+            await page.locator(".brief-news .mk-filter button").last().click();
+            assert.equal(await page.locator(".brief-news li").count(),1);
+            assert.equal(await page.locator(".brief-story a").getAttribute("href"),"https://blog.ethereum.org/en/2026/01/02/notice");
+            assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true);
+            assert.equal(requests.length, 2);
+            if (ko) {
+                await page.locator(".brief-translate button").click();
+                await page.locator(".brief-translation").getByText(/이더리움 보안 공지/).waitFor();
+            }
+            await page.locator('.mk-tabs a[href="#market"]').click();
+            await input.fill(ko ? "솔라나 시세 알려줘" : "SOL price");
+            await submit.click();
+            await page.locator(".brief-reply .brief-list-row").getByText("SOL",{exact:true}).waitFor();
+            assert.equal(await page.locator(".brief-reply .brief-list-row").count(),1);
+            assert.match(await page.locator(".brief-reply .brief-list-row").innerText(),/101\.00/);
+            assert.equal(requests.length, ko ? 3 : 2);
+            await page.locator(".brief-more").click();
+            await page.locator(".brief-page").waitFor();
             await page.close();
             await checkConditionalOrder(context,ko);
             await context.unrouteAll({behavior: "wait"});

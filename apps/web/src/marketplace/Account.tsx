@@ -22,17 +22,17 @@ async function confirmCredential(owner?: Address) {
 
 type Children = (account: AccountInfo, refresh: () => void) => ReactNode;
 
-export function Account({children}: {children: Children}) {
+export function Account({children, guest}: {children: Children; guest?: ReactNode}) {
     const {address, status} = useAccount();
     // A wallet change also discards the private panels, including any in-flight reads.
     return (
-        <Session key={address ?? "visitor"} address={address} connecting={status === "connecting" || status === "reconnecting"}>
+        <Session guest={guest} key={address ?? "visitor"} address={address} connecting={status === "connecting" || status === "reconnecting"}>
             {children}
         </Session>
     );
 }
 
-function Session({address, connecting, children}: {address?: Address; connecting: boolean; children: Children}) {
+function Session({address, connecting, children, guest}: {address?: Address; connecting: boolean; children: Children; guest?: ReactNode}) {
     const ko = useLocale().locale === "ko";
     const {signMessageAsync} = useSignMessage();
     const [user, setUser] = useState<AccountInfo | null>();
@@ -102,6 +102,8 @@ function Session({address, connecting, children}: {address?: Address; connecting
                                 ? ko
                                     ? "패스키로 로그인했어요. 새 작업 승인과 상점 수정에는 지갑이 필요해요."
                                     : "Signed in with a passkey. Approving tasks and editing shops require your wallet."
+                                : guest ? ko ? "관심 코인과 알림을 저장하려면 로그인하세요. 첫 로그인에는 지갑 서명만 필요합니다."
+                                    : "Sign in to save your watchlist and alerts. Your first sign-in only needs a wallet signature."
                                 : ko
                                   ? "처음에는 지갑으로 로그인하세요. 패스키를 등록하면 다음부터 지갑 없이도 작업과 정산 내역을 확인할 수 있어요."
                                   : "Sign in with your wallet once. Add a passkey to check tasks and settlements without your wallet next time."}
@@ -193,7 +195,7 @@ function Session({address, connecting, children}: {address?: Address; connecting
                     </p>
                 )}
             </section>
-            {active && children(active, refresh)}
+            {active ? children(active, refresh) : guest}
         </>
     );
 }

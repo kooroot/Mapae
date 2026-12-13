@@ -4,7 +4,6 @@ import {
     erc20Abi,
     formatEther,
     formatGwei,
-    formatUnits,
     getAbiItem,
     isAddressEqual,
     parseEventLogs,
@@ -14,6 +13,7 @@ import {
 } from "viem";
 import {deployment, publicClient} from "../lib/chain-client";
 import {body, error, json} from "../lib/siwe-session";
+import {flowAnalysis} from "./flow-analysis";
 import {marketReader} from "./service";
 import {dataRequest, type DataRequest} from "./data-tools";
 
@@ -93,19 +93,7 @@ export async function marketData(input: DataRequest, client: PublicClient = publ
             const read = (args: {from: Address} | {to: Address}) =>
                 client.getLogs({address: token, event: transfer, args, strict: true, fromBlock, toBlock: blockNumber});
             const [received, sent] = await Promise.all([read({to: address}), read({from: address})]);
-            const total = (rows: typeof received) =>
-                rows.reduce((n, {args: {from, to, value}}) => (isAddressEqual(from, to) ? n : n + value), 0n);
-            const incoming = total(received),
-                outgoing = total(sent);
-            return {
-                ...base,
-                tool: input.tool,
-                address,
-                fromBlock: fromBlock.toString(),
-                received: fromTokenAmount(incoming),
-                sent: fromTokenAmount(outgoing),
-                net: formatUnits(incoming - outgoing, MOCK_USDC.decimals),
-            };
+            return {...base, tool: input.tool, ...flowAnalysis(address, fromBlock, blockNumber, [...received, ...sent])};
         }
     }
 }

@@ -1,0 +1,90 @@
+import {symbols, type Coin} from "./watch";
+
+export const SOURCES = {
+    btc: "https://bitcoincore.org",
+    eth: "https://blog.ethereum.org",
+    status: "https://status.giwa.io",
+    ko: "https://docs.giwa.io/notices",
+    en: "https://docs.giwa.io/notices/en",
+    market: "https://www.coinlore.com/",
+    sentiment: "https://alternative.me/crypto/fear-and-greed-index/",
+};
+
+export const SENTIMENT = ["Extreme Fear", "Fear", "Neutral", "Greed", "Extreme Greed"] as const;
+export const STATUS = ["none", "minor", "major", "critical", "maintenance"] as const;
+export const NETWORK = ["operational", "degraded_performance", "partial_outage", "major_outage", "under_maintenance"] as const;
+export type Topic = "overview" | "giwa" | "btc" | "eth" | "market" | "security";
+
+const names: Record<Coin, RegExp> = {
+    BTC: /비트\s*코인(?!\s*캐시)|\bbitcoin(?!\s*cash)\b/i,
+    ETH: /이더리움|\bethereum\b/i,
+    SOL: /솔라나|\bsolana\b/i,
+    XRP: /리플|\bripple\b/i,
+    DOGE: /도지(?:코인)?|\bdogecoin\b/i,
+    BNB: /바이낸스\s*코인|\bbinance coin\b/i,
+    ADA: /에이다|카르다노|\bcardano\b/i,
+    TRX: /트론|\btron\b/i,
+    LINK: /체인링크|\bchainlink\b/i,
+    AVAX: /아발란체|\bavalanche\b/i,
+    SUI: /수이(?:코인)?/,
+    DOT: /폴카닷|\bpolkadot\b/i,
+    LTC: /라이트코인|\blitecoin\b/i,
+    BCH: /비트\s*코인\s*캐시|\bbitcoin cash\b/i,
+    AAVE: /에이브/,
+    UNI: /유니스왑|\buniswap\b/i,
+    XLM: /스텔라루멘|\bstellar\b/i,
+    NEAR: /니어프로토콜|\bnear protocol\b/i,
+    SHIB: /시바이누|\bshiba inu\b/i,
+    USDT: /테더|\btether\b/i,
+};
+export function quoteCoins(request: string) {
+    const text = request.normalize("NFKC");
+    const words = text.match(/[a-z0-9]+/gi) ?? [];
+    return symbols.filter(
+        (symbol) =>
+            names[symbol].test(text) ||
+            words.some((word) => word === symbol || (!["NEAR", "LINK", "DOT", "UNI"].includes(symbol) && word.toUpperCase() === symbol)),
+    );
+}
+
+/** A fixed, public read. Never turn a product search, budget, or wallet request into this tool. */
+export function briefingTopic(request: string): Topic | undefined {
+    const text = request.normalize("NFKC").trim().toLowerCase();
+    if (
+        /0x[\da-f]{6}|예산|상품|구매|결제|매수|매도|추천|번역|상점|비교|판매|지갑|송금|가스비|수수료|\b(?:buy|sell|order|budget|pay|wallet|translate|gas|shop|listing|product|compare|api)\b/.test(
+            text,
+        )
+    )
+        return;
+    const coins = quoteCoins(request);
+    const btc = coins.includes("BTC");
+    const eth = coins.includes("ETH");
+    const giwa = /기와|\bgiwa(?![a-z])/.test(text);
+    const sentiment = /공포\s*탐욕|공포\s*지수|fear (?:and|&) greed/.test(text);
+    const crypto = /크립토|가상\s*(?:자산|화폐)|암호\s*화폐|블록\s*체인|코인|\b(?:crypto(?:currency)?|blockchain)(?![a-z])/.test(text);
+    const market = /시세|가격|시황|등락|얼마|현재가|시장|심리|price|market|sentiment|how much/.test(text);
+    const news =
+        /브리핑|공지|소식|뉴스|이슈|정보|업그레이드|하드포크|릴리스|장애|점검|업데이트|동향|brief|news|notice|issue|incident|outage|upgrade|release|update|headline/.test(
+            text,
+        );
+    if (giwa && (news || /서비스 상태|기와 상태|giwa status/.test(text))) return btc || eth || crypto ? "overview" : "giwa";
+    if (sentiment || (market && (coins.length || crypto))) return news ? "overview" : "market";
+    if (crypto && !btc && !eth && /보안|security/.test(text)) return "security";
+    if (!news) return;
+    if (btc !== eth) return btc ? "btc" : "eth";
+    if (btc || crypto) return "overview";
+}
+/** These requests only open a local view. A chat prompt can never change a subscription. */
+export function personalTopic(request: string) {
+    const text = request.normalize("NFKC").trim().toLowerCase();
+    if (/0x[\da-f]{6}|구매|판매|추천|결제|상품|매수|매도|번역|상점|\b(?:buy|sell|pay|shop|order|translate|product|recommend)\b/.test(text))
+        return;
+    if (/알림함|(?:crypto|briefing|my) inbox/.test(text)) return "inbox";
+    if (
+        /관심\s*(?:코인|종목|목록)|(?:급등락|급등|급락|시세|가격|변동률|코인|크립토|푸시)\s*알림|(?:매일|아침|모닝|개인|맞춤)\s*(?:크립토\s*)?브리핑|watch\s*list|(?:price|crypto|push|coin) alerts?|(?:morning|daily|custom) (?:crypto )?(?:digest|brief)/.test(
+            text,
+        )
+    )
+        return "watch";
+    if (/자금\s*(?:흐름|이동|분석)|온체인\s*(?:분석|송금|입출금)|(?:funds?|token|on.chain|cash)\s*flows?/.test(text)) return "flows";
+}

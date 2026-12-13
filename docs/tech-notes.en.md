@@ -327,10 +327,33 @@ to disk before broadcasting, so a restart finishes the same transaction.
 
 ### Marketplace
 
-The [AI market](https://marketplace.mapae.io) supports product search and ten writing and GIWA data tools without a wallet.
+The [AI market](https://marketplace.mapae.io) supports product search and eleven free tools for writing, GIWA data and the crypto briefing without a wallet.
 For shopping requests, Cloudflare Workers AI receives the question, part of the previous shopping question and up to 24 public product summaries.
 It returns catalog indexes. The browser reads prices from the listings. Translation, summaries, action items, email drafts and fact extraction send only the source text.
 The marketplace Worker reads GIWA blocks, gas, accounts, receipts and transfers in the last 10,000 blocks.
+
+The [crypto briefing](https://marketplace.mapae.io/#briefing) shows [GIWA status](https://status.giwa.io) and [notices](https://docs.giwa.io/notices/en),
+BTC and ETH quotes in USD with 24-hour changes from [CoinLore](https://www.coinlore.com/) and the Fear & Greed Index from [Alternative.me](https://alternative.me/crypto/fear-and-greed-index/).
+Headlines link to the original [Bitcoin Core](https://bitcoincore.org/) and [Ethereum Foundation](https://blog.ethereum.org/) announcements.
+Ask for “GIWA notices”, “Bitcoin prices” or “blockchain news” in chat. Reading the briefing requires no payment or model call.
+The optional translation button on the Korean page sends only the selected headline to the translation tool.
+Quotes and status are cached for up to two minutes, index values and announcements for up to 30 minutes.
+Quotes, index values and headlines carry their source dates. Service status shows when it was checked. Unavailable sources are marked separately.
+
+The [watchlist](https://marketplace.mapae.io/#briefing/watch) covers 20 coins. Select up to eight and preview the report without signing in.
+Use your wallet for the first sign-in. A registered passkey also lets you save changes.
+Price alerts check the one-hour or 24-hour change every five minutes. With a 5% threshold, a move from +4% to +5% triggers an alert.
+A further move to +6% does not repeat it. A reversal to −5% triggers a downward alert.
+Alerts need two recent observations. Brief moves between checks and changes during a data outage can be missed.
+
+Enable daily delivery to get prices, changes, sentiment, GIWA status and notices at a chosen time. The initial setting is 08:00 in your device’s time zone.
+Add announcements for BTC and ETH on your list, choose security updates from both networks or turn off extra headlines.
+The [inbox](https://marketplace.mapae.io/#briefing/inbox) keeps reports and alerts for 30 days even when the web page is closed.
+Optional browser push goes to one device at a time and stays active after sign-out. Use a private device. Turn push off or delete the watchlist and its history from settings.
+
+[Flow analysis](https://marketplace.mapae.io/#briefing/flows) covers the GIWA Sepolia testnet.
+It samples up to 50 recent [GIWA Explorer](https://sepolia-explorer.giwa.io/txs) transactions and counts successful ETH transfers between distinct addresses.
+It excludes gas and internal transfers. Enter a public address for separate tUSDC totals, net flow, counterparties, the largest transfer and recent activity over the latest 10,000 blocks.
 
 The instant purchase budget starts at 1 tUSDC per visit and resets on reload. Review the item, price and recipient,
 then approve each purchase in your wallet. The Worker checks the live listing before requesting the 402 offer

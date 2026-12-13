@@ -7,6 +7,7 @@ import {useAccount} from "wagmi";
 import {explorerAddressUrl, explorerTxUrl} from "../lib/config";
 import {shortAddress} from "../lib/dial";
 import {useLocale} from "../lib/locale";
+import {FlowReport} from "./FlowReport";
 import {marketRequest} from "./client";
 import type {MarketData} from "./data-api";
 import {dataRequest, type DataTool} from "./data-tools";
@@ -52,6 +53,14 @@ export function NetworkReport({name = "network", value = ""}: {name?: DataTool; 
                     </button>
                 )}
             </div>
+            {name === "flows" && (
+                <p className="mkt-quiet">
+                    {ko
+                        ? "최근 10,000블록의 tUSDC 이동을 분석합니다. 동일 주소 간 전송은 제외합니다."
+                        : "Analyze tUSDC over the latest 10,000 blocks. Self-transfers are excluded."}
+                    {" "}{ko ? "온체인 심볼" : "On-chain symbol"} · {MOCK_USDC.symbol}
+                </p>
+            )}
             {requiresInput && (
                 <form
                     className="mk-chain-form"
@@ -174,27 +183,7 @@ export function NetworkReport({name = "network", value = ""}: {name?: DataTool; 
                             </dl>
                         </>
                     )}
-                    {data.tool === "flows" && (
-                        <>
-                            <p>
-                                {MOCK_USDC.symbol} · #{data.fromBlock} – #{data.block}
-                            </p>
-                            <dl className="mk-stats">
-                                <div>
-                                    <dt>{ko ? "입금" : "Received"}</dt>
-                                    <dd>{data.received}</dd>
-                                </div>
-                                <div>
-                                    <dt>{ko ? "출금" : "Sent"}</dt>
-                                    <dd>{data.sent}</dd>
-                                </div>
-                                <div>
-                                    <dt>{ko ? "순증감" : "Net"}</dt>
-                                    <dd>{data.net}</dd>
-                                </div>
-                            </dl>
-                        </>
-                    )}
+                    {data.tool === "flows" && <FlowReport data={data} />}
                     {data.tool === "receipt" && (
                         <div>
                             <a href={explorerTxUrl(data.hash)} target="_blank" rel="noreferrer">

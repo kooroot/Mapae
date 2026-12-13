@@ -1,0 +1,118 @@
+import type {MarketplaceApiDependencies} from "../api";
+import type {MarketDb} from "../passkey-api";
+import {vault, type Vault} from "../tasks/vault";
+import {recordPrices} from "./alerts";
+import {briefing, type Briefing} from "./api";
+import {dailyReport, localDay, nextDaily} from "./daily";
+import {preferences, RETENTION, type Profile} from "./store";
+
+const MINUTE = 60_000;
+const BATCH = 10;
+const DUE = "next_daily IS NOT NULL AND next_daily<=?";
+const BRIEFING_URL = "https://marketplace.mapae.io/api/marketplace/briefing";
+
+/** One indexed idle check per minute using the marketplace's existing cron and queue. */
+export async function scheduleBriefings(deps: MarketplaceApiDependencies, at: number) {
+    const {db, jobs} = deps;
+    if (!db || !jobs || !deps.taskKey) return;
+    if (new Date(at).getUTCMinutes() === 27) {
+        await db
+            .prepare(
+                `DELETE FROM market_brief_messages WHERE id IN
+            (SELECT id FROM market_brief_messages WHERE created<? ORDER BY created LIMIT 500)`,
+            )
+            .bind(at - RETENTION)
+            .run();
+    }
+    const check = Math.floor(at / MINUTE) % 5 === 0;
+    const due = await db
+        .prepare(
+            `SELECT EXISTS(SELECT 1 FROM market_brief_profiles WHERE ${DUE}) AS daily,
+        ? AND EXISTS(SELECT 1 FROM market_brief_rules) AS alerts,
+        EXISTS(SELECT 1 FROM market_brief_messages WHERE push_at IS NOT NULL AND push_at<=?) AS delivery`,
+        )
+        .bind(at, Number(check), at)
+        .first<{daily: number; alerts: number; delivery: number}>();
+    if (due?.delivery) await jobs.send("brief:push:" + at);
+    if (due?.daily || due?.alerts) await jobs.send("brief:publish:" + at);
+}
+
+async function publishDaily(db: MarketDb, key: Vault, profiles: Profile[], data: Briefing, now: number) {
+    const statements = [];
+    for (const row of profiles) {
+        if (row.next_daily === null) continue;
+        const watch = await preferences(key, row);
+        const date = localDay(now, watch.zone);
+        const missed = date !== localDay(row.next_daily, watch.zone);
+        // Catch up at most today's report. An old message must never present today's prices as yesterday's.
+        const ready =
+            !missed ||
+            new Intl.DateTimeFormat("en-GB", {
+                hour: "2-digit",
+                minute: "2-digit",
+                hourCycle: "h23",
+                timeZone: watch.zone,
+            }).format(now) >= watch.time;
+        const send = ready && row.last_day !== date;
+        const lastDay = send ? date : row.last_day;
+        const next = nextDaily(watch, now, lastDay);
+        if (send) {
+            const content = dailyReport(watch, data, date);
+            statements.push(
+                db
+                    .prepare(
+                        `INSERT INTO market_brief_messages(profile,event,created,content,device,push_at)
+                SELECT id,?,?,?,device,CASE WHEN device IS NOT NULL THEN ? END FROM market_brief_profiles
+                WHERE id=? AND rev=? AND next_daily=? AND last_day IS NOT ?
+                ON CONFLICT(profile,event) DO NOTHING`,
+                    )
+                    .bind("d:" + date, now, JSON.stringify(content), now, row.id, row.rev, row.next_daily, date),
+            );
+        }
+        statements.push(
+            db
+                .prepare(
+                    `UPDATE market_brief_profiles SET next_daily=?,last_day=?
+            WHERE id=? AND rev=? AND next_daily=?`,
+                )
+                .bind(next, lastDay, row.id, row.rev, row.next_daily),
+        );
+    }
+    if (statements.length) await db.batch(statements);
+}
+
+export async function runBriefing(deps: MarketplaceApiDependencies, message: string) {
+    const match = /^brief:(publish|daily|push):([0-9]{13})$/.exec(message);
+    const {db, taskKey} = deps;
+    const at = Number(match?.[2]),
+        now = deps.now ?? Date.now();
+    if (!match || !db || !taskKey || at > now) throw Error("invalid_briefing_message");
+    if (now - at > 15 * MINUTE) return;
+    const fetcher = deps.fetcher ?? ((url: string, init?: RequestInit) => fetch(url, init));
+    const key = await vault(taskKey);
+    if (match[1] === "push") {
+        const {deliverPush} = await import("./push");
+        if (await deliverPush(db, key, now, fetcher)) await deps.jobs?.send(message);
+        return;
+    }
+    const due = (
+        await db
+            .prepare(
+                `SELECT id,rev,preferences,next_daily,last_day FROM market_brief_profiles WHERE ${DUE} ORDER BY next_daily LIMIT ${BATCH + 1}`,
+            )
+            .bind(now)
+            .all<Profile>()
+    ).results;
+    const alerts =
+        match[1] === "publish" &&
+        Math.floor(at / MINUTE) % 5 === 0 &&
+        (await db.prepare("SELECT 1 FROM market_brief_rules LIMIT 1").first());
+    if (!alerts && !due.length) return;
+    const data = await briefing(new URL(BRIEFING_URL), fetcher, now, await deps.cache?.catch(() => undefined), !due.length);
+    if (alerts && data.market) await recordPrices(db, data.market.value, now);
+    if (due.length && Object.values(data).some(Boolean)) {
+        await publishDaily(db, key, due.slice(0, BATCH), data, now);
+        // Immediately drain a busy morning in bounded batches without sampling prices again.
+        if (due.length > BATCH) await deps.jobs?.send("brief:daily:" + at);
+    }
+}

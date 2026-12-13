@@ -22,7 +22,7 @@ export type Service = {db?: MarketDb; rpcUrl?: string; defer?: (job: Promise<voi
 /** The largest honest public answer is a hundred directory rows, or one shelf of thirty items in three-byte script. */
 const MAX_RESPONSE_BYTES = 256 * 1024;
 
-export async function boundedJson(response: Response, max = MAX_RESPONSE_BYTES): Promise<unknown> {
+export async function boundedText(response: Response, max: number): Promise<string> {
     const advertised = response.headers.get("Content-Length");
     if (advertised && Number(advertised) > max) {await response.body?.cancel(); throw new Error("too_large");}
     const reader = response.body?.getReader(); if (!reader) throw new Error("empty");
@@ -33,6 +33,11 @@ export async function boundedJson(response: Response, max = MAX_RESPONSE_BYTES):
         if (size > max) {await reader.cancel(); throw new Error("too_large");}
         text += decoder.decode(next.value, {stream: true});
     }
+    return text + decoder.decode();
+}
+
+export async function boundedJson(response: Response, max = MAX_RESPONSE_BYTES): Promise<unknown> {
+    const text = await boundedText(response, max);
     // A parse failure here is the service's, not the browser's: never answer it as invalid_json.
-    try {return JSON.parse(text + decoder.decode());} catch {throw new Error("upstream_json");}
+    try {return JSON.parse(text);} catch {throw new Error("upstream_json");}
 }

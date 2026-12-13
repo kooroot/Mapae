@@ -39,7 +39,7 @@ export function MarketLandscape() {
     );
 }
 
-export type Artwork = "translate" | "summarize" | "network" | "actions" | "email" | "extract" | "account" | "receipt" | "flows" | "fees" | "coffee" | "bread" | "design" | "api" | "ticket";
+export type Artwork = "briefing" | "translate" | "summarize" | "network" | "actions" | "email" | "extract" | "account" | "receipt" | "flows" | "fees" | "coffee" | "bread" | "design" | "api" | "ticket";
 
 export function productArtwork({shop, item}: Product): Artwork {
     if (shop.kind === "external") return "api";
@@ -51,6 +51,15 @@ export function productArtwork({shop, item}: Product): Artwork {
 
 const paper = "#fffbef", ink = "#2b2925", red = "#cc4939";
 const illustrations = {
+    briefing: <g transform="rotate(-7 60 48)">
+        <rect x="11" y="17" width="91" height="65" rx="5" fill={ink}/>
+        <rect x="17" y="11" width="91" height="65" rx="5" fill={paper}/>
+        <path d="M26 24h31m8 0h32M26 35h71M26 63h11m7 0h12" strokeWidth="3"/>
+        <path d="m26 52 12-8 7 6 11-9" stroke={red} strokeWidth="4"/>
+        <circle cx="85" cy="58" r="22" fill={red}/>
+        <path d="M85 42v32M69 58h32M71 50h28M71 66h28" stroke={paper} strokeWidth="1.6"/>
+        <ellipse cx="85" cy="58" rx="9" ry="17" stroke={paper} strokeWidth="1.6"/>
+    </g>,
     translate: <>
         <g transform="rotate(-10 46 42)">
             <path fill={paper} d="M19 15h54q6 0 6 6v37q0 6-6 6H41L27 76V64h-8q-6 0-6-6V21q0-6 6-6Z" />

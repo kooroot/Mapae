@@ -126,6 +126,22 @@ bunx wrangler secret put FAUCET_IP_SALT --env faucet         # 32자 이상 무�
 
 ## marketplace.mapae.io
 
+크립토 브리핑(`#briefing`)은 공개 `GET /api/marketplace/briefing` 요청 한 번으로 기와, CoinLore, Alternative.me, Bitcoin Core, 이더리움 재단의 정보를 읽는다.
+마켓 Worker가 고정된 출처의 응답을 검증하고 출처별로 캐시한다. 질문, 지갑 주소, 쿠키와 서비스 인증 정보를 출처로 보내지 않는다.
+한국어 제목 번역은 사용자가 선택한 경우에만 기존 AI 한도를 사용한다.
+
+개인 기능을 배포하기 전에 위의 `schema/market.sql`을 공유 D1에 반영한다. 기존 `MARKET_TASK_KEY`를 유지한다.
+`market_brief_profiles`에 암호화한 설정과 기기 구독 정보를 저장하고, 코인과 기준값은 임의 프로필 ID로 `market_brief_rules`에 색인한다.
+`market_brief_baseline`에는 공통 시세 한 건을 보관한다. `market_brief_messages`에는 원문 출처와 당시 공개 수치가 담긴 개인 알림을 30일 보관한다.
+설정 전체 삭제 시 프로필에 연결된 규칙과 알림도 삭제한다. `market_brief_vapid`의 발송 키는 첫 푸시 등록 시 생성하고 암호화해 보관한다.
+
+기존 마켓 분당 cron이 수신 시각과 푸시 대기를 확인하고, 급등락 규칙이 있으면 5분마다 시세를 한 번 조회한다.
+`MARKET_JOBS`가 결제 작업과 구분된 `brief:` 메시지로 개인 리포트 생성과 기기 푸시를 처리한다. 이 작업에는 결제 권한이나 AI 호출이 없다.
+공통 기준 시세가 처음 저장되거나 30분 넘게 끊겼으면 다음 가격부터 비교한다. 1시간·24시간 등락률이 설정 범위를 새로 벗어나거나 경계에 닿을 때만 알린다.
+브리핑은 지정한 시간대의 날짜별로 한 번만 발행한다. 모든 출처에 장애가 있으면 다음 분에 재시도한다.
+사용자가 직접 푸시를 켜면 `/briefing/push.js`를 `/briefing/` 범위에 등록한다. 브라우저 요청을 가로채지 않는다.
+브라우저를 교체하거나 푸시를 끄면 예전 기기에는 새 알림을 보내지 않는다. 발송이 실패해도 알림함은 읽을 수 있다.
+
 AI 마켓, 상점 목록(`#browse`), 작업 관리(`#tasks`), 판매자 센터(`#sell`)와 개발자 도구(`#developers`)가 같은 카탈로그를 사용한다.
 `bun run dev`의 `/marketplace`, `/ko/marketplace`에서 화면을 확인할 수 있다.
 실제 Workers AI를 사용하려면 `bun run dev:marketplace`로 시작해서 `/` 또는 `/ko`를 연다.
@@ -147,6 +163,9 @@ AI 마켓, 상점 목록(`#browse`), 작업 관리(`#tasks`), 판매자 센터(`
 | 경로 | 인증 | 하는 일 |
 |---|---|---|
 | `GET /shops`, `GET /shops/:slug` | 없음 | 서비스의 `GET /marketplace/shops`와 가게 매니페스트 `GET /s/:slug`를 읽어 검증한 값만 돌려준다. 30초 edge 캐시, IP당 분당 120회 |
+| `GET /briefing` | 없음 | 검증한 시세·시장 심리·GIWA 상태와 공지·공식 블록체인 소식 |
+| `GET /activity` | 없음 | GIWA 탐색기의 최신 거래 최대 50건 중 성공한 테스트 ETH 전송을 집계하고 1분간 캐시 |
+| `POST /watch` | 지갑 또는 패스키 | 관심 코인·알림 설정, 푸시 등록 및 해제, 알림함 조회·읽음·전체 삭제 |
 | `POST /agent` | 없음 | Workers AI로 검색·번역·요약·할 일·이메일 초안·정보 추출. IP당 분당 6회, 작업 후처리는 소유자당 분당 6회, 전체 UTC 하루 180회 |
 | `GET /health` | 없음 | 마지막 예약 점검이 5분 이내에 성공했으면 `{"ok":true}`와 200, 그 외에는 503을 반환한다 |
 | `POST /data` | 없음 | GIWA 블록·가스·계정·거래·최근 1만 블록 입출금 조회. IP당 분당 12회 |

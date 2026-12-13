@@ -63,6 +63,7 @@
 .mk-grid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}
 .mk-product {display:flex;flex-direction:column;min-width:0;padding:0;cursor:pointer;position:relative;overflow:hidden;border-radius:17px;background:#fffefa;border:1px solid #27221622;font:inherit;color:inherit;text-align:left;transition:box-shadow .2s,transform .2s,border-color .2s}
 .mk-product:hover:not(:disabled) {transform:translateY(-3px);box-shadow:0 10px 24px -11px #594f3633;border-color:#bfb9aa}
+.mk-product[data-art=briefing] {--art-bg:#f2ded3}
 .mk-product[data-art=translate] {--art-bg:#e3e6db}
 .mk-product[data-art=summarize] {--art-bg:#f2e6cd}
 .mk-product[data-art=network] {--art-bg:#dce4e7}
@@ -450,3 +451,20 @@
 .mk-task-revoke {--studio-red:var(--red-ink);--studio-metal:var(--ink);--studio-text-3:var(--ink-2)}
 .mk-task-revoke .studio-danger-action {padding:10px 14px;font:570 14px/1.4 var(--sans);border:1px solid #cfa695;border-radius:9px;cursor:pointer}
 .mk-task-revoke .studio-danger-action:disabled {opacity:.6;cursor:default}
+
+@media(max-width:359px){
+    .mk-tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:0 6px;overflow:visible}
+    .mk-tabs a{min-height:36px;justify-content:center}
+}
+.mk-flow {max-width:780px;padding:14px 0}
+.mk-flow a {color:inherit;text-decoration:underline;text-underline-offset:3px}
+.mk-flow h3 {margin:24px 0 8px;font:600 16px/1.4 var(--sans)}
+.mk-flow-history {padding:16px 0 4px;font-size:13px}
+.mk-flow-history svg {display:block;max-width:100%;width:580px;max-height:150px;color:#22604a}
+.mk-flow-history p span:first-child {color:#22604a}
+.mk-flow-history p span:last-child {color:var(--red-ink)}
+.mk-flow-history summary {cursor:pointer;color:var(--ink-2)}
+.mk-flow-row {display:grid;grid-template-columns:1.35fr 1fr 1.1fr;align-items:center;gap:6px;padding:9px 0;border-top:1px solid var(--hair);font:500 13px/1.5 var(--mono)}
+.mk-flow-row>:not(:first-child) {justify-self:end;text-align:right}
+.mk-flow-row small {font:13px var(--sans)}
+@media(max-width:480px){.mk-flow-row{font-size:11px;gap:3px}}

@@ -10,11 +10,12 @@ import {shelfProducts, type Product} from "./agent";
 import {productArtwork, ServiceArt} from "./MarketplaceArt";
 import {MARKET_COPY} from "./copy";
 
-const FREE = ["translate", "summarize", "network", "actions", "email", "extract", "account", "receipt", "flows", "fees"] as const;
+const FREE = ["briefing", "translate", "summarize", "network", "actions", "email", "extract", "account", "receipt", "flows", "fees"] as const;
 export type FreeService = (typeof FREE)[number];
 
 export const SERVICES = {
     ko: {
+        briefing: {name: "크립토 브리핑", description: "시세와 기와 소식을 보고 관심 코인 알림과 매일 브리핑을 설정해요."},
         translate: {name: "한영 번역", description: "한국어와 영어 사이에서 문장의 자연스러운 표현을 찾아요."},
         summarize: {name: "핵심 요약", description: "긴 글을 붙여 넣으면 중요한 내용만 짧게 정리해요."},
         actions: {name:"회의록에서 할 일 찾기", description:"업무 메모에서 할 일과 담당자, 마감일을 정리해요."},
@@ -27,6 +28,7 @@ export const SERVICES = {
         network: {name: "GIWA 네트워크 현황", description: "최신 블록과 트랜잭션 수, 가스 사용량을 바로 확인해요."},
     },
     en: {
+        briefing: {name: "Crypto briefing", description: "Follow prices, GIWA updates and blockchain news. Set alerts and daily briefings."},
         translate: {name: "Korean ↔ English", description: "Translate a message or a passage between Korean and English."},
         summarize: {name: "Text summary", description: "Get the key points from a long article, email or note."},
         actions: {name:"Meeting action items", description:"Turn notes into a checklist with owners and due dates."},
