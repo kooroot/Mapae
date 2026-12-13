@@ -79,13 +79,12 @@ export function Inbox({page, pending, read, more, refresh}: Props) {
         ko = locale === "ko",
         t = copy[locale];
     const {messages, unread, seen} = page;
+    const count = unread >= 100 ? "99+" : unread;
     return (
         <div className="brief-inbox">
             <div className="brief-heading">
                 <div>
-                    <h2>
-                        {ko ? "알림함" : "Inbox"} · {unread >= 100 ? "99+" : unread} {ko ? "개 안 읽음" : "unread"}
-                    </h2>
+                    <h2>{ko ? `알림함 · 안 읽은 알림 ${count}개` : `Inbox · ${count} unread`}</h2>
                     <p>{ko ? "급등락 알림과 매일 브리핑을 30일간 보관합니다." : "Alerts and daily briefings are kept for 30 days."}</p>
                 </div>
                 <div className="mk-buttons">
@@ -126,7 +125,16 @@ export function Inbox({page, pending, read, more, refresh}: Props) {
                         </h3>
                         {id > seen && <small>{ko ? "새 알림" : "New"}</small>}
                         <time dateTime={new Date(created).toISOString()}>
-                            {new Date(created).toLocaleString(ko ? "ko-KR" : "en-GB", {dateStyle: "medium", timeStyle: "short"})}
+                            {item.kind === "daily"
+                                ? new Date(created).toLocaleTimeString("en-GB", {
+                                      timeZone: item.zone,
+                                      hour: "2-digit",
+                                      minute: "2-digit",
+                                      hourCycle: "h23",
+                                  }) +
+                                  " · " +
+                                  item.zone
+                                : new Date(created).toLocaleString(ko ? "ko-KR" : "en-GB", {dateStyle: "medium", timeStyle: "short"})}
                         </time>
                     </header>
                     {item.kind === "daily" ? (

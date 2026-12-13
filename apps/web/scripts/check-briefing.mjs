@@ -7,7 +7,11 @@ export async function checkBriefing(local) {
     assert.match(local, /^http:\/\/127\.0\.0\.1:\d+$/);
     const browser = await chromium.launch();
     try {
-        const context = await browser.newContext({viewport: {width: 375, height: 825}, reducedMotion: "reduce"});
+        const context = await browser.newContext({
+            viewport: {width: 375, height: 825},
+            reducedMotion: "reduce",
+            timezoneId: "Australia/Brisbane",
+        });
         const page = await context.newPage();
         page.setDefaultTimeout(12000);
         const errors = [],
@@ -52,6 +56,33 @@ export async function checkBriefing(local) {
                 return current;
             };
         }, subscription);
+        // The browser is already on the next calendar day. The report retains the zone it was created for.
+        const created = Date.parse("2026-12-13T22:59:00Z");
+        const messages = [
+            {
+                id: 2,
+                created,
+                content: {
+                    kind: "daily",
+                    zone: "UTC",
+                    date: "2026-12-13",
+                    at: created,
+                    news: "off",
+                    coins: [{coin: "BTC", quote: {usd: 100, day: 0.4, hour: 0.1}}],
+                    stories: [],
+                    mood: null,
+                    status: null,
+                    ko: null,
+                    en: null,
+                },
+            },
+            {
+                id: 1,
+                created: created - 60000,
+                content: {kind: "swing", at: created - 60000, coin: "ETH", period: "day", usd: 100, threshold: 5, change: -5},
+            },
+        ];
+        let seen = 0;
         await context.route("**/*", async (route) => {
             const request = route.request(),
                 url = new URL(request.url()),
@@ -65,7 +96,11 @@ export async function checkBriefing(local) {
             if (path === "/api/marketplace/watch") {
                 assert.equal(request.headers()["x-mapae-wallet"], owner);
                 const {action, subscription: received, device, revision} = request.postDataJSON();
-                if (action === "list") return route.fulfill({json: {profile, messages: [], unread: 0, more: false, seen: 0}});
+                if (action === "list") return route.fulfill({json: {profile, messages, unread: seen ? 0 : 2, more: false, seen}});
+                if (action === "read") {
+                    seen = request.postDataJSON().through;
+                    return route.fulfill({json: {ok: true}});
+                }
                 actions.push(action);
                 assert.equal(revision, profile.revision);
                 if (action === "push-key") return route.fulfill({json: {publicKey}});
@@ -122,7 +157,21 @@ export async function checkBriefing(local) {
         await page.getByRole("button", {name: "푸시 끄기"}).click();
         await page.getByRole("button", {name: "이 기기 푸시 켜기"}).waitFor();
         assert.deepEqual(actions, ["push-key", "enable-push", "disable-push"]);
+        await page.locator('.brief-tabs a[href="#briefing/inbox"]').click();
+        const daily = page.locator(".brief-letter").first();
+        await daily
+            .locator("h3")
+            .getByText(/2026-12-13/)
+            .waitFor();
+        assert.equal(await daily.locator("header time").innerText(), "22:59 · UTC");
+        assert.match(await page.locator(".brief-letter").last().innerText(), /ETH.*-5\.00%/);
+        assert.equal(await page.locator('.brief-letter[data-unread="true"]').count(), 2);
+        await page.getByRole("button", {name: "모두 읽음으로 표시"}).click();
+        await page.locator('.brief-letter[data-unread="false"]').first().waitFor();
+        assert.equal(seen, 2);
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
         assert.deepEqual(errors, []);
+        console.log("BRIEFING_INBOX_TIMEZONE_OK");
         console.log("BRIEFING_WEB_PUSH_OK");
     } finally {
         await browser.close();
