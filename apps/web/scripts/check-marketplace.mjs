@@ -52,6 +52,15 @@ export async function checkMarketplace(marketplace, faucet) {
     const staticHosts = new Map([[market, marketplace], [tap, faucet]]);
     const browser = await chromium.launch();
     try {
+        // The ten built-in cards render on the server, before controls can handle input.
+        const initialContext = await browser.newContext({javaScriptEnabled: false, serviceWorkers: "block"});
+        const initial = await initialContext.newPage();
+        await initial.route("**/*", route => route.request().resourceType() === "document" ? route.continue() : route.abort());
+        await initial.goto(marketplace + "/");
+        assert.equal(await initial.locator(".mk-product").count(), 10);
+        assert.equal(await initial.locator(".mkt-workspace :is(input, textarea, select, button):enabled").count(), 0);
+        await initialContext.close();
+        console.log("MARKETPLACE_SSR_CONTROLS_OK");
         for (const ko of [true, false]) {
             const errors = [], requests = [];
             const context = await browser.newContext({
@@ -118,7 +127,8 @@ export async function checkMarketplace(marketplace, faucet) {
             const page = await context.newPage();
             await page.goto(market + (ko ? "/ko" : "/"));
             const cards = page.locator(".mk-product");
-            await cards.nth(4).waitFor();
+            await cards.filter({hasText: item.name}).waitFor();
+            assert.equal(await cards.count(), 12);
             assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
             await page.locator(".mk-filter button").nth(1).click();
             assert.equal(await cards.count(), 10);

@@ -1,4 +1,5 @@
 import {useQueries} from "@tanstack/react-query";
+import {useHydrated} from "@tanstack/react-router";
 import {ArrowUpRight, BadgeCheck, ChevronDown, Search, X} from "lucide-react";
 import {useState} from "react";
 import {toTokenAmount} from "@mapae/shared";
@@ -85,6 +86,7 @@ function amount(row: Entry) {return "free" in row ? 0n : toTokenAmount(row.produ
 
 export function Catalog({data, choose, select}: {data: CatalogData; choose: (service: FreeService) => void; select: (item: Product) => void}) {
     const {locale} = useLocale(), t = COPY[locale], services = SERVICES[locale];
+    const hydrated = useHydrated();
     const [filter, setFilter] = useState<(typeof FILTERS)[number]>("all");
     const [text, setText] = useState("");
     const [sort, setSort] = useState(0);
@@ -102,23 +104,23 @@ export function Catalog({data, choose, select}: {data: CatalogData; choose: (ser
             <div className="mk-heading">
                 <h2 id="service-title">{t.title}</h2>
                 <div className="mk-tools">
-                    <div className="mk-search"><Search size={17} aria-hidden="true" /><input type="text" aria-label={t.search} placeholder={t.search} value={text} onChange={e => setText(e.target.value)} />
+                    <div className="mk-search"><Search size={17} aria-hidden="true" /><input type="text" disabled={!hydrated} aria-label={t.search} placeholder={t.search} value={text} onChange={e => setText(e.target.value)} />
                         {text && <button type="button" aria-label={t.reset} onClick={() => setText("")}><X size={16} /></button>}
                     </div>
-                    <div className="mk-sort"><select aria-label={t.sort} value={sort} onChange={e => setSort(Number(e.target.value))}>
+                    <div className="mk-sort"><select disabled={!hydrated} aria-label={t.sort} value={sort} onChange={e => setSort(Number(e.target.value))}>
                         {t.order.map((label,i) => <option key={label} value={i}>{label}</option>)}
                     </select><ChevronDown size={15} aria-hidden="true" /></div>
                 </div>
             </div>
             <div className="mk-filter" role="group" aria-label={t.filter}>
-                {FILTERS.map(name => <button key={name} type="button" aria-pressed={name === filter} onClick={() => setFilter(name)}>{t.filters[name]}</button>)}
+                {FILTERS.map(name => <button key={name} type="button" disabled={!hydrated} aria-pressed={name === filter} onClick={() => setFilter(name)}>{t.filters[name]}</button>)}
             </div>
             <div className="mk-grid">
                 {visible.map(row => {
                     const product = "product" in row ? row.product : null;
                     const {name, description} = "free" in row ? services[row.free] : row.product.item;
                     const kind = "free" in row ? row.free : productArtwork(row.product);
-                    return <button className="mk-product" type="button" data-art={kind} key={product ? product.shop.slug + "/" + product.item.key : kind}
+                    return <button className="mk-product" type="button" disabled={!hydrated} data-art={kind} key={product ? product.shop.slug + "/" + product.item.key : kind}
                         onClick={() => "free" in row ? choose(row.free) : select(row.product)}>
                         <span className="mk-product-visual"><ServiceArt kind={kind} />
                             {product?.shop.official && product.shop.slug.startsWith("demo-") && <span className="mk-demo">{t.demo}</span>}

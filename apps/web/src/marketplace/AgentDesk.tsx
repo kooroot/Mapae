@@ -1,4 +1,5 @@
 import {ArrowUp, ArrowUpRight, ChartNoAxesCombined, CircleDollarSign, FileText, Languages, LoaderCircle, PencilLine, Sparkles, Square, Trash2, X} from "lucide-react";
+import {useHydrated} from "@tanstack/react-router";
 import {lazy, Suspense, useEffect, useRef, useState} from "react";
 import {MOCK_USDC, toTokenAmount} from "@mapae/shared";
 import {useLocale} from "../lib/locale";
@@ -59,6 +60,7 @@ function ResponseBody({turn, select, task}: {turn: Turn; select: (product: Produ
 
 export function AgentDesk({visible, select, task, budget, setBudget, spent}: {visible: boolean; task: (draft: Draft) => void; select: (product: Product) => void; budget: string; setBudget: (amount: string) => void; spent: bigint}) {
     const {locale} = useLocale(), t = ASSISTANT_COPY[locale];
+    const hydrated = useHydrated();
     const data = useCatalog(visible);
     const [prompt, setPrompt] = useState("");
     const [tool, setTool] = useState<Tool>("ask");
@@ -180,7 +182,7 @@ export function AgentDesk({visible, select, task, budget, setBudget, spent}: {vi
                 </div>}
                 <form className="mk-composer" ref={composer} onSubmit={e => {e.preventDefault(); void submit();}}>
                     {tool !== "ask" && <button type="button" className="mk-tool-label" disabled={busy} onClick={() => setTool("ask")} aria-label={t.newTool}>{t.tools[tool]}<X size={14} /></button>}
-                    <textarea ref={input} value={prompt} readOnly={busy} aria-label={t.input} aria-describedby="mk-privacy" placeholder={t.placeholders[tool]}
+                    <textarea ref={input} disabled={!hydrated} value={prompt} readOnly={busy} aria-label={t.input} aria-describedby="mk-privacy" placeholder={t.placeholders[tool]}
                         rows={2} autoComplete="off" spellCheck={false} onChange={e => {setPrompt(e.target.value); setError("");}} onKeyDown={e => {
                             if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && (tool === "ask" || e.ctrlKey || e.metaKey)) {
                                 e.preventDefault(); void submit();
@@ -188,7 +190,7 @@ export function AgentDesk({visible, select, task, budget, setBudget, spent}: {vi
                         }} />
                     <div className="mk-compose-actions">
                         <label className="mk-budget"><CircleDollarSign size={16} aria-hidden="true" /><span>{t.cap}</span>
-                            <input aria-label={t.cap} inputMode="decimal" autoComplete="off" aria-invalid={!!budgetError} readOnly={busy} value={budget} onChange={e => {setBudget(e.target.value); setError("");}} />{MOCK_USDC.symbol}
+                            <input disabled={!hydrated} aria-label={t.cap} inputMode="decimal" autoComplete="off" aria-invalid={!!budgetError} readOnly={busy} value={budget} onChange={e => {setBudget(e.target.value); setError("");}} />{MOCK_USDC.symbol}
                         </label>
                         {spent === 0n && <span className="mk-currency-note"><span>GIWA Sepolia · </span>{locale === "ko" ? "테스트넷" : "Testnet"}</span>}
                         {spent > 0n && <span className="mk-spent">{t.spent} {units(spent)} · {t.left} {units(remaining)} {MOCK_USDC.symbol}</span>}
@@ -200,7 +202,7 @@ export function AgentDesk({visible, select, task, budget, setBudget, spent}: {vi
                 {(error || budgetError) && <p className="mkt-error" role="alert">{error || budgetError}</p>}
                 <div className="mk-shortcuts">{(Object.keys(TOOLS) as (keyof typeof TOOLS)[]).map(name => {
                     const Icon = TOOLS[name];
-                    return <button key={name} type="button" disabled={busy} onClick={() => choose(name)}><Icon size={15} aria-hidden="true" />{t.tools[name]}</button>;
+                    return <button key={name} type="button" disabled={!hydrated || busy} onClick={() => choose(name)}><Icon size={15} aria-hidden="true" />{t.tools[name]}</button>;
                 })}</div>
                 <p id="mk-privacy" className="mk-privacy">{t.privacy}</p>
             </div>
