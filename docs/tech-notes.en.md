@@ -350,7 +350,8 @@ Activity shows the 80% warning, remaining budget, results, transactions and reas
 
 The wallet signs a grant per item with a recipient, spend limits and expiry. The browser prepares a single-use permission for each 15-minute window.
 The grant salt commits to the schedule, inputs and conditions. The Worker checks the live listing and conditions before dispatching approved purchases in order.
-Private keys stay in the browser. Plans, unused permissions and results are encrypted. An uncertain payment reserves the amount and is never resubmitted.
+When a task is due, the Worker queues its ID. Each consumer checks state and budget again so a duplicate message cannot repeat a payment.
+Tasks continue when the browser closes and skip missed windows. Private keys stay in the browser. Plans, unused permissions and results are encrypted. An uncertain payment reserves the amount and is never resubmitted.
 An in-flight payment may settle after cancellation.
 Before expiry, open **Revoke permissions on chain** on a cancelled task. The owner can revoke each grant
 with a fresh wallet signature even before the first purchase. Optional analysis sends up to 1,800 combined characters of external API content to Workers AI.

@@ -210,7 +210,9 @@ bunx wrangler secret put MARKET_TASK_KEY --env marketplace
 - 지갑으로 등록한 [패스키](https://simplewebauthn.dev/docs/packages/server)는 출처별로 최대 5개다. 전용 세션으로 조회·중지할 수 있다. 패스키를 삭제하면 해당 지갑의 패스키 세션도 종료한다.
 - 브라우저가 상품별 임시 키로 정해진 시각, 수취인, 금액에 한정된 결제별 위임을 만든다. Worker는 서명을 재구성해 검증하고 AES-GCM으로 작업, 사용 전 위임, 실행 결과를 각각 암호화한다. 개인키는 받지 않는다.
 - 마켓과 오락실은 [Cron 트리거](https://developers.cloudflare.com/workers/configuration/cron-triggers/) 하나를 공유한다. 랜딩의 이전 일일 트리거를 제거하는 배포를 먼저 하고 마켓을 배포한다. 일일 정리는 15:17 UTC에 별도로 실행한다.
-- `market_scheduler` 한 행에 마지막 점검 시각을 기록한다. `bun scripts/ops/check.ts`로 마켓과 오락실 상태를 함께 검증한다. 상태가 5분 넘게 갱신되지 않으면 새 예약의 지갑 서명 전에 사용자에게 알린다.
+- [Cloudflare Queues](https://developers.cloudflare.com/queues/configuration/configure-queues/)의 `mapae-market-jobs`를 처음 배포할 때 `apps/web`에서 `bunx wrangler queues create mapae-market-jobs`로 한 번 만든다. 마켓만 `MARKET_JOBS`를 발행하고 읽는다. 작업 메시지는 ID 하나이며 서명, 요청 본문, 지갑 주소를 포함하지 않는다. 메시지마다 별도 Worker가 실행된다.
+- 작업 등록이 끝나면 즉시 실행할 작업 ID를 보낸다. 매분 D1에서 기한이 된 지갑별 첫 작업을 최대 4개까지 찾아 발행한다. 전송에 실패한 ID도 다음 조회에 포함된다. 대기열의 자동 재시도는 끄고 D1의 원자적 선점과 단계별 전송 상태로 중복 실행을 막는다. 작업이 몰리면 실행이 늦어질 수 있다.
+- 별도의 큐 점검 메시지에는 시각만 담는다. 마지막 성공에서 2분을 넘긴 첫 점검 때 발행하고 수신한 Worker가 `market_scheduler` 한 행에 기록한다. [큐 사용량](https://developers.cloudflare.com/queues/platform/pricing/)은 실제 메시지와 점검 메시지를 함께 확인한다. `bun scripts/ops/check.ts`로 마켓과 오락실 상태를 함께 검증한다. 상태가 5분 넘게 갱신되지 않으면 작업 승인 서명을 막는다.
 - [마켓 Cron](https://developers.cloudflare.com/workers/configuration/cron-triggers/)이 매분 만기 작업과 미확정 결제를 확인한다. 실행 창은 15분이며 마지막 1분에는 새 회차를 시작하지 않는다. 시간 단위는 고정 간격이고 최종 만료는 90일 이내다.
 - [D1 배치](https://developers.cloudflare.com/d1/worker-api/d1-database/)로 작업과 결제 단계를 함께 만든다. 전송 직전 조건부 쓰기에서 예산을 예약하고 일회용 위임을 삭제한다. 전송 뒤 응답이 유실되면 같은 서명의 사용 이벤트와 이체만 조회한다. 정산을 확인해도 유실된 판매자 응답은 복원하지 못한다.
 - 지갑별 실행을 직렬화한다. 미확정 정산이 있으면 같은 지갑의 다음 작업은 대기한다. 일시정지해도 시간 창은 연장되지 않는다. 취소는 미사용 위임을 지우고 이미 전송한 거래는 계속 확인한다.

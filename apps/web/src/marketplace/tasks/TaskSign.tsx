@@ -57,10 +57,9 @@ export function TaskSign({
         gcTime: 0,
         refetchOnWindowFocus: false,
     });
-    const scheduled = plan.runs > 1 || plan.start > Date.now();
     const scheduler = useQuery({
         queryKey: ["market-scheduler"],
-        enabled: scheduled && user.wallet,
+        enabled: user.wallet,
         queryFn: () => marketRequest("/health"),
         retry: false,
         gcTime: 0,
@@ -113,8 +112,8 @@ export function TaskSign({
                     </b>
                 </p>
             )}
-            {scheduled && scheduler.isError && <p role="alert" className="mk-warning">
-                {ko ? "예약 실행 상태를 확인할 수 없습니다. 서명하기 전에 다시 확인해 주세요." : "Could not verify scheduled execution. Recheck before signing."}
+            {scheduler.isError && <p role="alert" className="mk-warning">
+                {ko ? "작업 실행 상태를 확인할 수 없습니다. 서명하기 전에 다시 확인해 주세요." : "Could not verify task execution. Recheck before signing."}
                 <button type="button" className="mk-retry" onClick={() => void scheduler.refetch()}>{t.retry}</button>
             </p>}
             {(insufficient || funds.isError) && (
@@ -142,7 +141,7 @@ export function TaskSign({
             <button
                 className="mkt-action mkt-action-primary"
                 type="button"
-                disabled={!!phase || !accepted || (scheduled && !scheduler.isSuccess) || !funds.data || funds.isError || (insufficient && plan.start <= Date.now())}
+                disabled={!!phase || !accepted || !scheduler.isSuccess || !funds.data || funds.isError || (insufficient && plan.start <= Date.now())}
                 onClick={() => void sign()}
             >
                 {phase ? (

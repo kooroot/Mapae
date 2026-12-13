@@ -17,16 +17,18 @@ import {MARKETPLACE_FACILITATOR_URL} from "@mapae/shared/marketplace";
 import {decodeDelegations} from "@metamask/smart-accounts-kit/utils";
 import {encodeAbiParameters, encodeEventTopics, erc20Abi, toHex} from "viem";
 import {generatePrivateKey, privateKeyToAccount} from "viem/accounts";
+import {profileRepository} from "../../arcade/profile/repository";
 import {deployment} from "../../lib/chain-client";
 import {SELLER_ORIGIN} from "../checkout";
 import {marketTestDb} from "../market-test-db";
 import {taskLeaf, taskRoot, typed, validateApprovals} from "./authority";
 import {checkWatch, parseWatch} from "./condition";
 import {parsePlan, WINDOW} from "./plan";
-import {runTask, tick, type Runtime} from "./runner";
-import {createTask, readResult, taskPage} from "./store";
+import {runTask, tick as dispatchDue, type Runtime} from "./runner";
+import {controlTask, createTask, readResult, taskPage} from "./store";
 import {vault} from "./vault";
 
+const tick = (rt: Runtime) => dispatchDue(rt, (id) => runTask(rt, id));
 const {environment} = deployment;
 const manager = environment.DelegationManager;
 const buyer = privateKeyToAccount(generatePrivateKey());
@@ -55,6 +57,7 @@ async function scenario(
     state: ReturnType<typeof marketTestDb>,
     mode: "ok" | "loss" | "changed" | "balance" | "sensitive" | "revoked",
     prices?: (string | number | null)[],
+    cities = ["서울", "부산"],
 ) {
     const {db, repo, sqlite} = state;
     sqlite.run("INSERT INTO market_inputs VALUES (?,?,?,?)", [listing.slug, listing.key, url, '["city"]']);
@@ -63,7 +66,7 @@ async function scenario(
         id: crypto.randomUUID(),
         name: "Reports",
         locale: "ko",
-        budget: String(1.5 * runs),
+        budget: String(0.75 * cities.length * runs),
         start,
         every: runs > 1 ? 60 : 0,
         runs,
@@ -71,7 +74,7 @@ async function scenario(
         keep: "0.5",
         maxGas: 80,
         action: "summarize",
-        items: ["서울", "부산"].map((city) => ({listing, values: {city}})),
+        items: cities.map((city) => ({listing, values: {city}})),
         facilitators: [signer],
     })!;
     const signed = await Promise.all(
@@ -87,7 +90,14 @@ async function scenario(
     );
     const key = await vault("bc".repeat(32));
     await createTask(db, key, buyer.address, plan, await validateApprovals(plan, buyer.address, signed), start);
-    const stats = {signed: 0, inputs: [] as string[], prompts: [] as string[], time: start + 5000};
+    const stats = {
+        signed: 0,
+        receipts: 0,
+        background: [] as Promise<void>[],
+        inputs: [] as string[],
+        prompts: [] as string[],
+        time: start + 5000,
+    };
     let signature = "0x" as `0x${string}`;
     const hash = () => toHex(stats.signed, {size: 32});
     const chain = {
@@ -98,32 +108,44 @@ async function scenario(
             return toHex(mode === "revoked" ? 1 : 0, {size: 32});
         },
         readContract: async ({functionName}: {functionName: string}) =>
-            functionName === "balanceOf" ? (mode === "balance" && stats.signed ? 900000n : 3000000n) : mode === "revoked",
+            functionName === "balanceOf" ? (mode === "balance" && stats.signed ? 900000n : 4000000n) : mode === "revoked",
         getLogs: async () => [],
-        getTransactionReceipt: async () => ({
-            transactionHash: hash(),
-            status: "success",
-            blockNumber: 42n,
-            logs: [
-                {
-                    address: asset,
-                    data: toHex(750000n, {size: 32}),
-                    topics: encodeEventTopics({abi: erc20Abi, eventName: "Transfer", args: {from: payer, to: payTo}}),
-                },
-                {
-                    address: manager,
-                    topics: encodeEventTopics({
-                        abi: [REDEEMED_DELEGATION_EVENT],
-                        eventName: "RedeemedDelegation",
-                        args: {rootDelegator: payer, redeemer: signer},
-                    }),
-                    data: encodeAbiParameters(
-                        [REDEEMED_DELEGATION_EVENT.inputs[2]],
-                        [{delegate: signer, delegator: buyer.address, authority: toHex(42, {size: 32}), caveats: [], signature, salt: 1n}],
-                    ),
-                },
-            ],
-        }),
+        getTransactionReceipt: async () => {
+            stats.receipts++;
+            return {
+                transactionHash: hash(),
+                status: "success",
+                blockNumber: 42n,
+                logs: [
+                    {
+                        address: asset,
+                        data: toHex(750000n, {size: 32}),
+                        topics: encodeEventTopics({abi: erc20Abi, eventName: "Transfer", args: {from: payer, to: payTo}}),
+                    },
+                    {
+                        address: manager,
+                        topics: encodeEventTopics({
+                            abi: [REDEEMED_DELEGATION_EVENT],
+                            eventName: "RedeemedDelegation",
+                            args: {rootDelegator: payer, redeemer: signer},
+                        }),
+                        data: encodeAbiParameters(
+                            [REDEEMED_DELEGATION_EVENT.inputs[2]],
+                            [
+                                {
+                                    delegate: signer,
+                                    delegator: buyer.address,
+                                    authority: toHex(42, {size: 32}),
+                                    caveats: [],
+                                    signature,
+                                    salt: 1n,
+                                },
+                            ],
+                        ),
+                    },
+                ],
+            };
+        },
     } as unknown as Runtime["chain"];
     const rt: Runtime = {
         db,
@@ -139,6 +161,7 @@ async function scenario(
         },
         service: {
             db,
+            defer: (job) => stats.background.push(job),
             base: SELLER_ORIGIN,
             fetcher: async (target, init) => {
                 if (target === MARKETPLACE_FACILITATOR_URL + "/supported")
@@ -156,7 +179,7 @@ async function scenario(
                         items: [{...listing, price: mode === "changed" ? "0.90" : "0.75"}],
                     });
                 const city = new URL(target).searchParams.get("city")!;
-                if (!target.startsWith(url + "?city=") || !["서울", "부산"].includes(city)) throw new Error("unexpected destination");
+                if (!target.startsWith(url + "?city=") || !cities.includes(city)) throw new Error("unexpected destination");
                 stats.inputs.push(city);
                 const authorization = new Headers(init?.headers).get(PAYMENT_SIGNATURE_HEADER);
                 if (!authorization) return Response.json({x402Version: 2, accepts: [offer], resource: {url: target}}, {status: 402});
@@ -290,4 +313,59 @@ test("a temporary listing outage delays only unsent work without consuming the c
     await tick(s.rt);
     expect(s.stats.signed).toBe(2);
     expect((await s.read()).state).toBe("done");
+});
+
+test("a scan publishes only task IDs and overlapping deliveries cannot pay twice", async () => {
+    using state = marketTestDb();
+    const s = await scenario(state, "ok");
+    const id = (await s.read()).plan.id;
+    const queue: string[] = [];
+    const send = async (id: string) => queue.push(id);
+    await dispatchDue(s.rt, send);
+    await dispatchDue(s.rt, send);
+    expect(queue).toEqual([id, id]);
+    expect(s.stats.signed).toBe(0);
+    await Promise.all(queue.map((task) => runTask(s.rt, task)));
+    await Promise.all(s.stats.background);
+    expect(s.stats.signed).toBe(2);
+    expect(s.stats.receipts).toBe(2);
+    expect(state.sqlite.query("SELECT count(confirmed) n, sum(delivered) ok FROM market_sales").get()).toEqual({n: 2, ok: 2});
+});
+
+test("a failed enqueue leaves work due and cancellation wins against a late message", async () => {
+    using state = marketTestDb();
+    const s = await scenario(state, "ok");
+    await expect(
+        dispatchDue(s.rt, async () => {
+            throw new Error("offline");
+        }),
+    ).rejects.toThrow("task_processing_failed");
+    const sent: string[] = [];
+    await dispatchDue(s.rt, async (id) => sent.push(id));
+    expect(sent).toEqual([(await s.read()).plan.id]);
+    await controlTask(s.rt.db, buyer.address, "cancel", sent[0]!, s.rt.now());
+    await runTask(s.rt, sent[0]!);
+    expect(s.stats.signed).toBe(0);
+    expect((await s.read()).state).toBe("cancelled");
+});
+
+test("a four-API job including delivery, settlement and analysis stays within one D1 invocation", async () => {
+    using state = marketTestDb();
+    const s = await scenario(state, "ok", undefined, ["서울", "부산", "인천", "제주"]);
+    let queries = 0;
+    const {prepare} = state.db;
+    const db = {
+        ...state.db,
+        prepare(sql: string) {
+            queries++;
+            return prepare(sql);
+        },
+    };
+    const rt = {...s.rt, db, repo: profileRepository(db), service: {...s.rt.service, db}};
+    await runTask(rt, (await s.read()).plan.id);
+    await Promise.all(s.stats.background);
+    expect(queries).toBeLessThanOrEqual(50);
+    expect(s.stats.receipts).toBe(4);
+    expect(s.stats.prompts).toHaveLength(1);
+    expect((await s.read()).steps.map((step) => step.state)).toEqual(["paid", "paid", "paid", "paid"]);
 });

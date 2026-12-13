@@ -91,18 +91,17 @@ async function readResource(response: Response, max: number): Promise<Uint8Array
 }
 
 /** No Set-Cookie, Location, seller HTML or other active content crosses the origin boundary. */
-export async function relay(service: Service, listing: Listing, signature: string | null, values?: Values): Promise<Response> {
+export async function relay(service: Service, listing: Listing, signature: string | null, values: Values | undefined, source: "checkout" | "task"): Promise<Response> {
     const destination = listing.external ? withValues(listing.url, values) : service.base + resourcePath(listing.slug, listing.key);
     const {db, defer} = service;
-    const tracked = signature && db && defer ? noteSale(db, listing, signature, Date.now()).catch(() => null) : null;
+    const leaf = signature && db ? await noteSale(db, listing, signature, Date.now()).catch(() => null) : null;
     const upstream = await service.fetcher(destination, {
         ...PUBLIC_GET, headers: signature ? {[PAYMENT_SIGNATURE_HEADER]: signature} : {}, signal: AbortSignal.timeout(signature ? 50_000 : 12_000),
     });
-    if (tracked && db && defer) {
-        const receipt = upstream.headers.get(PAYMENT_RESPONSE_HEADER);
-        defer(tracked.then(async leaf => {
-            if (leaf) await deliveryStatus(db, leaf, upstream.ok, receipt, service.rpcUrl);
-        }).catch(() => { /* The payment does not depend on analytics. */ }));
+    if (leaf && db && defer) {
+        // Scheduled charges reconcile this same receipt in settle(), including lost responses.
+        const receipt = source === "checkout" ? upstream.headers.get(PAYMENT_RESPONSE_HEADER) : null;
+        defer(deliveryStatus(db, leaf, upstream.ok, receipt, service.rpcUrl).catch(() => {}));
     }
     const headers = new Headers(json({}).headers);
     const headerName = signature ? PAYMENT_RESPONSE_HEADER : PAYMENT_REQUIRED_HEADER;
@@ -135,7 +134,7 @@ async function diagnose(request: Request, service: Service): Promise<Response> {
     if (!listing || !sameListing(listing, expected)) return json({ok:false, stage:"listing", code:"LISTING_CHANGED"});
     const facilitators = await readFacilitators(service).catch(() => null);
     if (!facilitators) return json({ok:false, stage:"facilitator", code:"NO_SIGNERS"});
-    const response = await relay(service, listing, null, values).catch(() => null);
+    const response = await relay(service, listing, null, values, "checkout").catch(() => null);
     if (!response) return json({ok:false, stage:"resource", code:"SELLER_UNAVAILABLE"});
     const status = response.status;
     const maxAmount = parseListingPrice(listing.price)!;
@@ -168,5 +167,5 @@ export async function marketplaceCheckout(request: Request, route: "quote" | "pu
     if (!listing || !sameListing(expected, listing)) return error("listing_changed", 409);
     const values = parseValues(listing.fields ?? [], input.values);
     if (!values) return error("invalid_request", 400);
-    return relay(service, listing, signature, values);
+    return relay(service, listing, signature, values, "checkout");
 }

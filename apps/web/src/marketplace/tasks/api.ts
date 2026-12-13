@@ -7,7 +7,7 @@ import {validateApprovals} from "./authority";
 import {inHorizon, MAX_PAYMENTS, MINUTE, parsePlan, taskId} from "./plan";
 import {listed, runTask, tick, type Runtime} from "./runner";
 import {controlTask, createTask, existingTask, expireTasks, readResult, taskPage} from "./store";
-import {markTick} from "./scheduler";
+import {markTick, recentTick} from "./scheduler";
 import {revokeTaskGrant} from "./revoke-api";
 import {vault} from "./vault";
 
@@ -58,7 +58,7 @@ export async function taskApi(
         return revokeTaskGrant(rt, owner, input);
     }
     if (action === "create") {
-        if (!deps.defer) return error("unavailable", 503);
+        if (!deps.jobs || !deps.defer) return error("unavailable", 503);
         if (!(await deps.repo.rateLimit(`market-create:${owner}:${minute}`, until, 4))) return limited(until, now);
         const plan = parsePlan(input.plan);
         if (!plan || !inHorizon(plan, now)) return error("invalid_request", 400);
@@ -73,7 +73,16 @@ export async function taskApi(
             if (await existing()) return json({id: plan.id});
             throw cause;
         }
-        if (plan.start <= rt.now()) deps.defer(runTask(rt, plan.id).catch(() => { throw new Error("task_processing_failed"); }));
+        // The D1 row stays due if delivery fails. The next scan can safely dispatch its ID again.
+        if (plan.start <= rt.now())
+            deps.defer(
+                deps.jobs.send(plan.id).then(
+                    () => {},
+                    () => {
+                        throw new Error("task_dispatch_failed");
+                    },
+                ),
+            );
         return json({id: plan.id}, 201);
     }
     if (action === "stop-all" || (taskId(id) && (action === "pause" || action === "cancel" || action === "resume"))) {
@@ -84,10 +93,37 @@ export async function taskApi(
     return error("invalid_request", 400);
 }
 
+function background(deps: MarketplaceApiDependencies) {
+    return runtime(deps, {
+        base: SELLER_ORIGIN,
+        db: deps.db,
+        rpcUrl: deps.rpcUrl,
+        defer: deps.defer,
+        fetcher: deps.fetcher ?? ((url, init) => fetch(url, init)),
+    });
+}
+
 export async function scheduledMarket(deps: MarketplaceApiDependencies, at: number) {
-    const service: Service = {base: SELLER_ORIGIN, db: deps.db, rpcUrl: deps.rpcUrl, defer: deps.defer, fetcher: (url, init) => fetch(url, init)};
-    const rt = await runtime(deps, service);
+    const {jobs} = deps;
+    if (!jobs) throw new Error("missing_task_queue");
+    const rt = await background(deps);
     if (new Date(at).getUTCMinutes() === 17) await expireTasks(rt.db, rt.now());
-    await tick(rt);
-    await markTick(rt.db,at);
+    await tick(rt, (id) => jobs.send(id));
+    // The consumer, not the producer, confirms end-to-end availability even on idle days.
+    if (!(await recentTick(rt.db, at, 2 * MINUTE))) await jobs.send(at);
+}
+
+export async function consumeMarket(deps: MarketplaceApiDependencies, message: unknown) {
+    const rt = await background(deps);
+    if (typeof message === "number" && Number.isSafeInteger(message) && message > 0 && message <= rt.now()) {
+        await markTick(rt.db, message);
+        return;
+    }
+    if (!taskId(message)) throw new Error("invalid_task_message");
+    // D1 checks the lease, owner, state and due time again on every delivery.
+    try {
+        await runTask(rt, message);
+    } catch {
+        throw new Error("task_processing_failed");
+    }
 }

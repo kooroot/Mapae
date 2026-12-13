@@ -4,7 +4,8 @@ import {generatePrivateKey, privateKeyToAccount} from "viem/accounts";
 import {MOCK_USDC, GIWA_SEPOLIA_CAIP2} from "@mapae/shared";
 import {MARKETPLACE_FACILITATOR_URL} from "@mapae/shared/marketplace";
 import {marketplaceApi, MARKETPLACE_ORIGIN, MARKET_SITE} from "./api";
-import {markTick} from "./tasks/scheduler";
+import {markTick, recentTick} from "./tasks/scheduler";
+import {consumeMarket, scheduledMarket} from "./tasks/api";
 import {marketReader} from "./service";
 import {marketTestDb} from "./market-test-db";
 import {tokenHash} from "../lib/siwe-session";
@@ -150,22 +151,26 @@ test("passkey sessions allow personal reads only, wallet-only changes and cross-
 
 test("scheduler health exposes one bit and expires after five minutes without a completed tick", async () => {
     using state = marketTestDb();
-    const {db,repo,sqlite} = state;
-    const health = (now:number) => marketplaceApi(new Request(MARKETPLACE_ORIGIN + "/api/marketplace/health"),{
-        repo,db,now,taskKey:"03".repeat(32),
-    });
+    const {db, repo, sqlite} = state;
+    const health = (now: number) =>
+        marketplaceApi(new Request(MARKETPLACE_ORIGIN + "/api/marketplace/health"), {
+            repo,
+            db,
+            now,
+            taskKey: "03".repeat(32),
+        });
     const at = 1780000000000;
     expect((await health(at)).status).toBe(503);
-    await markTick(db,at);
-    await markTick(db,at-60000);
-    expect((await health(at-1)).status).toBe(503);
-    const ok = await health(at+300000);
+    await markTick(db, at);
+    await markTick(db, at - 60000);
+    expect((await health(at - 1)).status).toBe(503);
+    const ok = await health(at + 300000);
     expect(ok.status).toBe(200);
-    expect(await ok.json()).toEqual({ok:true});
-    const stale = await health(at+300001);
+    expect(await ok.json()).toEqual({ok: true});
+    const stale = await health(at + 300001);
     expect(stale.status).toBe(503);
-    expect(await stale.json()).toEqual({ok:false});
-    expect(sqlite.query("SELECT count(*) n FROM market_scheduler").get()).toEqual({n:1});
+    expect(await stale.json()).toEqual({ok: false});
+    expect(sqlite.query("SELECT count(*) n FROM market_scheduler").get()).toEqual({n: 1});
 });
 
 test("the dedicated GIWA reader selects the configured endpoint and refuses insecure remote URLs", () => {
@@ -173,4 +178,34 @@ test("the dedicated GIWA reader selects the configured endpoint and refuses inse
     expect(marketReader(privateUrl).transport.url).toBe(privateUrl);
     expect(() => marketReader("http://rpc.example.com")).toThrow();
     expect(() => marketReader("https://me@rpc.example.com")).toThrow();
+});
+
+test("an idle scheduler proves delivery through the consumer without logging each tick", async () => {
+    using state = marketTestDb();
+    const messages: (number | string)[] = [];
+    const deps = {
+        repo: state.repo,
+        db: state.db,
+        taskKey: "cd".repeat(32),
+        now,
+        jobs: {
+            send: async (body: string | number) => {
+                messages.push(body);
+            },
+        },
+    };
+    await scheduledMarket(deps, now);
+    expect(messages).toEqual([now]);
+    expect(await recentTick(state.db, now)).toBe(false);
+    await consumeMarket(deps, messages[0]);
+    expect(await recentTick(state.db, now)).toBe(true);
+    await scheduledMarket(deps, now + 60_000);
+    await scheduledMarket(deps, now + 120_000);
+    expect(messages).toHaveLength(1);
+    await scheduledMarket(deps, now + 180_000);
+    expect(messages).toEqual([now, now + 180_000]);
+    for (const input of [null, {id: "no"}, "bad", now + 1, 0])
+        await expect(consumeMarket(deps, input)).rejects.toThrow("invalid_task_message");
+    await consumeMarket(deps, crypto.randomUUID());
+    expect(await recentTick(state.db, now + 300_001)).toBe(false);
 });

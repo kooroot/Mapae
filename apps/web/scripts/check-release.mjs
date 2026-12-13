@@ -112,8 +112,13 @@ try {
             await runAt(17);
             assert.equal((await fetch(health)).status, 200);
             assert.equal((await fetch(origin + "/cdn-cgi/local/scheduled?cron=*+*+*+*+*")).status, 200);
-            assert.equal((await fetch(scheduler)).status, 200);
-            console.log("LOCAL_SHARED_CRON_OK");
+            // The queue must actually deliver its probe before the scheduler is healthy.
+            const until = Date.now() + 15_000;
+            while ((await fetch(scheduler)).status !== 200) {
+                if (Date.now() > until) throw new Error("Marketplace queue did not acknowledge the cron probe");
+                await new Promise(resolve => setTimeout(resolve, 150));
+            }
+            console.log("LOCAL_SHARED_CRON_QUEUE_OK");
             const network = await fetch(origin + "/api/marketplace/data", {
                 method: "POST", headers: {"Content-Type": "application/json", Origin: "https://marketplace.mapae.io"},
                 body: JSON.stringify({tool: "network"}),

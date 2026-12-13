@@ -75,6 +75,16 @@
         "marketplace": {
             "name": "mapae-marketplace",
             "triggers": {"crons": ["* * * * *"]},
+            "queues": {
+                "producers": [{"binding": "MARKET_JOBS", "queue": "mapae-market-jobs"}],
+                "consumers": [{
+                    "queue": "mapae-market-jobs",
+                    "max_batch_size": 1,
+                    "max_batch_timeout": 1,
+                    "max_concurrency": 4,
+                    "max_retries": 0
+                }]
+            },
             "ai": {"binding": "AI", "remote": true},
             "assets": {"binding": "ASSETS"},
             "workers_dev": false,

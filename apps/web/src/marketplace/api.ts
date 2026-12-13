@@ -66,6 +66,7 @@ export type MarketplaceApiDependencies = {
     repo: ProfileRepository;
     db?: MarketDb;
     taskKey?: string;
+    jobs?: {send(message: string | number): Promise<unknown>};
     rpcUrl?: string;
     defer?: (job: Promise<void>) => void;
     serviceToken?: string;

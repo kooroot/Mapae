@@ -10,7 +10,7 @@ import {rankingApi} from "./arcade/ranking/api";
 import {shareApi} from "./arcade/share/api";
 import {faucetApi} from "./faucet/api";
 import {marketplaceApi} from "./marketplace/api";
-import type {ExecutionContext, ScheduledController} from "@cloudflare/workers-types";
+import type {ExecutionContext, MessageBatch, ScheduledController} from "@cloudflare/workers-types";
 import {
     createStartHandler,
     defaultStreamHandler,
@@ -79,7 +79,8 @@ const entry = createServerEntry({fetch: (request, options) => {
     // Every surface routes it; only the marketplace origin (or a loopback dev server) is answered.
     if (path.startsWith("/api/marketplace/")) return marketplaceApi(request, {
         repo: profileRepository(env.ARCADE_DB), development: import.meta.env.DEV, cache: caches.open("mapae-marketplace"),
-        db: env.ARCADE_DB, taskKey: env.MARKET_TASK_KEY, rpcUrl: env.GIWA_SEPOLIA_RPC_URL, defer: job => waitUntil(job), ai: env.AI, serviceToken: env.MARKETPLACE_SERVICE_TOKEN, devUpstream: env.MARKETPLACE_DEV_UPSTREAM,
+        db: env.ARCADE_DB, taskKey: env.MARKET_TASK_KEY, jobs: env.MARKET_JOBS, rpcUrl: env.GIWA_SEPOLIA_RPC_URL,
+        defer: job => waitUntil(job), ai: env.AI, serviceToken: env.MARKETPLACE_SERVICE_TOKEN, devUpstream: env.MARKETPLACE_DEV_UPSTREAM,
     });
     if (path.startsWith("/api/arcade/profile")) {
         const profiles = profileRepository(env.ARCADE_DB);
@@ -93,16 +94,28 @@ const entry = createServerEntry({fetch: (request, options) => {
     return path.startsWith("/api/arcade/") ? arcadeProductionApi(request) : start(request, options);
 }});
 
-export default {...entry, scheduled(event: ScheduledController, _bindings: unknown, context: ExecutionContext) {
-    // One trigger for the shared database. These independent jobs must not block each other.
-    if (siteSurface === "marketplace") {
+function marketJobs(context: ExecutionContext) {
+    return {
+        db: env.ARCADE_DB, repo: profileRepository(env.ARCADE_DB), ai: env.AI, taskKey: env.MARKET_TASK_KEY,
+        jobs: env.MARKET_JOBS, rpcUrl: env.GIWA_SEPOLIA_RPC_URL, defer: (job: Promise<void>) => context.waitUntil(job),
+    };
+}
+
+export default {
+    ...entry,
+    scheduled(event: ScheduledController, _bindings: unknown, context: ExecutionContext) {
+        if (siteSurface !== "marketplace") return;
+        // One trigger for the shared database. These independent jobs must not block each other.
         const clock = new Date(event.scheduledTime);
         if (clock.getUTCHours() === 15 && clock.getUTCMinutes() === 17) {
             context.waitUntil(engagementRepository(env.ARCADE_DB).cleanup(Date.now()));
         }
-        context.waitUntil(import("./marketplace/tasks/api").then(({scheduledMarket}) => scheduledMarket({
-            db: env.ARCADE_DB, repo: profileRepository(env.ARCADE_DB), ai: env.AI, taskKey: env.MARKET_TASK_KEY,
-            rpcUrl: env.GIWA_SEPOLIA_RPC_URL, defer: job => context.waitUntil(job),
-        }, event.scheduledTime)));
-    }
-}};
+        context.waitUntil(import("./marketplace/tasks/api").then(({scheduledMarket}) =>
+            scheduledMarket(marketJobs(context), event.scheduledTime)));
+    },
+    async queue(batch: MessageBatch<unknown>, _bindings: unknown, context: ExecutionContext) {
+        if (siteSurface !== "marketplace" || batch.messages.length !== 1) throw new Error("invalid_task_batch");
+        const {consumeMarket} = await import("./marketplace/tasks/api");
+        await consumeMarket(marketJobs(context), batch.messages[0]!.body);
+    },
+};

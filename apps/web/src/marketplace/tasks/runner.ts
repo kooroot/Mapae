@@ -91,7 +91,7 @@ async function pay(rt: Runtime, plan: Plan, task: TaskRow, step: StepRow) {
             if (!(await reserve(rt.db, task, step.pos, block.number, rt.now()))) throw new Error("cancelled");
             sent = true;
         }
-        return relay(rt.service, listing, signature, values);
+        return relay(rt.service, listing, signature, values, "task");
     }) as typeof fetch);
     if (!sent || !result.transaction) return false;
     const receipt = await rt.chain.getTransactionReceipt({hash: result.transaction});
@@ -275,7 +275,8 @@ export async function recover(rt: Runtime, step: StepRow) {
         .run();
 }
 
-export async function tick(rt: Runtime) {
+/** A scan and each due job run in independent Worker invocations. Only opaque task IDs are dispatched. */
+export async function tick(rt: Runtime, dispatch: (id: string) => Promise<unknown>) {
     const now = rt.now(),
         {db} = rt;
     const pending = (
@@ -299,6 +300,6 @@ export async function tick(rt: Runtime) {
             .bind(now, now, now)
             .all<{id: string}>()
     ).results;
-    const jobs = [...pending.map((s) => recover(rt, s)), ...tasks.map((t) => runTask(rt, t.id))];
+    const jobs = [...pending.map((s) => recover(rt, s)), ...tasks.map((t) => dispatch(t.id))];
     if ((await Promise.allSettled(jobs)).some((r) => r.status === "rejected")) throw new Error("task_processing_failed");
 }
