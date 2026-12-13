@@ -13,6 +13,7 @@ const seen = [];
 const server = createServer(async (req, res) => {
     assert.equal(req.headers.cookie, undefined);
     assert.equal(req.headers.authorization, undefined);
+    assert.ok(req.headers["user-agent"] && !req.headers["user-agent"].startsWith("Python-urllib/"));
     const path = req.url.slice(api.length);
     seen.push(path);
     let body = "";

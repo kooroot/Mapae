@@ -4,9 +4,17 @@ import {publicClient} from "../lib/chain-client";
 import type {MarketDb} from "./passkey-api";
 // The dedicated endpoint is a Worker secret. Only local tests and development use the public client.
 export function marketReader(rpcUrl?: string) {
-    return rpcUrl ? createPublicClient({chain:giwaSepolia, transport:http(parseNodeRpcUrl(rpcUrl), {
-        retryCount:2, retryDelay:200, timeout:5000, fetchOptions:{redirect:"error"},
-    })}) : publicClient;
+    if (!rpcUrl) return publicClient;
+    return createPublicClient({
+        chain: giwaSepolia,
+        transport: http(parseNodeRpcUrl(rpcUrl), {
+            retryCount: 2,
+            retryDelay: 200,
+            timeout: 5000,
+            // workerd supports manual redirects. viem rejects every non-2xx response.
+            fetchOptions: {redirect: "manual"},
+        }),
+    });
 }
 
 export type Service = {db?: MarketDb; rpcUrl?: string; defer?: (job: Promise<void>) => void; base: string; fetcher: (url: string, init?: RequestInit) => Promise<Response>};

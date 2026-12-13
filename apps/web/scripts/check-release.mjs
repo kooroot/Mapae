@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import {execFileSync, spawn} from "node:child_process";
 import {cpSync, existsSync, mkdtempSync, readFileSync, rmSync} from "node:fs";
+import {createServer} from "node:http";
 import {tmpdir} from "node:os";
 import {join, resolve} from "node:path";
 import {stripVTControlCharacters} from "node:util";
@@ -21,6 +22,17 @@ const env = {
 };
 const run = (command, args, cwd = web) => execFileSync(command, args, {cwd, env, stdio: "inherit"});
 const workers = new Set();
+// Exercise the production RPC transport in workerd. The mock answers read-only requests on loopback.
+const rpc = createServer(async (req, res) => {
+    let body = "";
+    for await (const chunk of req) body += chunk;
+    const {method, id} = JSON.parse(body);
+    assert.ok(["eth_chainId", "eth_getBlockByNumber"].includes(method));
+    const result = method === "eth_chainId" ? "0x" + (91342).toString(16)
+        : {number: "0x2a", timestamp: "0x6553f100", gasLimit: "0x64", gasUsed: "0x19", transactions: []};
+    res.setHeader("Content-Type", "application/json");
+    res.end(JSON.stringify({jsonrpc: "2.0", id, result}));
+});
 function stopWorkers() {
     for (const child of workers) {
         try {process.kill(-child.pid, "SIGTERM");} catch (e) {if (e.code !== "ESRCH") throw e;}
@@ -32,7 +44,8 @@ for (const signal of ["SIGTERM", "SIGINT"]) process.once(signal, () => {stopWork
 async function preview(config, state, site) {
     const args = ["dev", "--config", config, "--local", "--ip", "127.0.0.1", "--port", "0", "--inspector-port", "0", "--persist-to", state];
     if (site === "marketplace") args.push("--host", "marketplace.mapae.io", "--upstream-protocol", "https",
-        "--var", "MARKET_TASK_KEY:" + "01".repeat(32));
+        "--var", "MARKET_TASK_KEY:" + "01".repeat(32),
+        "--var", "GIWA_SEPOLIA_RPC_URL:http://127.0.0.1:" + rpc.address().port);
     const child = spawn(wrangler, args, {cwd: temp, env, detached: true, stdio: ["ignore", "pipe", "pipe"]});
     workers.add(child);
     let log = "";
@@ -50,6 +63,7 @@ async function preview(config, state, site) {
 }
 
 try {
+    await new Promise(resolve => rpc.listen(0, "127.0.0.1", resolve));
     run(process.execPath, ["scripts/check-sdk.mjs"]);
     let landing, marketplace;
     for (const site of ["landing", "app", "marketplace", "faucet"]) {
@@ -100,6 +114,15 @@ try {
             assert.equal((await fetch(origin + "/cdn-cgi/local/scheduled?cron=*+*+*+*+*")).status, 200);
             assert.equal((await fetch(scheduler)).status, 200);
             console.log("LOCAL_SHARED_CRON_OK");
+            const network = await fetch(origin + "/api/marketplace/data", {
+                method: "POST", headers: {"Content-Type": "application/json", Origin: "https://marketplace.mapae.io"},
+                body: JSON.stringify({tool: "network"}),
+            });
+            assert.equal(network.status, 200, "Marketplace GIWA read failed in workerd");
+            assert.deepEqual(await network.json(), {
+                block: "42", timestamp: 1700000000000, chainId: 91342, tool: "network", transactions: 0, gas: 25,
+            });
+            console.log("LOCAL_MARKET_RPC_OK");
             await checkPasskeys(origin);
         }
         if (site === "faucet") {
@@ -113,5 +136,7 @@ try {
     run(process.execPath, ["check-site.mjs", book], docs);
 } finally {
     stopWorkers();
+    rpc.close();
+    rpc.closeAllConnections();
     rmSync(temp, {recursive: true, force: true});
 }

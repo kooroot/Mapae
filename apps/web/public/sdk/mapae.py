@@ -27,7 +27,7 @@ def _name(value: str) -> str:
 
 
 def _request(path: str, data: dict | None = None) -> dict:
-    request = Request(_API + path, headers={"Accept": "application/json"})
+    request = Request(_API + path, headers={"Accept": "application/json", "User-Agent": "Mapae-Python/1.0"})
     if data is not None:
         request.add_header("Origin", _ORIGIN)
         request.add_header("Content-Type", "application/json")
