@@ -137,6 +137,7 @@ export interface GrantDraft {
     agentName: string;
     delegate: string;
     amount: string;
+    total: string;
     periodSeconds: string;
     expirySeconds: string;
     recipientMode: "any" | "fixed";
@@ -147,6 +148,7 @@ export type ValidGrantDraft = {
     agentName: string;
     delegate: Address;
     periodAmount: bigint;
+    lifetimeTotalAmount?: bigint;
     periodDurationSeconds: number;
     expiresAfterSeconds: number;
     recipient?: Address;
@@ -275,6 +277,19 @@ export function validateGrantDraft(draft: GrantDraft, locale: Locale = "en"): Gr
         };
     }
 
+    let lifetimeTotalAmount: bigint | undefined;
+    if (draft.total.trim()) {
+        try { lifetimeTotalAmount = toTokenAmount(draft.total); }
+        catch { return {kind: "invalid", field: "total", reason: m.amountInvalid}; }
+        const maximum = periodAmount * BigInt(Math.ceil(expiresAfterSeconds / periodDurationSeconds));
+        if (lifetimeTotalAmount > maxUint256) return {kind: "invalid", field: "total", reason: m.amountOverflow};
+        if (lifetimeTotalAmount < periodAmount || lifetimeTotalAmount >= maximum) {
+            return {kind: "invalid", field: "total", reason: locale === "ko"
+                ? "총한도는 한 주기 한도 이상이고, 모든 주기 한도의 합보다 작아야 합니다. 한 주기만 허용할 때는 비워 두세요."
+                : "Enter at least one period’s cap and less than all periods combined. Leave blank for a single period."};
+        }
+    }
+
     let recipient: Address | undefined;
     if (draft.recipientMode === "fixed") {
         if (!isAddress(draft.recipient.trim())) {
@@ -307,6 +322,7 @@ export function validateGrantDraft(draft: GrantDraft, locale: Locale = "en"): Gr
             agentName,
             delegate: getAddress(draft.delegate.trim()),
             periodAmount,
+            lifetimeTotalAmount,
             periodDurationSeconds,
             expiresAfterSeconds,
             recipient,

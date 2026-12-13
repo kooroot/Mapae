@@ -1,19 +1,22 @@
 import {isSignedRootContext} from "@mapae/delegation/delegation-abi";
-import {assertErc7710Offer} from "@mapae/delegation/payment-client";
+import {assertErc7710Offer, inspectDelegatedOffer} from "@mapae/delegation/payment-client";
 import {isPermissionContext} from "@mapae/delegation/config";
 import {decodePaymentHeader, GIWA_SEPOLIA_CAIP2, MOCK_USDC, PAYMENT_REQUIRED_HEADER, PAYMENT_RESPONSE_HEADER, PAYMENT_SIGNATURE_HEADER, readPaymentIdentifier, X402_VERSION} from "@mapae/shared";
 import {MARKETPLACE_FACILITATOR_URL, parseListingAddress, parseListingPrice} from "@mapae/shared/marketplace";
 import {getAddress} from "viem";
+import {deployment} from "../lib/chain-client";
 import {body, error, json, object} from "../lib/siwe-session";
 import {parseFacilitators, parseListing, productRef, RESOURCE_BYTES, sameListing, SELLER_ORIGIN, type Listing, type ProductRef} from "./checkout";
 import {parseShelf, resourcePath} from "./contract";
+import {parseFields, parseValues, withValues, type Values} from "./inputs";
+import {noteSale, deliveryStatus} from "./sales";
 import {boundedJson, type Service} from "./service";
 
 const PUBLIC_GET = {method: "GET", redirect: "manual", credentials: "omit", cache: "no-store"} as const;
 const PUBLIC_JSON = () => ({...PUBLIC_GET, headers: {Accept: "application/json"}, signal: AbortSignal.timeout(8000)});
 
 /** Resolve again before both legs of x402. Never fetch a URL supplied by the browser or the AI. */
-async function currentListing(service: Service, ref: ProductRef): Promise<Listing | null> {
+export async function currentListing(service: Service, ref: ProductRef): Promise<Listing | null> {
     const response = await service.fetcher(`${service.base}/s/${ref.slug}`, PUBLIC_JSON());
     if (response.status !== 200) {await response.body?.cancel(); return null;}
     const data = await boundedJson(response);
@@ -25,13 +28,17 @@ async function currentListing(service: Service, ref: ProductRef): Promise<Listin
     const item = found[0], external = shelf.kind === "external";
     const canonical = SELLER_ORIGIN + resourcePath(ref.slug, ref.key);
     if (!external && item.url !== canonical && item.url !== service.base + resourcePath(ref.slug, ref.key)) return null;
+    const configured = external && service.db ? await service.db.prepare("SELECT fields FROM market_inputs WHERE slug = ? AND item = ? AND url = ?")
+        .bind(ref.slug, ref.key, item.url).first<{fields: string}>() : null;
+    const fields = configured ? parseFields(JSON.parse(configured.fields)) : [];
+    if (!fields) return null;
     return parseListing({
-        ...ref, shop: shelf.name, name: item.name, description: item.description, price: item.price, external,
+        slug: ref.slug, key: ref.key, fields, shop: shelf.name, name: item.name, description: item.description, price: item.price, external,
         url: external ? item.url : canonical, payTo: external ? item.payTo : data.payTo,
     });
 }
 
-async function readFacilitators(service: Service) {
+export async function readFacilitators(service: Service) {
     const response = await service.fetcher(`${MARKETPLACE_FACILITATOR_URL}/supported`, PUBLIC_JSON());
     if (response.status !== 200) {await response.body?.cancel(); return null;}
     const value = await boundedJson(response, 32 * 1024);
@@ -84,11 +91,19 @@ async function readResource(response: Response, max: number): Promise<Uint8Array
 }
 
 /** No Set-Cookie, Location, seller HTML or other active content crosses the origin boundary. */
-async function relay(service: Service, listing: Listing, signature: string | null): Promise<Response> {
-    const destination = listing.external ? listing.url : service.base + resourcePath(listing.slug, listing.key);
+export async function relay(service: Service, listing: Listing, signature: string | null, values?: Values): Promise<Response> {
+    const destination = listing.external ? withValues(listing.url, values) : service.base + resourcePath(listing.slug, listing.key);
+    const {db, defer} = service;
+    const tracked = signature && db && defer ? noteSale(db, listing, signature, Date.now()).catch(() => null) : null;
     const upstream = await service.fetcher(destination, {
         ...PUBLIC_GET, headers: signature ? {[PAYMENT_SIGNATURE_HEADER]: signature} : {}, signal: AbortSignal.timeout(signature ? 50_000 : 12_000),
     });
+    if (tracked && db && defer) {
+        const receipt = upstream.headers.get(PAYMENT_RESPONSE_HEADER);
+        defer(tracked.then(async leaf => {
+            if (leaf) await deliveryStatus(db, leaf, upstream.ok, receipt);
+        }).catch(() => { /* The payment does not depend on analytics. */ }));
+    }
     const headers = new Headers(json({}).headers);
     const headerName = signature ? PAYMENT_RESPONSE_HEADER : PAYMENT_REQUIRED_HEADER;
     const header = upstream.headers.get(headerName);
@@ -108,10 +123,37 @@ async function relay(service: Service, listing: Listing, signature: string | nul
     return new Response(await readResource(upstream, RESOURCE_BYTES), {status: 200, headers});
 }
 
-export async function marketplaceCheckout(request: Request, route: "quote" | "purchase" | "bootstrap", service: Service): Promise<Response> {
+/** Only anonymous GETs, through the same listing resolution, transport and 402 parser as checkout. */
+async function diagnose(request: Request, service: Service): Promise<Response> {
+    const raw = await body(request, 12 * 1024);
+    if (!object(raw) || Object.keys(raw).length !== 2 || !Object.hasOwn(raw, "values")) return error("invalid_request", 400);
+    const expected = parseListing(raw.listing);
+    if (!expected) return error("invalid_request", 400);
+    const values = parseValues(expected.fields ?? [], raw.values);
+    if (!values) return error("invalid_request", 400);
+    const listing = await currentListing(service, expected).catch(() => null);
+    if (!listing || !sameListing(listing, expected)) return json({ok:false, stage:"listing", code:"LISTING_CHANGED"});
+    const facilitators = await readFacilitators(service).catch(() => null);
+    if (!facilitators) return json({ok:false, stage:"facilitator", code:"NO_SIGNERS"});
+    const response = await relay(service, listing, null, values).catch(() => null);
+    if (!response) return json({ok:false, stage:"resource", code:"SELLER_UNAVAILABLE"});
+    const status = response.status;
+    const maxAmount = parseListingPrice(listing.price)!;
+    const result = await inspectDelegatedOffer(response, {
+        delegationManager: deployment.environment.DelegationManager, trustedFacilitators: facilitators,
+        expected: {payTo: listing.payTo, maxAmount}, maxResourceBytes: RESOURCE_BYTES,
+    });
+    if (!result.ok) return json({ok:false, stage:status === 402 ? "offer" : "resource", code:result.code, status});
+    if (BigInt(result.accepted.amount) !== maxAmount) return json({ok:false, stage:"offer", code:"OFFER_MISMATCH", status});
+    return json({ok:true, stage:"offer", status, signers:facilitators.length, network:GIWA_SEPOLIA_CAIP2,
+        asset:MOCK_USDC.address, amount:result.accepted.amount, payTo:listing.payTo, scheme:result.accepted.scheme});
+}
+
+export async function marketplaceCheckout(request: Request, route: "quote" | "purchase" | "bootstrap" | "diagnose", service: Service): Promise<Response> {
     if (route === "bootstrap") return bootstrap(request, service);
+    if (route === "diagnose") return diagnose(request, service);
     const input = await body(request, route === "quote" ? 512 : 120 * 1024);
-    if (!object(input) || Object.keys(input).length !== 2) return error("invalid_request", 400);
+    if (!object(input) || Object.keys(input).length !== (route === "purchase" && Object.hasOwn(input, "values") ? 3 : 2)) return error("invalid_request", 400);
     if (route === "quote") {
         const ref = productRef(input);
         if (!ref) return error("invalid_request", 400);
@@ -124,5 +166,7 @@ export async function marketplaceCheckout(request: Request, route: "quote" | "pu
     if (!expected || (signature !== null && !matchesSignature(signature, expected))) return error("invalid_request", 400);
     const listing = await currentListing(service, expected);
     if (!listing || !sameListing(expected, listing)) return error("listing_changed", 409);
-    return relay(service, listing, signature);
+    const values = parseValues(listing.fields ?? [], input.values);
+    if (!values) return error("invalid_request", 400);
+    return relay(service, listing, signature, values);
 }

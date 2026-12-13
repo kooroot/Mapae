@@ -1,13 +1,13 @@
 import {ArrowUpRight, CircleAlert, LoaderCircle, Plus, RefreshCw} from "lucide-react";
-import {useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode} from "react";
+import {useCallback, useEffect, useState, type FormEvent, type ReactNode} from "react";
 import type {Address} from "viem";
-import {useAccount, useDisconnect, useSignMessage} from "wagmi";
-import {WalletPicker} from "../components/WalletPicker";
+import {SellerInsights} from "./SellerInsights";
+import {Account} from "./Account";
 import {shortAddress} from "../lib/dial";
 import type {Locale} from "../lib/i18n";
 import {useLocale} from "../lib/locale";
 import {CopyButton} from "./Browse";
-import {connectServer, createShop, loginMarket, logoutMarket, MarketError, readMarketSession, readMine, saveItem, updateShop} from "./client";
+import {connectServer, createShop, MarketError, readMine, saveItem, updateShop} from "./client";
 import {
     checkItemDraft, checkServerDraft, checkShopDraft, manifestSnippet, newServerRefusal, resourcePath,
     type ExternalShop, type HostedShop, type Item, type ItemState, type MarketPageError, type Mine, type ServerImport, type ShopStatus,
@@ -30,7 +30,6 @@ import {ERROR_COPY, MARKET_COPY} from "./copy";
 /** Where a hosted shop's own page lives. A link only: the page never fetches it. */
 const SHOP_ORIGIN = "https://seller.mapae.io";
 
-type Session = "unknown" | "out" | "in";
 /** Run one change, then re-read the shops. Rejects with the `MarketError` the change produced. */
 type Act = (change: (owner: Address) => Promise<unknown>) => Promise<void>;
 /**
@@ -43,97 +42,39 @@ type Imports = {imported: ServerImport | null; onImported: (result: ServerImport
 const codeOf = (e: unknown): MarketPageError => e instanceof MarketError ? e.code : "unavailable";
 
 export function Sell() {
-    const {locale} = useLocale(), t = MARKET_COPY[locale].sell;
-    const {address, status: walletStatus} = useAccount();
-    const {disconnect} = useDisconnect();
-    const {signMessageAsync} = useSignMessage();
-    const [session, setSession] = useState<Session>("unknown");
+    return <div className="mkt-sell"><Account>{(user, refresh) =>
+        <SellerHome key={user.owner} owner={user.owner} wallet={user.wallet} refresh={refresh}/>
+    }</Account></div>;
+}
+
+function SellerHome({owner, wallet, refresh}: {owner: Address; wallet: boolean; refresh: () => void}) {
+    const {locale} = useLocale();
     const [mine, setMine] = useState<Mine | null>(null);
     const [error, setError] = useState<MarketPageError | null>(null);
-    const [signing, setSigning] = useState(false);
     const [imported, setImported] = useState<ServerImport | null>(null);
-    const current = useRef<Address | undefined>(undefined);
-
-    const load = useCallback(async (owner: Address) => {
-        try {
-            const value = await readMine(owner);
-            if (current.current !== owner) return;
-            setMine(value); setError(null);
-        } catch (e) {
-            if (current.current !== owner) return;
-            if (codeOf(e) === "login_required") setSession("out"); else setError(codeOf(e));
+    const load = useCallback(async () => {
+        try {setMine(await readMine(owner)); setError(null);}
+        catch (e) {
+            if (codeOf(e) === "login_required") {setMine(null); refresh();}
+            else setError(codeOf(e));
         }
-    }, []);
-
-    useEffect(() => {
-        current.current = address;
-        setSession("unknown"); setMine(null); setError(null); setImported(null);
-        if (!address) return;
-        void readMarketSession(address).then(() => {
-            if (current.current !== address) return;
-            setSession("in");
-            return load(address);
-        }, (e: unknown) => {
-            if (current.current !== address) return;
-            setSession("out");
-            if (codeOf(e) !== "login_required") setError(codeOf(e));
-        });
-    }, [address, load]);
-
-    if (!address) return (
-        <div className="mkt-gate">
-            <h2 className="mkt-panel-title">{t.connectTitle}</h2>
-            <p className="mkt-quiet">{t.connectBody}</p>
-            <WalletPicker context="marketplace" reconnecting={walletStatus === "reconnecting" || walletStatus === "connecting"} />
-        </div>
-    );
-
-    const signIn = async () => {
-        setSigning(true); setError(null);
-        try {
-            await loginMarket(address, (message) => signMessageAsync({message}));
-            if (current.current !== address) return;
-            setSession("in");
-            await load(address);
-        } catch (e) {
-            if (current.current === address) setError(codeOf(e));
-        } finally {setSigning(false);}
+    }, [owner, refresh]);
+    useEffect(() => {void load();}, [load]);
+    const act: Act = async change => {
+        try {await change(owner);}
+        catch (e) {if (codeOf(e) === "login_required") refresh(); throw e;}
+        await load();
     };
-    const signOut = () => {
-        void logoutMarket(address).catch(() => {/* The cookie expires on its own; the page still forgets the session. */});
-        setSession("out"); setMine(null); setError(null); setImported(null);
-    };
-    const act: Act = async (change) => {
-        try {await change(address);} catch (e) {
-            if (current.current === address && codeOf(e) === "login_required") {setSession("out"); setMine(null);}
-            throw e;
-        }
-        await load(address);
-    };
-
-    return (
-        <div className="mkt-sell">
-            <div className="mkt-wallet">
-                <span className="mkt-chip"><i aria-hidden="true" />{t.connected} · <code>{shortAddress(address)}</code></span>
-                <span className="mkt-wallet-actions">
-                    {session === "in" && <button type="button" className="mkt-text-button" onClick={signOut}>{t.signOut}</button>}
-                    <button type="button" className="mkt-text-button" onClick={() => disconnect()}>{t.disconnect}</button>
-                </span>
-            </div>
-            {session === "out" && (
-                <div className="mkt-gate">
-                    <h2 className="mkt-panel-title">{t.connectTitle}</h2>
-                    <button type="button" className="mkt-action mkt-action-primary" disabled={signing} onClick={() => void signIn()}>
-                        {signing && <LoaderCircle size={17} className="mapae-spinner" aria-hidden="true" />}{signing ? t.signing : t.signIn}
-                    </button>
-                    <p className="mkt-quiet">{t.signInNote}</p>
-                </div>
-            )}
-            {error && <ErrorLine code={error} locale={locale} />}
-            {session !== "out" && !mine && !error && <p className="mkt-quiet">{t.loading}</p>}
-            {session === "in" && mine && <Dashboard mine={mine} owner={address} act={act} imported={imported} onImported={setImported} />}
-        </div>
-    );
+    return <>
+        {error && <ErrorLine code={error} locale={locale} />}
+        {!mine && !error && <p className="mkt-quiet">{MARKET_COPY[locale].sell.loading}</p>}
+        {mine && mine.shops.length > 0 && <SellerInsights mine={mine} owner={owner} wallet={wallet}/>}
+        {mine && !wallet && mine.shops.map(shop => <section className="mkt-card" key={shop.slug}>
+            <h3>{shop.name}</h3><StatusBadge kind="shop" state={shop.status} locale={locale}/>
+            {shop.items.map(item => <p className="mkt-quiet" key={item.key}>{item.name} · {MARKET_COPY[locale].price(item.price)}</p>)}
+        </section>)}
+        {mine && wallet && <Dashboard mine={mine} owner={owner} act={act} imported={imported} onImported={setImported} />}
+    </>;
 }
 
 function ErrorLine({code, locale}: {code: MarketPageError; locale: Locale}) {

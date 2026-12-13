@@ -1,6 +1,6 @@
 import {afterEach, describe, expect, test} from "bun:test";
 import {createSiweMessage} from "viem/siwe";
-import {checkMarketSiweMessage, connectServer, createShop, MarketError, readMarketSession, readMine, readShelf, readShops, saveItem, updateShop} from "./client";
+import {checkMarketSiweMessage, connectServer, createShop, MarketError, marketAccount, readMine, readShelf, readShops, saveItem, updateShop} from "./client";
 
 const OWNER = "0x00000000000000000000000000000000000000a1";
 const PAY_TO = "0x00000000000000000000000000000000000000b2";
@@ -110,7 +110,7 @@ describe("marketplace requests", () => {
         answer(200, {shops: [], settings: {registration: "open"}, limits: {shops: 3, items: 30}});
         expect((await refusal(readMine(OWNER))).code).toBe("invalid_response");
         answer(200, {owner: "0x00000000000000000000000000000000000000c3"});
-        expect((await refusal(readMarketSession(OWNER))).code).toBe("invalid_response");
+        expect((await refusal(marketAccount())).code).toBe("invalid_response");
     });
 
     test("401 always asks for a fresh sign-in; known codes pass through and unknown ones read as unavailable", async () => {

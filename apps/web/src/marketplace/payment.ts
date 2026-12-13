@@ -1,9 +1,10 @@
-import {payForDelegatedResource, type DelegatedLeafProvider, type DelegatedPaymentResult} from "@mapae/delegation/payment-client";
-import {assembleRootPermission, prepareRootPermissionSigningRequest} from "@mapae/delegation/signing";
+import {type DelegatedPaymentResult} from "@mapae/delegation/payment-client";
+import {assembleRootPermission, buildRootDelegationTypedData, prepareRootPermissionSigningRequest} from "@mapae/delegation/signing";
 import {createMapaeDelegationProvider} from "@mapae/delegation/x402";
 import type {PeriodPolicy} from "@mapae/delegation/policy";
-import {giwaSepolia, MOCK_USDC, PAYMENT_SIGNATURE_HEADER, toTokenAmount} from "@mapae/shared";
+import {giwaSepolia, MOCK_USDC, PAYMENT_SIGNATURE_HEADER} from "@mapae/shared";
 import {parseListingPrice} from "@mapae/shared/marketplace";
+import type {Delegation} from "@metamask/smart-accounts-kit";
 import {getAddress, type Address} from "viem";
 import {privateKeyToAccount} from "viem/accounts";
 import type {Config, Connector} from "wagmi";
@@ -13,6 +14,7 @@ import {generateAgentSessionKey} from "../lib/agent-key";
 import {deployment, publicClient} from "../lib/chain-client";
 import {derivePayerAccount, readPayerBalance, requestSponsoredBootstrap, verifyPermissionArtifact} from "../lib/grant";
 import type {Locale} from "../lib/i18n";
+import {requestProduct} from "./charge";
 import {checkoutPost, GRANT_SECONDS, RESOURCE_BYTES, type Quote} from "./checkout";
 import {checkOrderStorage, lastOrder, saveOrder, type Order} from "./purchase-store";
 import {verifyOrder} from "./settlement";
@@ -47,16 +49,16 @@ function sameWallet(buyer: Buyer): void {
     if (buyer.signal.aborted || live.connector?.uid !== buyer.connector.uid || live.address?.toLowerCase() !== buyer.owner.toLowerCase()) throw new PaymentError("changed");
 }
 
-async function activeWallet(buyer: Buyer) {
+export async function activeWallet(buyer: Buyer) {
     sameWallet(buyer);
     const [accounts, chain] = await waitForWallet(Promise.all([buyer.connector.getAccounts(), buyer.connector.getChainId()]), AbortSignal.timeout(15_000));
     if (chain !== giwaSepolia.id || accounts[0]?.toLowerCase() !== buyer.owner.toLowerCase()) throw new PaymentError("changed");
     sameWallet(buyer);
 }
 
-async function authorize(buyer: Buyer, quote: Quote, policy: PeriodPolicy) {
+export async function prepareWallet(buyer: Buyer) {
     sameWallet(buyer);
-    const {owner, config, connector, phase, locale} = buyer;
+    const {owner, config, connector, phase} = buyer;
     phase("chain");
     if (await waitForWallet(connector.getChainId(), AbortSignal.timeout(15_000)) !== giwaSepolia.id) {
         sameWallet(buyer);
@@ -64,21 +66,20 @@ async function authorize(buyer: Buyer, quote: Quote, policy: PeriodPolicy) {
     }
     await activeWallet(buyer);
     phase("balance");
-    const {balance, payer} = await buyerBalance(owner);
-    if (balance < policy.periodAmount) throw new PaymentError("funds");
-    const head = await publicClient.getBlock();
-    const startDate = Number(head.timestamp) - 1;
-    const agent = generateAgentSessionKey();
-    const signing = prepareRootPermissionSigningRequest({
-        environment: deployment.environment, accountOwnerSmartAccount: payer, delegate: agent.address, policy, startDate,
-    });
+    return buyerBalance(owner);
+}
+
+export async function signRoot(buyer: Buyer, root: Delegation, startDate: number) {
+    const {owner, config, connector, phase, locale} = buyer;
+    const payer = getAddress(root.delegator);
+    const typedData = buildRootDelegationTypedData(deployment.environment.DelegationManager, root);
     await activeWallet(buyer);
     const signature = await requestGiwaSignature({
-        config, connector, owner, typedData: signing.typedData,
+        config, connector, owner, typedData,
         signal: AbortSignal.any([buyer.signal, AbortSignal.timeout(90_000)]), onRequest: () => phase("signature"),
     });
     await activeWallet(buyer);
-    const artifact = assembleRootPermission({role: policy.role, unsignedDelegation: signing.unsignedDelegation, signature, createdAt: startDate});
+    const artifact = assembleRootPermission({role: "vendor-agent", unsignedDelegation: root, signature, createdAt: startDate});
     await verifyPermissionArtifact(artifact, locale);
     const code = await publicClient.getCode({address: payer});
     if (!code || code === "0x") {
@@ -87,6 +88,21 @@ async function authorize(buyer: Buyer, quote: Quote, policy: PeriodPolicy) {
         try {await requestSponsoredBootstrap("/api/marketplace", artifact, locale);}
         catch {throw new PaymentError("bootstrap");}
     }
+    await activeWallet(buyer);
+    return artifact;
+}
+
+async function authorize(buyer: Buyer, quote: Quote, policy: PeriodPolicy) {
+    const {owner} = buyer;
+    const {balance, payer} = await prepareWallet(buyer);
+    if (balance < policy.periodAmount) throw new PaymentError("funds");
+    const head = await publicClient.getBlock();
+    const startDate = Number(head.timestamp) - 1;
+    const agent = generateAgentSessionKey();
+    const signing = prepareRootPermissionSigningRequest({
+        environment: deployment.environment, accountOwnerSmartAccount: payer, delegate: agent.address, policy, startDate,
+    });
+    const artifact = await signRoot(buyer, signing.unsignedDelegation, startDate);
     const expires = startDate + GRANT_SECONDS;
     if (Number((await publicClient.getBlock()).timestamp) + 20 >= expires) throw new PaymentError("wallet");
     await activeWallet(buyer);
@@ -107,19 +123,6 @@ function paymentError(error: unknown) {
     const wallet = giwaWalletError(error);
     if (wallet?.code === "rejected") return new PaymentError("cancelled");
     return new PaymentError(wallet ? "wallet" : "network");
-}
-
-/** The seller never receives a delegation before a live offer, explicit consent and an exact price check. */
-export function requestProduct(quote: Quote, provider: DelegatedLeafProvider, transport: typeof fetch) {
-    const {listing, facilitators} = quote;
-    const price = toTokenAmount(listing.price);
-    return payForDelegatedResource(new URL(listing.url), {
-        delegationManager: deployment.environment.DelegationManager, trustedFacilitators: facilitators,
-        expected: {payTo: listing.payTo, maxAmount: price}, maxResourceBytes: RESOURCE_BYTES, timeoutMs: 65_000,
-        preflight: async offer => BigInt(offer.amount) === price && getAddress(offer.payTo) === listing.payTo
-            ? {ok: true} : {ok: false, code: "SPEND_POLICY_REFUSED", detail: "listing changed"},
-        provider, fetchImpl: transport,
-    });
 }
 
 function delivery(result: DelegatedPaymentResult, hosted: boolean): Delivery | undefined {
@@ -155,7 +158,7 @@ async function payLocked(quote: Quote, policy: PeriodPolicy, buyer: Buyer): Prom
             attempt.submitted = attempt.prepared;
             buyer.phase("sending");
         }
-        return checkoutPost("purchase", {listing: quote.listing, signature}, init?.signal ?? buyer.signal);
+        return checkoutPost("purchase", {listing: quote.listing, signature, values: quote.values}, init?.signal ?? buyer.signal);
     }) as typeof fetch;
     let result: DelegatedPaymentResult | undefined;
     try {

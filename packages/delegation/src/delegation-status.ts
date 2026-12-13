@@ -371,7 +371,7 @@ export async function logSpans(
 }
 
 /**
- * Settlement history for one delegation, taken from the enforcer's own events.
+ * Settlement history for a set of delegations, taken from the enforcer's own events.
  *
  * The receipts screen needs no database and no accounts: every settlement that
  * consumed the cap necessarily emitted this event, so the chain is the ledger.
@@ -385,12 +385,12 @@ export async function logSpans(
 export async function readSettlementReceipts(params: {
     publicClient: PublicClient;
     environment: SmartAccountsEnvironment;
-    delegationHash: Hex;
+    delegationHash: Hex | Hex[];
     fromBlock: bigint;
     toBlock?: bigint | "latest";
 }): Promise<SettlementReceipt[]> {
     const enforcer = params.environment.caveatEnforcers.ERC20PeriodTransferEnforcer;
-    if (!enforcer) return [];
+    if (!enforcer || (Array.isArray(params.delegationHash) && params.delegationHash.length === 0)) return [];
     const spans = await logSpans(params.publicClient, params.fromBlock, params.toBlock);
     const logs = (
         await Promise.all(
@@ -421,19 +421,11 @@ export async function readSettlementReceipts(params: {
     // the window provably opens before its period does: no earlier payment in that
     // period can be hiding outside the range. Without this the oldest row would
     // always fall back to a cumulative figure, even on a window that covers days.
-    const first = ordered[0]!;
-    const firstPeriod = periodIndexOf(first.args);
-    const firstPeriodStart =
-        (first.args.startDate as bigint) + firstPeriod * (first.args.periodDuration as bigint);
-    let windowOpensBeforePeriod = false;
-    try {
-        const {timestamp} = await params.publicClient.getBlock({blockNumber: params.fromBlock});
-        windowOpensBeforePeriod = timestamp <= firstPeriodStart;
-    } catch {
-        // A pruned or unavailable block only costs us the first row's precision.
-    }
-
-    let previous: {period: bigint; cumulative: bigint} | undefined;
+    const opening = await params.publicClient.getBlock({blockNumber: params.fromBlock})
+        .then(block => block.timestamp, () => undefined);
+    // Different roots can settle in the same block, even in the same transaction.
+    // Each enforcer counter belongs to exactly one root.
+    const counters = new Map<Hex, {period: bigint; cumulative: bigint}>();
     return ordered.map((log) => {
         const transferTimestamp = log.args.transferTimestamp as bigint;
         const cumulative = log.args.transferredInCurrentPeriod as bigint;
@@ -442,6 +434,10 @@ export async function readSettlementReceipts(params: {
         // period the payment is the delta and the first payment of a period is the
         // counter itself.
         const period = periodIndexOf(log.args);
+        const hash = log.args.delegationHash as Hex;
+        const previous = counters.get(hash);
+        const periodStart = (log.args.startDate as bigint) + period * (log.args.periodDuration as bigint);
+        const windowOpensBeforePeriod = opening !== undefined && opening <= periodStart;
         const amount =
             previous === undefined
                 ? windowOpensBeforePeriod
@@ -452,7 +448,7 @@ export async function readSettlementReceipts(params: {
                   : cumulative >= previous.cumulative
                     ? cumulative - previous.cumulative
                     : undefined; // contradictory ordering — say nothing rather than a negative
-        previous = {period, cumulative};
+        counters.set(hash, {period, cumulative});
 
         return {
             delegationHash: log.args.delegationHash as Hex,

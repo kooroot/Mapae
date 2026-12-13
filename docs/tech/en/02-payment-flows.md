@@ -288,12 +288,12 @@ to disk before broadcasting, so a restart finishes the same transaction.
 
 ## Marketplace
 
-The [AI market](https://marketplace.mapae.io) supports product search, Korean and English translation, summaries and GIWA block reports without a wallet.
+The [AI market](https://marketplace.mapae.io) supports product search and ten writing and GIWA data tools without a wallet.
 For shopping requests, Cloudflare Workers AI receives the question, part of the previous shopping question and up to 24 public product summaries.
-It returns catalog indexes. The browser reads prices from the listings. The dedicated translation and summary tools send only the source text.
-The browser reads the latest block directly from the GIWA RPC.
+It returns catalog indexes. The browser reads prices from the listings. Translation, summaries, action items, email drafts and fact extraction send only the source text.
+The marketplace Worker reads GIWA blocks, gas, accounts, receipts and transfers in the last 10,000 blocks.
 
-The budget starts at 1 mUSDC per visit and resets on reload. Review the item, price and recipient,
+The instant purchase budget starts at 1 tUSDC per visit and resets on reload. Review the item, price and recipient,
 then approve each purchase in your wallet. The Worker checks the live listing before requesting the 402 offer
 and again before passing on the signed payment. An offer must match the listed price and payee.
 The browser generates a one-use agent key with a five-minute grant restricted to that recipient
@@ -302,6 +302,29 @@ and a lifetime cap equal to the item price.
 If a response is lost, choose **Check settlement**. The browser looks for the root delegation
 to that specific agent and the exact transfer in the same transaction without resending the payment.
 It saves the public reference for the latest order per wallet. Chat and seller responses disappear on reload.
+
+**[Tasks](https://marketplace.mapae.io/#tasks).** Start from a search or choose up to four ordered items, including repeat calls to one API with different inputs.
+Set one budget across all runs. Run once, hourly, daily or weekly for up to 90 days and 24 payments in total.
+Each run checks the requested reserve and maximum block gas usage. With a change condition, each run buys the first API response.
+Further purchases require the chosen number to differ from the initial value on the first run or the previous response on later runs.
+Activity shows the 80% warning, remaining budget, results, transactions and reasons for skipped items.
+
+The wallet signs a grant per item with a recipient, spend limits and expiry. The browser prepares a single-use permission for each 15-minute window.
+The grant salt commits to the schedule, inputs and conditions. The Worker checks the live listing and conditions before dispatching approved purchases in order.
+Private keys stay in the browser. Plans, unused permissions and results are encrypted. An uncertain payment reserves the amount and is never resubmitted.
+An in-flight payment may settle after cancellation.
+Before expiry, open **Revoke permissions on chain** on a cancelled task. The owner can revoke each grant
+with a fresh wallet signature even before the first purchase. Optional analysis sends up to 1,800 combined characters of external API content to Workers AI.
+Hosted tickets stay private. Activity and results are retained for 90 days after expiry.
+
+**Access and controls.** Register a passkey after wallet sign-in. Use it to read records and pause or cancel tasks.
+Starting or resuming tasks and changing seller settings requires a wallet. Open My agents in [Studio](https://app.mapae.io) to review
+period limits, lifetime caps, spending and the last 50,000 blocks of activity for grants saved or recovered for the connected owner.
+Revoke all steps through active and upcoming permissions with a separate wallet confirmation for each.
+
+**[Developer tools](https://marketplace.mapae.io/#developers).** Inspect a manifest or a live unsigned 402 offer.
+Download Python and JavaScript clients for queries and checkout links. The [seller guide](../../seller-guide.md) covers dynamic queries and examples.
+Seller analytics separates API responses from verified settlements and counts returning payers over a selected period for submissions through this market.
 
 The [Seller center](https://marketplace.mapae.io/#sell) supports two kinds of shops. A **hosted shop** is opened by a seller who signs in with a wallet and enters a shop
 (slug, name, receiving address) and its items (name, description, a price from 0.01 to

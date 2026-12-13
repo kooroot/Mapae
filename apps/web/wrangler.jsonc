@@ -3,7 +3,8 @@
     "name": "mapae",
     "compatibility_date": "2025-09-02",
     "compatibility_flags": [
-        "nodejs_compat"
+        "nodejs_compat",
+        "enable_nodejs_process_v2"
     ],
     "main": "src/server.ts",
     "assets": {"binding": "ASSETS"},
@@ -73,6 +74,7 @@
         },
         "marketplace": {
             "name": "mapae-marketplace",
+            "triggers": {"crons": ["* * * * *"]},
             "ai": {"binding": "AI", "remote": true},
             "assets": {"binding": "ASSETS"},
             "workers_dev": false,

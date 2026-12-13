@@ -24,3 +24,13 @@
   Content-Type: application/zip
   Content-Disposition: attachment; filename="mapae.mcpb"
   Cache-Control: public, max-age=300
+
+/sdk/mapae.py
+  Content-Type: text/plain; charset=utf-8
+  Content-Disposition: attachment; filename="mapae.py"
+  Cache-Control: public, max-age=300
+
+/sdk/mapae.mjs
+  Content-Type: text/javascript; charset=utf-8
+  Content-Disposition: attachment; filename="mapae.mjs"
+  Cache-Control: public, max-age=300

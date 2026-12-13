@@ -312,6 +312,7 @@ const INITIAL_DRAFT: GrantDraft = {
     agentName: "",
     delegate: "",
     amount: "",
+    total: "",
     periodSeconds: "86400",
     expirySeconds: "2592000",
     recipientMode: "any",
@@ -482,6 +483,7 @@ export function GrantOnboarding({
                         role: validation.value.recipient ? "vendor-agent" : "open-agent",
                         token: MOCK_USDC.address,
                         periodAmount: validation.value.periodAmount,
+                        lifetimeTotalAmount: validation.value.lifetimeTotalAmount,
                         periodDurationSeconds: validation.value.periodDurationSeconds,
                         expiresAfterSeconds: validation.value.expiresAfterSeconds,
                         recipient: validation.value.recipient,
@@ -712,6 +714,18 @@ export function GrantOnboarding({
                             >
                                 <BrandSelect id="grant-expiry" value={draft.expirySeconds} disabled={busy} onValueChange={value => update("expirySeconds", value)} options={[{value: "86400", label: t.expiry1Day}, {value: "604800", label: t.expiry7Days}, {value: "2592000", label: t.expiry30Days}, {value: "7776000", label: t.expiry90Days}]} />
                             </Field>
+                            <Field
+                                label={ko ? "만료 전 총한도 (선택)" : "Lifetime cap (optional)"}
+                                htmlFor="grant-total"
+                                error={fieldError(validation, attempted, "total")}
+                            >
+                                <div className="studio-input-suffix">
+                                    <input id="grant-total" inputMode="decimal" value={draft.total}
+                                        placeholder={ko ? "주기 한도만 적용" : "Period cap only"}
+                                        disabled={busy} onChange={event => update("total", event.target.value)} />
+                                    <span>{MOCK_USDC.symbol}</span>
+                                </div>
+                            </Field>
                         </div>
                     </div>
 
@@ -932,6 +946,10 @@ function GrantPreview({
                 <div>
                     <dt>{t.previewPeriod}</dt>
                     <dd>{durationLabel(Number(draft.periodSeconds), locale)}</dd>
+                </div>
+                <div>
+                    <dt>{locale === "ko" ? "총한도" : "Lifetime cap"}</dt>
+                    <dd>{draft.total.trim() ? `${draft.total.trim()} ${MOCK_USDC.symbol}` : locale === "ko" ? "주기 한도만 적용" : "Period cap only"}</dd>
                 </div>
                 <div>
                     <dt>{t.previewRecipient}</dt>

@@ -39,7 +39,7 @@ export function MarketLandscape() {
     );
 }
 
-export type Artwork = "translate" | "summarize" | "network" | "coffee" | "bread" | "design" | "api" | "ticket";
+export type Artwork = "translate" | "summarize" | "network" | "actions" | "email" | "extract" | "account" | "receipt" | "flows" | "fees" | "coffee" | "bread" | "design" | "api" | "ticket";
 
 export function productArtwork({shop, item}: Product): Artwork {
     if (shop.kind === "external") return "api";
@@ -80,6 +80,38 @@ const illustrations = {
             <path d="M0 22l20-11v21L0 43Z" fill={ink} fillOpacity=".25" />
             <path d="M-20 11 0 22l20-11M0 22v21" />
         </g>)}
+    </>,
+    actions: <g transform="rotate(7 60 48)">
+        <rect x="30" y="12" width="60" height="74" rx="6" fill={paper}/><rect x="45" y="7" width="30" height="14" rx="4" fill={ink}/>
+        {[34,50,66].map(y => <g key={y}><path d={`M41 ${y}l4 4 7-9`} stroke={red} strokeWidth="3"/><path d={`M60 ${y}h19`}/></g>)}
+    </g>,
+    email: <g transform="rotate(-7 60 48)">
+        <path d="M18 35 60 9l42 26v44H18Z" fill={ink}/><path d="M32 53V17h56v42" fill={paper}/>
+        <path d="M45 30h30m-30 9h17"/><path d="M18 35l42 28 42-28v44H18Z" fill={paper}/>
+        <path d="m18 79 30-23m54 23L72 56"/><circle cx="60" cy="60" r="9" fill={red}/>
+    </g>,
+    extract: <>
+        <path d="M25 13h47l12 12v58H25Z" fill={paper}/><path d="M72 13v12h12M37 31h22M37 44h35M37 57h27M37 70h15"/>
+        <path d="M82 62l17 17" strokeWidth="9"/><circle cx="72" cy="51" r="19" fill={paper} strokeWidth="4"/>
+        <path d="M62 46h19m-19 9h13" stroke={red} strokeWidth="4"/>
+    </>,
+    account: <g transform="rotate(-7 60 48)">
+        <path fill={ink} d="M19 29l70-13v51H19Z"/><path d="M30 34 68 8l18 27" fill={red}/>
+        <rect x="18" y="31" width="80" height="47" rx="8" fill={paper}/>
+        <rect x="70" y="45" width="33" height="20" rx="6" fill={red}/><circle cx="82" cy="55" r="3" fill={ink}/>
+    </g>,
+    receipt: <g transform="rotate(9 60 48)">
+        <path d="M30 10h60v75l-10-7-10 7-10-7-10 7-10-7-10 7Z" fill={paper}/>
+        <path d="M42 24h35M42 34h20m-20 10h15m-15 17h13" strokeWidth="3"/>
+        <circle cx="78" cy="58" r="18" fill={red}/><path d="m69 57 6 7 12-13" stroke={paper} strokeWidth="4"/>
+    </g>,
+    flows: <>
+        <path d="M12 77h96"/>{[26,40,60].map((h,i)=><rect key={h} x={24+i*27} y={76-h} width="18" height={h} fill={i===1?ink:paper}/>)}
+        <path d="m17 42 17-19 12 5L66 8m-12 1 13-2-1 12" stroke={red} strokeWidth="4"/>
+    </>,
+    fees: <>
+        <path d="M17 69a43 43 0 1 1 86 0Z" fill={paper}/><path d="M27 55a34 34 0 0 1 66 0" strokeWidth="6" strokeDasharray="5 8"/>
+        <path d="m54 63 28-30-17 35Z" fill={red}/><circle cx="60" cy="65" r="8" fill={red}/><path d="M33 80h54"/>
     </>,
     coffee: <>
         <ellipse cx="60" cy="73" rx="45" ry="10" fill={paper} />

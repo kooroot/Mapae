@@ -234,7 +234,7 @@ describe("SIWE on the marketplace origin", () => {
     test("the message names marketplace.mapae.io, its root and GIWA Sepolia, and says it authorizes no payment", async () => {
         const signed = await login(repo());
         expect(parseSiweMessage(signed.message)).toMatchObject({domain: "marketplace.mapae.io", uri: "https://marketplace.mapae.io/", chainId: 91342, address: signed.user.address});
-        expect(signed.message).toContain("Sign in to Mapae Marketplace to manage your shops. This does not authorize payments or spending.");
+        expect(signed.message).toContain("Sign in to Mapae Marketplace to manage your tasks and shops. This does not authorize payments or spending.");
         expect(signed.headers.Cookie.startsWith("__Host-mapae-market-session=")).toBe(true);
     });
 

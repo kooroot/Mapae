@@ -6,8 +6,10 @@ export function d1(db: Database): Pick<D1Database, "prepare" | "batch"> {
         return {
             bind: (...params: unknown[]) => prepare(sql, params),
             first: async () => db.query(sql).get(...args as (string | number | null)[]),
+            all: async () => ({results: db.query(sql).all(...args as (string | number | null)[])}),
+            execute: () => db.query(sql).run(...args as (string | number | null)[]),
             run: async () => db.query(sql).run(...args as (string | number | null)[]),
         };
     }
-    return {prepare, batch: async (items: {run: () => Promise<unknown>}[]) => Promise.all(items.map(i => i.run()))} as unknown as Pick<D1Database, "prepare" | "batch">;
+    return {prepare, batch: async (items: {execute: () => unknown}[]) => db.transaction(() => items.map(i => i.execute()))()} as unknown as Pick<D1Database, "prepare" | "batch">;
 }

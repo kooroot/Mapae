@@ -9,12 +9,15 @@ import {explorerAddressUrl, explorerTxUrl, faucetUrl} from "../lib/config";
 import {arcadeToFaucetFragment} from "../lib/faucet-handoff";
 import {localizeUrl} from "../lib/i18n";
 import {useLocale} from "../lib/locale";
+import {marketRequest} from "./client";
+import {BuyerInputs} from "./ApiInputs";
+import {parseValues, withValues, type Values} from "./inputs";
 import {parseBudget, units, type Product} from "./agent";
 import {CopyButton} from "./Browse";
 import {PAY_COPY} from "./checkout-copy";
-import {readQuote, record} from "./checkout";
-import {buyerBalance, PaymentError, purchase, type Delivery, type PaymentErrorCode, type PaymentOutcome, type PaymentPhase} from "./payment";
-import {clearOrder, lastOrder, saveOrder, type Order} from "./purchase-store";
+import {readQuote, ticketCode} from "./checkout";
+import {buyerBalance, PaymentError, purchase, type PaymentErrorCode, type PaymentOutcome, type PaymentPhase} from "./payment";
+import {clearOrder, lastOrder, saveOrder} from "./purchase-store";
 import {findSettlement, verifyOrder} from "./settlement";
 
 type Budget = {budget: string; setBudget: (value: string) => void; spent: bigint};
@@ -49,6 +52,7 @@ function Review({product, budget, setBudget, spent, update, setBusy}: Budget & C
     const {locale} = useLocale(), t = PAY_COPY[locale];
     const {address, connector, status} = useAccount();
     const config = useConfig();
+    const [values, setValues] = useState<Values>({});
     const active = useRef<AbortController | null>(null);
     const [phase, setPhase] = useState<PaymentPhase>();
     const [error, setError] = useState<PaymentErrorCode>();
@@ -63,7 +67,8 @@ function Review({product, budget, setBudget, spent, update, setBusy}: Budget & C
     const total = parseBudget(budget), price = toTokenAmount(product.item.price);
     const left = total === null ? -1n : total - spent - price;
     const short = funds.data && funds.data.balance < price;
-    const ready = !!address && !!connector && !!funds.data && !funds.isFetching && !funds.isError && !short &&
+    const validated = parseValues(quote.data?.listing.fields ?? [], values);
+    const ready = !!validated && !!address && !!connector && !!funds.data && !funds.isFetching && !funds.isError && !short &&
         !!quote.data && !quote.isFetching && !quote.isError && left >= 0n;
     const faucet = localizeUrl(faucetUrl, locale) + (connector?.id === "browser-key" && address ?
         arcadeToFaucetFragment("musdc", address, location.origin) : "#tab=musdc");
@@ -78,7 +83,7 @@ function Review({product, budget, setBudget, spent, update, setBusy}: Budget & C
         active.current = control;
         setBusy(true); setError(undefined); setPhase("offer");
         try {
-            const result = await purchase(quote.data, total - spent, {config, connector, owner: address, locale, signal: control.signal, phase: setPhase});
+            const result = await purchase({...quote.data, values: validated}, total - spent, {config, connector, owner: address, locale, signal: control.signal, phase: setPhase});
             update(result);
         } catch (e) {
             setError(e instanceof PaymentError ? e.code : "network");
@@ -96,8 +101,9 @@ function Review({product, budget, setBudget, spent, update, setBusy}: Budget & C
         {quote.isFetching && <p role="status" className="mkt-quiet">{t.check}</p>}
         {quote.isError && <div className="mkt-error" role="alert">{t.unavailable}<button type="button" className="mk-retry" onClick={() => void quote.refetch()}>{t.retry}</button></div>}
         {quote.data && !quote.isError && <>
+            <BuyerInputs fields={quote.data.listing.fields ?? []} values={values} change={setValues} disabled={!!phase}/>
             <dl className="mk-details">
-                <div><dt>{t.destination}</dt><dd><code>{quote.data.listing.url}</code></dd></div>
+                <div><dt>{t.destination}</dt><dd><code>{withValues(quote.data.listing.url, validated ?? undefined)}</code></dd></div>
                 <div><dt>{t.recipient}</dt><dd><AddressLink value={quote.data.listing.payTo} /></dd></div>
                 {address && <div><dt>{t.wallet}</dt><dd><AddressLink value={address} /></dd></div>}
                 {funds.data && <div><dt>{t.payer}</dt><dd><AddressLink value={funds.data.payer} /></dd></div>}
@@ -128,17 +134,6 @@ function Review({product, budget, setBudget, spent, update, setBusy}: Budget & C
     </>;
 }
 
-function ticketCode(delivery: Delivery, order: Order): string | null {
-    if (!delivery.hosted || delivery.truncated || order.state !== "settled") return null;
-    try {
-        const data: unknown = JSON.parse(delivery.text);
-        if (!record(data) || !record(data.ticket)) return null;
-        const {code, shop, item, transaction} = data.ticket;
-        return record(shop) && shop.slug === order.slug && record(item) && item.key === order.key &&
-            transaction === order.transaction && typeof code === "string" && /^[0-9a-hjkmnp-tv-z]{16}$/.test(code) ? code : null;
-    } catch {return null;}
-}
-
 function Receipt({outcome, update, close, budget, spent, setBusy, paidHere}: Budget & Change & {paidHere: boolean; outcome: PaymentOutcome; close: () => void; setBusy: (value: boolean) => void}) {
     const {locale} = useLocale(), t = PAY_COPY[locale];
     const {order, delivery} = outcome;
@@ -153,7 +148,7 @@ function Receipt({outcome, update, close, budget, spent, setBusy, paidHere}: Bud
     });
     const settled = order.state === "settled" && (paidHere || check.data === true);
     const total = parseBudget(budget);
-    const code = delivery && ticketCode(delivery, order);
+    const code = delivery?.hosted && !delivery.truncated && order.state === "settled" && ticketCode(delivery.text, order, order.transaction);
 
     async function recover() {
         if (checking) return;
@@ -162,6 +157,7 @@ function Receipt({outcome, update, close, budget, spent, setBusy, paidHere}: Bud
             const result = await findSettlement(order);
             if (result.kind === "settled") {
                 if (lastOrder(order.owner)?.agent === order.agent) saveOrder(result.order);
+                void marketRequest("/confirm", {method: "POST", body: {hash: result.order.transaction}}).catch(() => {});
                 update({...outcome, order: result.order});
             } else if (result.kind === "expired") {
                 clearOrder(order); setExpired(true);

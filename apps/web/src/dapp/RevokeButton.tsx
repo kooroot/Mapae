@@ -1,6 +1,7 @@
 import "./revoke-button.css";
 import {WalletPicker} from "../components/WalletPicker";
 import {ActionProgress} from "../components/ActionProgress";
+import type {PackedUserOperation} from "viem/account-abstraction";
 import type {Delegation} from "@metamask/smart-accounts-kit";
 import {
     SPONSORED_REVOCATION_GAS,
@@ -98,26 +99,25 @@ const IDLE = {phase: "idle"} as const;
 export function RevokeButton({
     delegation,
     permissionContext,
+    submit,
     revoked,
     onRevoked,
 }: {
     delegation: Delegation;
-    /**
-     * Forwarded verbatim from the loaded permission, not re-encoded from `delegation` —
-     * the submitter takes the root as `decodeDelegations(context).at(-1)`, and a second
-     * encoder for a value that already exists is the drift class the EIP-712 domain once
-     * cost this repo.
-     */
-    permissionContext: Hex;
     revoked: boolean;
     onRevoked: () => void;
-}) {
+} & (
+    // Studio sends its loaded grant. The marketplace reconstructs a cancelled task
+    // from its stored public terms and receives only the owner's new signature and nonce.
+    {permissionContext: Hex; submit?: never} |
+    {permissionContext?: never; submit: (op: PackedUserOperation) => Promise<{transaction?: string}>}
+)) {
     const {locale} = useLocale();
     const t = COPY[locale];
-    const endpoint = publicSubmitterAvailability();
+    const endpoint = submit ? {kind:"configured" as const, url:"/api/marketplace/tasks"} : publicSubmitterAvailability();
     // The deploy button below shows only with a configured sponsor, and the
     // account-missing note names it only then.
-    const sponsor = useMemo(() => bootstrapAvailability(), []);
+    const sponsor = useMemo(() => submit ? {kind:"absent" as const} : bootstrapAvailability(), [submit]);
     const [deploy, setDeploy] = useState<{phase: "idle" | "busy"} | {phase: "failed"; reason: string}>({phase: "idle"});
     const payer = getAddress(delegation.delegator);
     // `useAccount().chainId` rather than `useChainId()`: the latter falls back to the
@@ -197,7 +197,7 @@ export function RevokeButton({
             const final = finalizeRevocationUserOperation(built, signature as Hex);
 
             setProgress({phase: "submitting"});
-            const result = await requestSponsoredRevocation(
+            const result = submit ? await submit(final.packed) : await requestSponsoredRevocation(
                 {
                     endpoint: endpoint.url,
                     permissionContext,

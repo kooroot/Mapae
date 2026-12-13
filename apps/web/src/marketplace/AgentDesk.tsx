@@ -5,23 +5,28 @@ import {useLocale} from "../lib/locale";
 import {AgentError, askAgent, CANDIDATE_LIMIT, parseBudget, projectCandidate, PROMPT_LIMIT, requestLimit, searchCandidates, units, type AgentRequest, type Product, type Tool} from "./agent";
 import {ASSISTANT_COPY} from "./assistant-copy";
 import {CopyButton} from "./Browse";
-import {Catalog, useCatalog, type FreeService} from "./Catalog";
+import {Catalog, SERVICES, useCatalog, type FreeService} from "./Catalog";
+import {detectDataTool, isDataTool, type DataTool} from "./data-tools";
+import type {TextTool} from "./agent";
 import {MARKET_COPY} from "./copy";
+import {draftFromSearch, type Draft} from "./tasks/draft";
 import {MarketLandscape} from "./MarketplaceArt";
 
 const NetworkReport = lazy(() => import("./NetworkReport").then(module => ({default: module.NetworkReport})));
 const TOOLS = {ask: CircleDollarSign, translate: Languages, summarize: FileText, network: ChartNoAxesCombined};
 type Reply =
-    | {action: "translate" | "summarize"; answer: string}
+    | {action: TextTool; answer: string}
+    | {action:"data"; name: DataTool; value?: string}
     | {action: "help"} | {action: "network"}
     | {action: "search"; products: Product[]; limit: bigint; partial: boolean; unready: boolean}
     | {action: "error"; message: string};
 interface Turn {id: number; request: string; tool: Tool; reply: Reply}
 
-function ResponseBody({turn, select}: {turn: Turn; select: (product: Product) => void}) {
+function ResponseBody({turn, select, task}: {turn: Turn; select: (product: Product) => void; task: (draft: Draft) => void}) {
     const {locale} = useLocale(), t = ASSISTANT_COPY[locale];
     const {reply} = turn;
     if (reply.action === "error") return <p role="alert" className="mkt-error">{reply.message}</p>;
+    if (reply.action === "data") return <Suspense fallback={<p role="status">{t.busy}</p>}><NetworkReport name={reply.name} value={reply.value} /></Suspense>;
     if (reply.action === "network") return <Suspense fallback={<p role="status">{t.busy}</p>}><NetworkReport /></Suspense>;
     if (reply.action === "help") return <p>{t.help}</p>;
     if (reply.action === "search") {
@@ -39,6 +44,10 @@ function ResponseBody({turn, select}: {turn: Turn; select: (product: Product) =>
                 <span><bdi>{product.item.name}</bdi><small><bdi>{product.shop.name}</bdi>{product.item.description && <> · <bdi>{product.item.description}</bdi></>}</small></span>
                 <b>{MARKET_COPY[locale].price(product.item.price)}</b><ArrowUpRight size={17} aria-hidden="true" />
             </button>)}
+            {choices.length > 0 && <button type="button" className="mkt-action mkt-action-secondary mk-plan-search"
+                onClick={() => task(draftFromSearch(turn.request,choices,reply.limit))}>
+                {locale === "ko" ? "추천 상품으로 작업 만들기" : "Plan a task from these results"} <ArrowUpRight size={15}/>
+            </button>}
             {reply.partial && <small>{t.catalogPartial}</small>}
         </>;
     }
@@ -48,7 +57,7 @@ function ResponseBody({turn, select}: {turn: Turn; select: (product: Product) =>
     </>;
 }
 
-export function AgentDesk({visible, select, budget, setBudget, spent}: {visible: boolean; select: (product: Product) => void; budget: string; setBudget: (amount: string) => void; spent: bigint}) {
+export function AgentDesk({visible, select, task, budget, setBudget, spent}: {visible: boolean; task: (draft: Draft) => void; select: (product: Product) => void; budget: string; setBudget: (amount: string) => void; spent: bigint}) {
     const {locale} = useLocale(), t = ASSISTANT_COPY[locale];
     const data = useCatalog(visible);
     const [prompt, setPrompt] = useState("");
@@ -91,7 +100,7 @@ export function AgentDesk({visible, select, budget, setBudget, spent}: {visible:
     function choose(choice: FreeService | "ask") {
         if (inFlight.current) return;
         setError("");
-        if (choice === "network") append(t.tools.network, "ask", {action: "network"});
+        if (isDataTool(choice)) append(SERVICES[locale][choice].name, "ask", {action:"data",name:choice});
         else {
             setTool(choice);
             if (choice === "ask") setPrompt(t.placeholders.ask);
@@ -109,6 +118,12 @@ export function AgentDesk({visible, select, budget, setBudget, spent}: {visible:
     async function submit() {
         if (inFlight.current || !prompt.trim() || prompt.length > PROMPT_LIMIT) return;
         const message = prompt.trim();
+        const read = tool === "ask" && detectDataTool(message);
+        if (read) {
+            setPrompt(""); setError("");
+            append(message, "ask", {action:"data",name:read.tool, value:"value" in read ? read.value : undefined});
+            return;
+        }
         const cap = tool === "ask" ? requestLimit(message, remaining) : remaining;
         if (tool === "ask" && data.loading && data.products.length === 0) {setError(t.unready); return;}
         if (tool === "ask" && (budgetError || cap === null)) {setError(budgetError || t.limit); return;}
@@ -156,9 +171,9 @@ export function AgentDesk({visible, select, budget, setBudget, spent}: {visible:
                     <div className="mk-thread" role="log" aria-label={t.label} ref={thread}>
                         {turns.map(turn => <article className="mk-turn" key={turn.id}>
                             <div className="mk-user"><bdi>{turn.request}</bdi>
-                                <button type="button" aria-label={t.edit} disabled={busy} onClick={() => {setTool(turn.tool); setPrompt(turn.request); focusInput();}}><PencilLine size={14} /></button>
+                                {turn.reply.action !== "data" && <button type="button" aria-label={t.edit} disabled={busy} onClick={() => {setTool(turn.tool); setPrompt(turn.request); focusInput();}}><PencilLine size={14} /></button>}
                             </div>
-                            <div className="mk-answer"><ResponseBody turn={turn} select={openProduct} /></div>
+                            <div className="mk-answer"><ResponseBody turn={turn} select={openProduct} task={task} /></div>
                         </article>)}
                         {busy && <div className="mk-turn"><div className="mk-user"><bdi>{active}</bdi></div><div className="mk-working"><LoaderCircle className="mapae-spinner" size={16} />{t.busy}</div></div>}
                     </div>

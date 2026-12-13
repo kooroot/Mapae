@@ -1,34 +1,238 @@
-import {giwaSepolia} from "@mapae/shared";
+import {giwaSepolia, MOCK_USDC} from "@mapae/shared";
 import {useQuery} from "@tanstack/react-query";
 import {ArrowUpRight, RefreshCw} from "lucide-react";
+import {useState} from "react";
+import {formatEther, parseGwei} from "viem";
+import {useAccount} from "wagmi";
+import {explorerAddressUrl, explorerTxUrl} from "../lib/config";
+import {shortAddress} from "../lib/dial";
 import {useLocale} from "../lib/locale";
-import {publicClient} from "../lib/chain-client";
+import {marketRequest} from "./client";
+import type {MarketData} from "./data-api";
+import {dataRequest, type DataTool} from "./data-tools";
 
-export async function readNetworkReport() {
-    const [chain, block] = await Promise.all([publicClient.getChainId(), publicClient.getBlock({blockTag: "latest"})]);
-    if (chain !== giwaSepolia.id || block.number === null || block.gasLimit <= 0n || block.gasUsed > block.gasLimit) throw new Error("invalid_block");
-    return {
-        number: block.number, timestamp: new Date(Number(block.timestamp) * 1000), transactions: block.transactions.length,
-        gas: Number(block.gasUsed * 10_000n / block.gasLimit) / 100,
-    };
-}
-
-export function NetworkReport() {
-    const {locale} = useLocale(), ko = locale === "ko";
-    const {data, isError, isFetching, refetch} = useQuery({queryKey: ["market-giwa-block"], queryFn: readNetworkReport, retry: 1});
-    return <div className="mk-network">
-        <div className="mk-line"><strong>GIWA Sepolia</strong>
-            <button className="mk-refresh" type="button" disabled={isFetching} onClick={() => void refetch()}><RefreshCw size={14} aria-hidden="true" />{ko ? "새로고침" : "Refresh"}</button>
+export function NetworkReport({name = "network", value = ""}: {name?: DataTool; value?: string}) {
+    const ko = useLocale().locale === "ko";
+    const {address} = useAccount();
+    const [draft, setDraft] = useState(value),
+        [search, setSearch] = useState(value);
+    const [units, setUnits] = useState("100000");
+    const requiresInput = name === "account" || name === "receipt" || name === "flows";
+    const request = (text: string) => dataRequest(requiresInput ? {tool: name, value: text.trim()} : {tool: name});
+    const submitted = request(search);
+    const {data, isError, isFetching, refetch} = useQuery({
+        queryKey: ["market-giwa", submitted],
+        enabled: !!submitted,
+        queryFn: async () => (await marketRequest("/data", {method: "POST", body: submitted})) as MarketData,
+        retry: false,
+        staleTime: 30_000,
+        refetchOnWindowFocus: false,
+        gcTime: 0,
+    });
+    const label =
+        name === "receipt"
+            ? ko
+                ? "공개 거래 해시"
+                : "Public transaction hash"
+            : name === "account"
+              ? ko
+                  ? "소유자 지갑 주소"
+                  : "Owner wallet address"
+              : ko
+                ? "조회할 계정 주소"
+                : "Account address";
+    return (
+        <div className="mk-network">
+            <div className="mk-line">
+                <strong>GIWA Sepolia</strong>
+                {submitted && (
+                    <button className="mk-refresh" type="button" disabled={isFetching} onClick={() => void refetch()}>
+                        <RefreshCw size={14} aria-hidden="true" />
+                        {ko ? "새로고침" : "Refresh"}
+                    </button>
+                )}
+            </div>
+            {requiresInput && (
+                <form
+                    className="mk-chain-form"
+                    onSubmit={(e) => {
+                        e.preventDefault();
+                        if (!request(draft)) return;
+                        if (draft === search) void refetch();
+                        else setSearch(draft);
+                    }}
+                >
+                    <label>
+                        {label}
+                        <input
+                            autoComplete="off"
+                            spellCheck={false}
+                            placeholder="0x…"
+                            type="text"
+                            value={draft}
+                            maxLength={66}
+                            aria-invalid={!!draft && !request(draft)}
+                            onChange={(e) => setDraft(e.target.value)}
+                        />
+                    </label>
+                    <button className="mkt-action mkt-action-primary mkt-action-small" disabled={!request(draft) || isFetching}>
+                        {ko ? "조회" : "Check"}
+                    </button>
+                    {address && name !== "receipt" && (
+                        <button className="mk-refresh" type="button" onClick={() => setDraft(address)}>
+                            {ko ? "내 지갑 주소" : "Use wallet"}
+                        </button>
+                    )}
+                    <small>
+                        {ko ? "공개된 값만 입력하세요. 개인 키는 절대 입력하지 마세요." : "Public identifiers only. Never enter a private key."}
+                    </small>
+                    {draft && !request(draft) && <small role="alert">{ko ? "입력 형식을 확인하세요." : "Invalid format."}</small>}
+                </form>
+            )}
+            {isFetching && !data && <span role="status">{ko ? "체인에서 조회 중…" : "Reading on-chain data…"}</span>}
+            {isError && (
+                <span role="alert">{ko ? "조회하지 못했습니다. 잠시 후 다시 시도하세요." : "Could not load data. Try again shortly."}</span>
+            )}
+            {data && (!requiresInput || draft.trim() === search.trim()) && (
+                <>
+                    {data.tool === "network" && (
+                        <dl className="mk-stats">
+                            <div>
+                                <dt>{ko ? "블록" : "Block"}</dt>
+                                <dd>
+                                    <a
+                                        href={`${giwaSepolia.blockExplorers.default.url}/block/${data.block}`}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                    >
+                                        #{data.block}
+                                        <ArrowUpRight size={14} />
+                                    </a>
+                                </dd>
+                            </div>
+                            <div>
+                                <dt>{ko ? "트랜잭션" : "Transactions"}</dt>
+                                <dd>{data.transactions}</dd>
+                            </div>
+                            <div>
+                                <dt>{ko ? "가스 사용률" : "Gas used"}</dt>
+                                <dd>{data.gas}%</dd>
+                            </div>
+                        </dl>
+                    )}
+                    {data.tool === "fees" && (
+                        <>
+                            <label className="mk-gas-input">
+                                {ko ? "가스 단위" : "Gas units"}
+                                <input inputMode="numeric" value={units} maxLength={9} onChange={(e) => setUnits(e.target.value)} />
+                            </label>
+                            <dl className="mk-stats">
+                                <div>
+                                    <dt>{ko ? "가스 가격" : "Gas price"} · Gwei</dt>
+                                    <dd>{data.gasPriceGwei}</dd>
+                                </div>
+                                <div>
+                                    <dt>{ko ? "기본 요금" : "Base fee"} · Gwei</dt>
+                                    <dd>{data.baseFeeGwei ?? "—"}</dd>
+                                </div>
+                                <div>
+                                    <dt>{ko ? "예상 실행 비용" : "Est. execution"} · ETH</dt>
+                                    <dd>{/^[1-9]\d{0,8}$/.test(units) ? formatEther(BigInt(units) * parseGwei(data.gasPriceGwei)) : "—"}</dd>
+                                </div>
+                            </dl>
+                            <small>
+                                {ko ? "실행 비용만 계산하며 별도 데이터 수수료는 제외합니다." : "Execution only. Excludes separate data fees."}
+                            </small>
+                        </>
+                    )}
+                    {data.tool === "account" && (
+                        <>
+                            <p>
+                                {ko ? "결제 계정" : "Payer"} · {data.deployed ? (ko ? "배포됨" : "Deployed") : ko ? "배포 전" : "Undeployed"}
+                                <br />
+                                <a href={explorerAddressUrl(data.payer)} target="_blank" rel="noreferrer">
+                                    {data.payer} ↗
+                                </a>
+                            </p>
+                            <dl className="mk-stats">
+                                <div>
+                                    <dt>{ko ? "지갑" : "Wallet"} · ETH</dt>
+                                    <dd>{data.ownerEth}</dd>
+                                </div>
+                                <div>
+                                    <dt>
+                                        {ko ? "지갑" : "Wallet"} · {MOCK_USDC.symbol}
+                                    </dt>
+                                    <dd>{data.ownerMusdc}</dd>
+                                </div>
+                                <div>
+                                    <dt>
+                                        {ko ? "결제 계정" : "Payer"} · {MOCK_USDC.symbol}
+                                    </dt>
+                                    <dd>{data.payerMusdc}</dd>
+                                </div>
+                            </dl>
+                        </>
+                    )}
+                    {data.tool === "flows" && (
+                        <>
+                            <p>
+                                {MOCK_USDC.symbol} · #{data.fromBlock} – #{data.block}
+                            </p>
+                            <dl className="mk-stats">
+                                <div>
+                                    <dt>{ko ? "입금" : "Received"}</dt>
+                                    <dd>{data.received}</dd>
+                                </div>
+                                <div>
+                                    <dt>{ko ? "출금" : "Sent"}</dt>
+                                    <dd>{data.sent}</dd>
+                                </div>
+                                <div>
+                                    <dt>{ko ? "순증감" : "Net"}</dt>
+                                    <dd>{data.net}</dd>
+                                </div>
+                            </dl>
+                        </>
+                    )}
+                    {data.tool === "receipt" && (
+                        <div>
+                            <a href={explorerTxUrl(data.hash)} target="_blank" rel="noreferrer">
+                                {shortAddress(data.hash)} ↗
+                            </a>{" "}
+                            ·{" "}
+                            {data.state === "unconfirmed"
+                                ? ko
+                                    ? "미확인 거래"
+                                    : "Unconfirmed"
+                                : data.state === "success"
+                                  ? ko
+                                      ? "성공"
+                                      : "Success"
+                                  : ko
+                                    ? "실패"
+                                    : "Reverted"}
+                            {"transfers" in data && (
+                                <>
+                                    <p>
+                                        #{data.mined} · {data.gasUsed} gas · {MOCK_USDC.symbol} {ko ? "송금" : "transfers"}{" "}
+                                        {data.transfers.length}/{data.count}
+                                    </p>
+                                    {data.transfers.map((row, i) => (
+                                        <p key={i}>
+                                            {shortAddress(row.from)} → {shortAddress(row.to)} · {row.amount} {MOCK_USDC.symbol}
+                                        </p>
+                                    ))}
+                                </>
+                            )}
+                        </div>
+                    )}
+                    <small>
+                        {ko ? "조회 기준 블록" : "As of block"} #{data.block} ·{" "}
+                        {new Date(data.timestamp).toLocaleString(ko ? "ko-KR" : "en-GB")}
+                    </small>
+                </>
+            )}
         </div>
-        {data && <>
-            <dl className="mk-stats">
-                <div><dt>{ko ? "블록" : "Block"}</dt><dd><a href={`${giwaSepolia.blockExplorers.default.url}/block/${data.number}`} target="_blank" rel="noopener noreferrer">#{data.number.toString()}<ArrowUpRight size={14} /></a></dd></div>
-                <div><dt>{ko ? "트랜잭션" : "Transactions"}</dt><dd>{data.transactions}</dd></div>
-                <div><dt>{ko ? "가스 사용률" : "Gas used"}</dt><dd>{data.gas}%</dd></div>
-            </dl>
-            <small>{ko ? "블록 생성 시각" : "Block time"} · {data.timestamp.toLocaleString(locale, {dateStyle: "medium", timeStyle: "medium"})}</small>
-        </>}
-        {isFetching && !data && <span role="status">{ko ? "최신 블록을 확인하고 있어요…" : "Reading the latest block…"}</span>}
-        {isError && <span role="alert">{ko ? "최신 블록을 확인할 수 없어요. 다시 조회해 주세요." : "Could not refresh this block. Try again."}</span>}
-    </div>;
+    );
 }

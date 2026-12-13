@@ -12,6 +12,7 @@ interface __BaseEnv_Env {
 	TURNSTILE_SECRET_KEY?: string;
 	TURNSTILE_SITE_KEY?: string;
 	MARKETPLACE_SERVICE_TOKEN?: string;
+	MARKET_TASK_KEY?: string;
 	MARKETPLACE_DEV_UPSTREAM?: string;
 }
 declare namespace Cloudflare {
@@ -45,6 +46,7 @@ declare namespace Cloudflare {
 		ASSETS: Fetcher;
 		ARCADE_DB: D1Database;
 		MARKETPLACE_SERVICE_TOKEN?: string;
+	MARKET_TASK_KEY?: string;
 	}
 	interface Env extends __BaseEnv_Env {}
 }

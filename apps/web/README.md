@@ -7,7 +7,7 @@
 | `https://mapae.io` | `mapae` | `landing` | 제품 설명, 기술 근거, Studio 진입 |
 | `https://app.mapae.io` | `mapae-app` | `app` | 스폰서드 온보딩(계정 대납 배포)과 위임 발급, permission context 기반 온체인 권한·정산·회수 상태 확인 |
 | `https://faucet.mapae.io` | `mapae-faucet` | `faucet` | 테스트넷 토큰 받기 |
-| `https://marketplace.mapae.io` | `mapae-marketplace` | `marketplace` | 웹 AI 에이전트, 상품 검색·결제, 호스팅 가게와 판매자 서버 관리 |
+| `https://marketplace.mapae.io` | `mapae-marketplace` | `marketplace` | 웹 AI 에이전트, 작업 예약, 상점과 판매 통계, 개발자 도구 |
 
 로컬 개발의 기본값은 `combined`다. `/`에서 랜딩을, `/app`에서 Studio를 함께
 확인할 수 있다.
@@ -20,7 +20,7 @@ Secure/HttpOnly/SameSite 쿠키에 담고 D1에는 토큰 해시를 보관한다
 
 네 Worker가 같은 `ARCADE_DB`를 사용한다. Landing과 App에서 아케이드 프로필·랭킹·공유와
 참여 이벤트를 처리한다. Faucet은 `/api/faucet/*`과 `/api/arcade/engagement`만,
-Marketplace는 `/api/marketplace/*`만 처리한다. 만료 데이터 정리는 Landing에서만
+Marketplace는 `/api/marketplace/*`만 처리한다. 오락실의 만료 데이터 정리는 Landing에서만
 매일 15:17 UTC에 실행한다. 이벤트를 수집할 때는 전체 정리 작업을 실행하지 않는다.
 `arcade_engagement_cleanup`에 마지막 정리 시간과 D1 배치의 읽기·쓰기 행 수만 남긴다.
 `GET https://mapae.io/api/arcade/engagement/health`는 성공 여부만 반환한다.
@@ -33,14 +33,16 @@ Marketplace는 `/api/marketplace/*`만 처리한다. 만료 데이터 정리는 
 한 번만 집계하므로 권한별 전환율로 해석하지 않는다. Studio 이벤트에 지갑 주소,
 서명, 결제 금액, 거래 해시, 권한 코드를 넣지 않는다.
 
-새 D1은 `apps/web`에서 기본 스키마와 참여 이벤트 스키마를 모두 적용한다.
+새 D1에는 `apps/web`에서 기본 스키마, 참여 이벤트 스키마, 마켓 스키마를 순서대로 적용한다.
 `wrangler.jsonc`에서 네 환경의 DB UUID가 같은지 확인한 뒤 운영 DB에 한 번만 적용한다.
 
 ```bash
 bunx wrangler d1 execute ARCADE_DB --local --file schema/arcade.sql
 bunx wrangler d1 execute ARCADE_DB --local --file src/arcade/engagement/schema.sql
+bunx wrangler d1 execute ARCADE_DB --local --file schema/market.sql
 bunx wrangler d1 execute ARCADE_DB --env landing --remote --file schema/arcade.sql
 bunx wrangler d1 execute ARCADE_DB --env landing --remote --file src/arcade/engagement/schema.sql
+bunx wrangler d1 execute ARCADE_DB --env marketplace --remote --file schema/market.sql
 ```
 
 게임·결제 구현은 `src/arcade/`, 판매 입장권 등록은
@@ -124,11 +126,11 @@ bunx wrangler secret put FAUCET_IP_SALT --env faucet         # 32자 이상 무�
 
 ## marketplace.mapae.io
 
-AI 마켓, 상점 목록(`#browse`), 판매자 센터(`#sell`)가 같은 카탈로그를 사용한다.
+AI 마켓, 상점 목록(`#browse`), 작업 관리(`#tasks`), 판매자 센터(`#sell`)와 개발자 도구(`#developers`)가 같은 카탈로그를 사용한다.
 `bun run dev`의 `/marketplace`, `/ko/marketplace`에서 화면을 확인할 수 있다.
 실제 Workers AI를 사용하려면 `bun run dev:marketplace`로 시작해서 `/` 또는 `/ko`를 연다.
 이 명령은 Cloudflare에 연결해 모델을 호출하므로 개발 중에도 사용량이 발생한다.
-로컬 D1에는 `schema/arcade.sql`이 필요하다. API에 게재되는 상품은 테스트 토큰으로
+로컬 D1에는 `schema/arcade.sql`과 `schema/market.sql`이 필요하다. API에 게재되는 상품은 테스트 토큰으로
 구매하는 호스팅 가게 티켓과 판매자가 `@mapae/seller`로 공개한 고정 GET 경로다.
 
 마켓 Worker는 별도 출처에서 `/`, `/ko`,
@@ -145,9 +147,15 @@ AI 마켓, 상점 목록(`#browse`), 판매자 센터(`#sell`)가 같은 카탈�
 | 경로 | 인증 | 하는 일 |
 |---|---|---|
 | `GET /shops`, `GET /shops/:slug` | 없음 | 서비스의 `GET /marketplace/shops`와 가게 매니페스트 `GET /s/:slug`를 읽어 검증한 값만 돌려준다. 30초 edge 캐시, IP당 분당 120회 |
-| `POST /agent` | 없음 | Workers AI로 검색·한영 번역·요약. IP당 분당 6회, 전체 UTC 하루 180회 |
+| `POST /agent` | 없음 | Workers AI로 검색·번역·요약·할 일·이메일 초안·정보 추출. IP당 분당 6회, 작업 후처리는 소유자당 분당 6회, 전체 UTC 하루 180회 |
+| `POST /data` | 없음 | GIWA 블록·가스·계정·거래·최근 1만 블록 입출금 조회. IP당 분당 12회 |
+| `POST /diagnose` | 없음 | 판매자의 서명 없는 402 응답과 최신 상품·네트워크·중계 서명자를 대조한다. IP당 분당 30회 |
 | `POST /quote` | 없음 | 판매자의 최신 공개 상품과 퍼실리테이터의 서명 주소를 조회한다. IP당 분당 30회 |
 | `POST /purchase` | x402 | 구매 전 402 조회와 결제 제출 양쪽에서 등록 정보와 주소를 대조한다. IP당 분당 30회 |
+| `POST /confirm` | 없음 | 거래 해시로 정산 근거를 다시 읽는다. 응답으로 결제 기록을 노출하지 않는다 |
+| `GET /account`, `POST /passkey` | 작업별 | 패스키 등록과 전체 삭제는 지갑 인증이 필요하다. 등록한 패스키로 내역을 읽고 작업을 중지할 수 있다 |
+| `POST /tasks` | 세션 | 생성·재개와 취소된 작업의 체인 권한 회수는 지갑 로그인 전용이다. 소유자가 조회·일시정지·취소·전체 취소를 할 수 있다 |
+| `POST /report`, `PUT /report` | 세션 | 소유 가게의 통계 조회, 지갑 인증을 거친 소유자의 외부 상품 필드 설정 |
 | `POST /bootstrap` | 서명된 루트 위임 | 새 지불 계정 생성을 위해 고정된 퍼실리테이터로 전달한다. IP당 분당 3회 |
 | `POST /challenge`, `/login`, `/logout`, `GET /session` | SIWE | faucet과 같은 `siwe-session`. 쿠키 `__Host-mapae-market-session`(24시간), 이 출처에 묶인다 |
 | `GET /mine`, `POST /shops`, `PUT /shops/:slug`, `PUT /shops/:slug/items/:key` | 세션 | 서비스의 `/marketplace/*`로 전달한다. `Authorization: Bearer`는 Worker 비밀, `X-Mapae-Owner`는 세션의 소유자만 쓴다 |
@@ -155,10 +163,10 @@ AI 마켓, 상점 목록(`#browse`), 판매자 센터(`#sell`)가 같은 카탈�
 
 `wrangler.jsonc`의 `marketplace` 환경만 `AI` 바인딩을 가진다. 입력은 1,800자까지 받는다.
 검색에는 바로 앞 검색 질문에서 최대 400자와 공개 상품 요약 최대 24개를 함께 전달한다.
-번역·요약을 직접 선택하면 원문만 보낸다. 모델은 결제 요청을 만들거나 서명할 수 없다.
-대화와 판매자 응답을 D1에 저장하지 않는다. AI 이용 한도를 넘겨도 카탈로그와 GIWA 조회는 동작한다.
+글쓰기 도구를 직접 선택하면 원문만 보낸다. 모델은 결제 요청을 만들거나 서명할 수 없다.
+대화와 개별 즉시 구매 응답은 D1에 저장하지 않는다. AI 이용 한도를 넘겨도 카탈로그와 GIWA 조회는 동작한다.
 
-잔여 예산은 이 페이지에서 확인한 결제만 차감한다. 블록체인 권한은 주문마다 별도로 서명하며,
+개별 즉시 구매의 방문 예산은 이 페이지에서 확인한 결제만 차감한다. 블록체인 권한은 주문마다 별도로 서명하며,
 수취인과 누적 금액을 고정하고 5분 뒤 만료된다. 같은 브라우저의 중복 결제를 막기 위해
 서명 제출 직전에 공개 주문 참조를 브라우저에 기록한다. 미확정 주문은 재전송하지 않는다.
 정산 확인은 같은 거래의 위임 사용 이벤트와 토큰 이체를 모두 대조한다.
@@ -175,13 +183,33 @@ AI 마켓, 상점 목록(`#browse`), 판매자 센터(`#sell`)가 같은 카탈�
 나머지는 `unavailable`로 답한다. 가격·이름·한도 판정은 서비스가 하고, 폼의 검사는 같은 규칙을 미리
 보여 주는 용도다(`src/marketplace/contract.ts`).
 
-배포 전에 비밀 하나를 넣는다. 없거나 32자 미만이면 판매자 경로만 503 `marketplace_off`로 답하고,
+판매자 서비스와 통신할 때는 `MARKETPLACE_SERVICE_TOKEN`이 필요하다. 없거나 32자 미만이면 판매자 경로만 503 `marketplace_off`로 답하고,
 둘러보기와 로그인은 그대로 동작한다.
 
 ```bash
 cd apps/web
 bunx wrangler secret put MARKETPLACE_SERVICE_TOKEN --env marketplace   # apps/delegated-seller/.env와 같은 값
 ```
+
+**예약 결제 운영.** 마켓 전용 [Worker 비밀](https://developers.cloudflare.com/workers/configuration/secrets/) `MARKET_TASK_KEY`를 최초 배포 전에 한 번 등록한다.
+다른 환경과 공유하지 않는 무작위 32바이트를 64자리 소문자 16진 문자열로 사용한다. 복구용 원본이 필요하면 운영자가 관리하는 비밀 저장소에만 보관한다.
+`wrangler secret list --env marketplace`로 이름을 확인한다. 이미 있으면 배포 때 다시 만들지 않는다.
+키를 잃으면 기존 작업 내용, 서명, 결과를 복호화할 수 없다. 키 교체 전에 모든 활성·정지 작업과 결과 보관 기간을 확인한다.
+로컬 `.dev.vars`에는 별도 개발 키만 넣는다. `VITE_` 변수, 명령 인자, 로그나 저장소에 운영 키를 남기지 않는다.
+
+```bash
+# apps/web에서 최초 설정할 때만 비밀 입력 프롬프트를 사용한다.
+bunx wrangler secret put MARKET_TASK_KEY --env marketplace
+```
+
+- 지갑으로 등록한 [패스키](https://simplewebauthn.dev/docs/packages/server)는 출처별로 최대 5개다. 전용 세션으로 조회·중지할 수 있다. 패스키를 삭제하면 해당 지갑의 패스키 세션도 종료한다.
+- 브라우저가 상품별 임시 키로 정해진 시각, 수취인, 금액에 한정된 결제별 위임을 만든다. Worker는 서명을 재구성해 검증하고 AES-GCM으로 작업, 사용 전 위임, 실행 결과를 각각 암호화한다. 개인키는 받지 않는다.
+- [마켓 Cron](https://developers.cloudflare.com/workers/configuration/cron-triggers/)이 매분 만기 작업과 미확정 결제를 확인한다. 실행 창은 15분이며 마지막 1분에는 새 회차를 시작하지 않는다. 시간 단위는 고정 간격이고 최종 만료는 90일 이내다.
+- [D1 배치](https://developers.cloudflare.com/d1/worker-api/d1-database/)로 작업과 결제 단계를 함께 만든다. 전송 직전 조건부 쓰기에서 예산을 예약하고 일회용 위임을 삭제한다. 전송 뒤 응답이 유실되면 같은 서명의 사용 이벤트와 이체만 조회한다. 정산을 확인해도 유실된 판매자 응답은 복원하지 못한다.
+- 지갑별 실행을 직렬화한다. 미확정 정산이 있으면 같은 지갑의 다음 작업은 대기한다. 일시정지해도 시간 창은 연장되지 않는다. 취소는 미사용 위임을 지우고 이미 전송한 거래는 계속 확인한다.
+- 취소한 작업의 체인 권한도 회수하려면 만료 전에 실행 내역에서 상품마다 별도로 서명한다. Worker는 저장된 작업으로 회수 요청을 만들고 새 소유자 서명을 검증한 다음 지정된 대납 서버에 전달한다. 회수에는 원본 결제 서명이 필요 없다.
+- 매시 17분에 만료된 위임을 제거하고 만료 후 90일이 지난 작업과 결과, 생성 후 90일이 지난 판매 기록을 배치로 삭제한다. 통계에는 마켓을 통한 서명 제출만 포함한다. 거래 해시와 지불 계정은 남기되 원문 결과와 입력값은 통계에 저장하지 않는다.
+- 배포 전 루트의 `bun run check:release`로 패스키 등록·해제, 결제 미리보기와 쿼리 조건, SDK를 로컬에서 검사한다. 운영 배포 후 `#developers`에서 서명 없는 진단을 실행하고 Worker의 예약 트리거 상태를 확인한다.
 
 로컬에서 가게 서비스까지 함께 띄울 때는 `apps/web/.dev.vars`에 `MARKETPLACE_SERVICE_TOKEN`과
 `MARKETPLACE_DEV_UPSTREAM=http://127.0.0.1:3001`을 적는다. 이 값은 loopback 개발 서버에서만,

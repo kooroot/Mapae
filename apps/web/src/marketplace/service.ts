@@ -1,4 +1,5 @@
-export type Service = {base: string; fetcher: (url: string, init?: RequestInit) => Promise<Response>};
+import type {MarketDb} from "./passkey-api";
+export type Service = {db?: MarketDb; defer?: (job: Promise<void>) => void; base: string; fetcher: (url: string, init?: RequestInit) => Promise<Response>};
 
 /** The largest honest public answer is a hundred directory rows, or one shelf of thirty items in three-byte script. */
 const MAX_RESPONSE_BYTES = 256 * 1024;

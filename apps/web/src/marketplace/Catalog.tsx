@@ -9,18 +9,32 @@ import {shelfProducts, type Product} from "./agent";
 import {productArtwork, ServiceArt} from "./MarketplaceArt";
 import {MARKET_COPY} from "./copy";
 
-const FREE = ["translate", "summarize", "network"] as const;
+const FREE = ["translate", "summarize", "network", "actions", "email", "extract", "account", "receipt", "flows", "fees"] as const;
 export type FreeService = (typeof FREE)[number];
 
 export const SERVICES = {
     ko: {
         translate: {name: "한영 번역", description: "한국어와 영어 사이에서 문장의 자연스러운 표현을 찾아요."},
         summarize: {name: "핵심 요약", description: "긴 글을 붙여 넣으면 중요한 내용만 짧게 정리해요."},
+        actions: {name:"회의록에서 할 일 찾기", description:"업무 메모에서 할 일과 담당자, 마감일을 정리해요."},
+        email: {name:"이메일 초안", description:"전달할 내용을 적으면 제목과 본문을 정중한 문장으로 다듬어요."},
+        extract: {name:"문서 속 주요 정보", description:"공고나 견적에서 날짜, 금액, 수량과 기관명을 찾아요."},
+        account: {name:"결제 계정 조회", description:"지갑에 연결된 결제 계정의 주소와 테스트 토큰 잔액을 확인해요."},
+        receipt: {name:"결제 영수증 조회", description:"거래 해시로 성공 여부와 테스트 토큰 송금 내역을 확인해요."},
+        flows: {name:"입출금 분석", description:"최근 1만 블록의 테스트 토큰 입금과 출금, 순증감을 계산해요."},
+        fees: {name:"가스 비용 계산", description:"현재 가스 가격을 기준으로 실행 비용을 계산해요."},
         network: {name: "GIWA 네트워크 현황", description: "최신 블록과 트랜잭션 수, 가스 사용량을 바로 확인해요."},
     },
     en: {
         translate: {name: "Korean ↔ English", description: "Translate a message or a passage between Korean and English."},
         summarize: {name: "Text summary", description: "Get the key points from a long article, email or note."},
+        actions: {name:"Meeting action items", description:"Turn notes into a checklist with owners and due dates."},
+        email: {name:"Email draft", description:"Create a subject and a polite email from your notes."},
+        extract: {name:"Document facts", description:"Find dates, amounts, quantities and organizations in a document."},
+        account: {name:"Payer account", description:"Find the payment account linked to a wallet and check its test token balance."},
+        receipt: {name:"Payment receipt", description:"Check a transaction and its test token transfers on GIWA."},
+        flows: {name:"Account cash flow", description:"Compare incoming and outgoing test token over the last 10,000 blocks."},
+        fees: {name:"Gas calculator", description:"Estimate execution costs at the current gas price."},
         network: {name: "GIWA network report", description: "Check the latest block, transaction count and gas usage."},
     },
 };
@@ -75,7 +89,7 @@ export function Catalog({data, choose, select}: {data: CatalogData; choose: (ser
     const [text, setText] = useState("");
     const [sort, setSort] = useState(0);
     const query = text.trim().normalize("NFKC").toLowerCase();
-    const rows: Entry[] = [...FREE.map(free => ({free})), ...data.products.map(product => ({product}))];
+    const rows: Entry[] = [...FREE.slice(0, 3).map(free => ({free})), ...data.products.map(product => ({product})), ...FREE.slice(3).map(free => ({free}))];
     const visible = rows.filter(row => {
         if (filter !== "all" && filter !== ("free" in row ? "free" : row.product.shop.kind)) return false;
         const words = "free" in row ? [row.free, ...Object.values(SERVICES.ko[row.free]), ...Object.values(SERVICES.en[row.free])]

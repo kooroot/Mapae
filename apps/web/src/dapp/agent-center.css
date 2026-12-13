@@ -1,0 +1,21 @@
+.studio-center{margin:22px 0;padding:clamp(16px,3vw,26px);border:1px solid var(--studio-line-strong);background:var(--studio-panel-raised);border-radius:var(--ui-radius);font-size:14px;color:var(--studio-text);overflow-wrap:anywhere;line-height:1.6}
+.studio-center :is(header,footer,summary,.studio-center-row){display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 20px}
+.studio-center header>strong{font-size:19px;margin-right:auto}
+.studio-center :is(a,button:not(.mapae-action)){min-height:44px;display:inline-flex;align-items:center;gap:6px;color:var(--studio-metal-bright);text-decoration:none;background:none;border:0;font:inherit;cursor:pointer;padding:4px 0}
+.studio-center :is(a,button,summary):hover:not(:disabled){text-decoration:underline;text-underline-offset:4px}
+.studio-center button:disabled{opacity:.45;cursor:default}
+.studio-center dl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin:15px 0}
+.studio-center dt,.studio-center p,.studio-center dd small{color:var(--studio-text-2);font-size:14px}
+.studio-center dd{font-size:clamp(18px,2vw,26px);margin:3px 0 0;font-weight:600;font-variant-numeric:tabular-nums}
+.studio-center p{margin:6px 0 12px;word-break:keep-all}
+.studio-center details,.studio-center footer,.studio-center-activity{border-top:1px solid var(--studio-line)}
+.studio-center summary{cursor:pointer;min-height:50px;padding:8px 0;gap:3px 12px}
+.studio-center summary span:first-child:before{content:"＋";color:var(--studio-metal);margin-right:8px}
+.studio-center details[open] summary span:first-child:before{content:"−"}
+.studio-center summary span+span{margin-left:auto;color:var(--studio-text-2)}
+.studio-center .studio-center-row:is(button,a){display:flex;width:100%;text-align:start;gap:2px 12px;padding:10px 14px;background:var(--studio-metal-wash);margin-bottom:2px}
+.studio-center footer{padding-top:8px}
+.studio-center footer .studio-center-revoke:not(.mapae-action),.studio-center p[role=alert]{color:var(--studio-red)}
+.studio-center-review{padding:18px;border:1px solid var(--studio-red);border-radius:var(--ui-radius)}
+.studio-center-activity{max-height:420px;overflow:auto}
+@media(max-width:660px){.studio-center dl{grid-template-columns:1fr;gap:8px}.studio-center dl>div{display:flex;align-items:center;justify-content:space-between;gap:8px}.studio-center dd{text-align:right}.studio-center header strong{width:100%}.studio-center summary span+span{margin-left:22px}}

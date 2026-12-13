@@ -442,7 +442,7 @@ function failure(
     code: DelegatedPaymentFailureCode,
     detail: string,
     status?: number,
-): DelegatedPaymentResult {
+): Extract<DelegatedPaymentResult, {ok: false}> {
     return {ok: false, code, detail, status};
 }
 
@@ -761,45 +761,11 @@ function readSellerRefusal(header: string | null): DeclaredRefusal {
     };
 }
 
-/**
- * Autonomous ERC-7710 payment: GET → 402 → sign a payment-specific leaf → retry
- * with `Payment-Signature` → resource. This is the reusable core shared by the CLI
- * agent and the D5 MCP server; the caller owns env/file loading, deployment
- * verification, and provider construction.
- *
- * 결제마다 `payment-identifier` 확장의 새 id를 실어 보내고, 성공·실패 양쪽 결과에
- * `paymentIdentifier`로 돌려준다 — 호출자가 같은 결제를 가리킬 수 있게. **같은 id로 다시
- * 제시하는 일은 아직 하지 않는다**: 이 함수는 호출마다 새 leaf를 서명하고 새 id를 만들며,
- * 재시도에서 같은 헤더를 그대로 다시 내미는 것은 다음 라운드의 일이다
- * (`apps/payment-scheduler`의 자동 재시도도 아직 같은 id를 재사용하지 않는다). 지금 이
- * 확장이 닫는 구멍은 그 앞의 것이다 — 판매자가 같은 id에 **다른** 결제를 받아 두 번
- * 청구하는 일을 409로 막는다.
- *
- * Security invariants (preserved from the CLI agent):
- * - On a failed retry the seller's body is neither read nor returned. A malicious
- *   seller can reflect `Payment-Signature` back after we send a bearer permission
- *   context.
- * - The signed permission context and signature are never put into the result by
- *   this function, and are stripped from everything the seller's 2xx contributes to
- *   it — the body and the content type alike — if it echoes them.
- * - Only a 2xx retry yields the resource body.
- */
-export async function payForDelegatedResource(
-    target: URL,
-    config: DelegatedPaymentConfig,
-): Promise<DelegatedPaymentResult> {
-    const doFetch = config.fetchImpl ?? fetch;
-    const timeoutMs = config.timeoutMs ?? DEFAULT_TIMEOUT_MS;
-
-    let first: Response;
-    try {
-        first = await doFetch(target, {
-            redirect: "error",
-            signal: AbortSignal.timeout(timeoutMs),
-        });
-    } catch (error) {
-        return failure("TRANSPORT_ERROR", errorMessage(error));
-    }
+/** Match an unsigned response against the very same rules used before signing. */
+export async function inspectDelegatedOffer(
+    first: Response,
+    config: OfferRules & Pick<DelegatedPaymentConfig, "maxResourceBytes">,
+): Promise<Extract<OfferSelection, {ok:true}> | Extract<DelegatedPaymentResult, {ok:false}>> {
     // No payment header has left the client. The scheduler can safely retry a
     // temporary failure while fetching the offer, subject to its existing limits.
     if (SELLER_UNAVAILABLE_STATUSES.has(first.status)) {
@@ -866,6 +832,50 @@ export async function payForDelegatedResource(
 
     const selected = selectOffer(body.accepts, config);
     if (!selected.ok) return failure(selected.code, selected.detail);
+    return selected;
+}
+
+/**
+ * Autonomous ERC-7710 payment: GET → 402 → sign a payment-specific leaf → retry
+ * with `Payment-Signature` → resource. This is the reusable core shared by the CLI
+ * agent and the D5 MCP server; the caller owns env/file loading, deployment
+ * verification, and provider construction.
+ *
+ * 결제마다 `payment-identifier` 확장의 새 id를 실어 보내고, 성공·실패 양쪽 결과에
+ * `paymentIdentifier`로 돌려준다 — 호출자가 같은 결제를 가리킬 수 있게. **같은 id로 다시
+ * 제시하는 일은 아직 하지 않는다**: 이 함수는 호출마다 새 leaf를 서명하고 새 id를 만들며,
+ * 재시도에서 같은 헤더를 그대로 다시 내미는 것은 다음 라운드의 일이다
+ * (`apps/payment-scheduler`의 자동 재시도도 아직 같은 id를 재사용하지 않는다). 지금 이
+ * 확장이 닫는 구멍은 그 앞의 것이다 — 판매자가 같은 id에 **다른** 결제를 받아 두 번
+ * 청구하는 일을 409로 막는다.
+ *
+ * Security invariants (preserved from the CLI agent):
+ * - On a failed retry the seller's body is neither read nor returned. A malicious
+ *   seller can reflect `Payment-Signature` back after we send a bearer permission
+ *   context.
+ * - The signed permission context and signature are never put into the result by
+ *   this function, and are stripped from everything the seller's 2xx contributes to
+ *   it — the body and the content type alike — if it echoes them.
+ * - Only a 2xx retry yields the resource body.
+ */
+export async function payForDelegatedResource(
+    target: URL,
+    config: DelegatedPaymentConfig,
+): Promise<DelegatedPaymentResult> {
+    const doFetch = config.fetchImpl ?? fetch;
+    const timeoutMs = config.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+
+    let first: Response;
+    try {
+        first = await doFetch(target, {
+            redirect: "error",
+            signal: AbortSignal.timeout(timeoutMs),
+        });
+    } catch (error) {
+        return failure("TRANSPORT_ERROR", errorMessage(error));
+    }
+    const selected = await inspectDelegatedOffer(first, config);
+    if (!selected.ok) return selected;
     const {accepted} = selected;
 
     if (config.preflight) {

@@ -547,6 +547,24 @@ describe("log reads stay inside the public endpoint's span", () => {
 });
 
 describe("settlement receipt amounts", () => {
+    test("tracks independent counters and first visible periods across interleaved roots", async () => {
+        const other = `0x${"21".repeat(32)}` as Hex;
+        const b = logAt(4n, 90n);
+        b.args.delegationHash = other;
+        b.args.startDate += 2n;
+        const receipts = await readSettlementReceipts({
+            publicClient: clientReturning([logAt(3n, 5n), b, logAt(6n, 8n)], BigInt(START_DATE) + 1n),
+            environment,
+            delegationHash: [DELEGATION_HASH, other],
+            fromBlock: 1n,
+        });
+        expect(receipts.map(receipt => receipt.amount)).toEqual([undefined, 90n, 3n]);
+        expect(await readSettlementReceipts({
+            publicClient: clientReturning([b]), environment, delegationHash: [], fromBlock: 1n,
+        })).toEqual([]);
+    });
+
+
     test("derives the payment from the running total rather than reporting it", async () => {
         const receipts = await readSettlementReceipts({
             publicClient: clientReturning([

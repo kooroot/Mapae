@@ -11,8 +11,9 @@ import {createMapaeDelegationProvider, validateDelegatedPayment} from "@mapae/de
 import {deployment} from "../lib/chain-client";
 import {transferReview} from "../lib/transfer-review";
 import {marketplaceCheckout} from "./checkout-api";
-import {GRANT_SECONDS, parseListing, parseQuote, RESOURCE_BYTES, SELLER_ORIGIN, type Quote} from "./checkout";
-import {purchasePolicy, requestProduct} from "./payment";
+import {GRANT_SECONDS, parseListing, parseQuote, ticketCode, RESOURCE_BYTES, SELLER_ORIGIN, type Quote} from "./checkout";
+import {purchasePolicy} from "./payment";
+import {requestProduct} from "./charge";
 import {orderFields, type Order} from "./purchase-store";
 import {confirmsOrder} from "./settlement";
 import type {Service} from "./service";
@@ -245,4 +246,41 @@ describe("settlement and recovery", () => {
             expect(confirmsOrder(order, {...receipt, logs})).toBe(false);
         }
     });
+});
+
+describe("unsigned diagnostics", () => {
+    test("only reads a current product and sends no wallet, session or payment information", async () => {
+        const backend = service();
+        const response = await marketplaceCheckout(post({listing, values:{}}), "diagnose", backend);
+        expect(await response.json()).toMatchObject({ok:true, status:402, amount:"750000", payTo, signers:1});
+        expect(backend.calls.map(c => c.url)).toEqual([path, FACILITATOR + "/supported", listing.url]);
+        for (const {init} of backend.calls) {
+            expect(init?.method).toBe("GET");
+            expect(init?.credentials).toBe("omit");
+            for (const key of ["Cookie", "Authorization", PAYMENT_SIGNATURE_HEADER]) expect(new Headers(init?.headers).has(key)).toBe(false);
+        }
+    });
+    test("rejects modified inputs, changed listings and a mismatched lower offer", async () => {
+        const backend = service();
+        for (const data of [{listing,values:{q:"extra"}}, {listing,values:{}, signature:"anything"}]) {
+            expect((await marketplaceCheckout(post(data),"diagnose",backend)).status).toBe(400);
+        }
+        expect(backend.calls).toHaveLength(0);
+        const changed = await marketplaceCheckout(post({listing:{...listing, price:"0.8"},values:{}}),"diagnose",backend);
+        expect(await changed.json()).toMatchObject({ok:false, stage:"listing"});
+        const lower = service(shelf, () => Response.json({...terms,accepts:[{...offer,amount:"10"}]}, {status:402}));
+        expect(await (await marketplaceCheckout(post({listing,values:{}}),"diagnose",lower)).json()).toMatchObject({ok:false, code:"OFFER_MISMATCH"});
+    });
+});
+
+test("hosted task tickets are displayed only for the exact product and verified transaction", () => {
+    const ref = {slug:"tea-house",key:"matcha"};
+    const transaction = toHex(23,{size:32});
+    const code = "m4tcha0123456789";
+    const text = JSON.stringify({ticket:{code,transaction,shop:{slug:ref.slug},item:{key:ref.key}}});
+    expect(ticketCode(text,ref,transaction)).toBe(code);
+    expect(ticketCode(text,{...ref,key:"latte"},transaction)).toBeNull();
+    expect(ticketCode(text,ref,toHex(24,{size:32}))).toBeNull();
+    expect(ticketCode(text,ref,null)).toBeNull();
+    expect(ticketCode(text.replace(code,"<script>"),ref,transaction)).toBeNull();
 });

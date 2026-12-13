@@ -1,0 +1,147 @@
+import {describe, expect, test} from "bun:test";
+import {getAddress} from "viem";
+import {generatePrivateKey, privateKeyToAccount} from "viem/accounts";
+import {MOCK_USDC, GIWA_SEPOLIA_CAIP2} from "@mapae/shared";
+import {MARKETPLACE_FACILITATOR_URL} from "@mapae/shared/marketplace";
+import {marketplaceApi, MARKETPLACE_ORIGIN, MARKET_SITE} from "./api";
+import {marketTestDb} from "./market-test-db";
+import {tokenHash} from "../lib/siwe-session";
+import {currentListing, marketplaceCheckout} from "./checkout-api";
+import {parseFields, parseValues, withValues} from "./inputs";
+import {ordersCsv, parseReport} from "./report";
+import {sellerReport} from "./report-api";
+import type {Mine} from "./contract";
+
+const now = 1_795_567_888_000;
+const address = privateKeyToAccount(generatePrivateKey()).address;
+const slug = "reports",
+    key = "news",
+    origin = "https://data.example.com",
+    url = origin + "/v1/a";
+const item = {key, url, name: "News", state: "listed" as const, description: "News by region", price: "0.50", payTo: address};
+const shop = {name: "Reports", items: [item], origin, slug, kind: "external" as const, status: "listed" as const, createdAt: now};
+const mine: Mine = {shops: [shop], limits: {shops: 3, items: 30}, settings: {registration: "open", review: "on"}};
+const req = (data: unknown, method = "POST") => new Request(MARKETPLACE_ORIGIN, {method, body: JSON.stringify(data)});
+
+describe("typed GET products", () => {
+    test("keys are fixed, unique and limited; the seller receives encoded, non-secret fields", () => {
+        for (const bad of [null, ["url"], ["__proto__"], ["q", "q"], ["q", "id", "date", "page", "region"]])
+            expect(parseFields(bad)).toBeNull();
+        expect(parseFields(["q", "region"])).toEqual(["q", "region"]);
+        expect(withValues(url, parseValues(["q", "region"], {q: "원두 가격", region: "New York"})!)).toBe(
+            url + "?q=%EC%9B%90%EB%91%90+%EA%B0%80%EA%B2%A9&region=New+York",
+        );
+        for (const q of ["", " secret", "0x" + "ab".repeat(32), "../", "x&admin=1", "phish\n", "a".repeat(81), "https://private"])
+            expect(parseValues(["q"], {q})).toBeNull();
+        expect(parseValues([], {q: "a"})).toBeNull();
+        expect(parseValues(["date"], {date: "2026-02-31"})).toBeNull();
+        expect(parseValues(["page"], {page: "0"})).toBeNull();
+        expect(parseValues(["lang"], {lang: "en-US"})).toEqual({lang: "en-US"});
+    });
+
+    test("only the owned endpoint can be configured and both purchase legs pin its current schema", async () => {
+        using state = marketTestDb();
+        const {db} = state;
+        const change = (fields: string[], override = {}) => sellerReport(req({slug, key, fields, url, ...override}, "PUT"), db, mine, now);
+        expect((await change(["q"], {slug: "unknown"})).status).toBe(400);
+        expect((await change(["q"], {url: origin + "/admin"})).status).toBe(400);
+        expect((await change(["q"])).ok).toBe(true);
+        const targets: string[] = [];
+        const service = {
+            base: "https://seller.mapae.io",
+            db,
+            fetcher: async (target: string) => {
+                if (target.endsWith("/s/reports"))
+                    return Response.json({
+                        ...shop,
+                        version: 1,
+                        network: GIWA_SEPOLIA_CAIP2,
+                        asset: MOCK_USDC.address,
+                        facilitator: MARKETPLACE_FACILITATOR_URL,
+                    });
+                targets.push(target);
+                return new Response("{}", {status: 402});
+            },
+        };
+        const listing = await currentListing(service, {slug, key});
+        expect(listing?.fields).toEqual(["q"]);
+        const purchase = (values: unknown) => marketplaceCheckout(req({listing, values, signature: null}), "purchase", service);
+        expect((await purchase({q: "Perth", url: "http://example.org"})).status).toBe(400);
+        expect((await purchase({q: "Brisbane CBD"})).status).toBe(402);
+        expect(targets).toEqual([url + "?q=Brisbane+CBD"]);
+        await change(["region"]);
+        expect((await purchase({q: "Perth"})).status).toBe(409);
+        expect(targets).toHaveLength(1);
+        await change([]);
+        expect((await currentListing(service, {slug, key}))?.fields).toBeUndefined();
+    });
+});
+describe("seller reporting", () => {
+    test("counts only confirmed revenue, separates delivery and repeats, excludes other shops and previous windows", async () => {
+        using state = marketTestDb();
+        const transfer = (n: number, buyer: string, settled: boolean, when = now, shop = slug) =>
+            state.sqlite.run(
+                "INSERT INTO market_sales(leaf, slug, item, price, pay_to, payer, created, delivered, tx, confirmed) VALUES(?,?,?,?,?,?,?,?,?,?)",
+                [
+                    String(n),
+                    shop,
+                    key,
+                    500000,
+                    address,
+                    buyer,
+                    when,
+                    n % 2,
+                    settled ? "0x" + String(n).padStart(64, "0") : null,
+                    settled ? when : null,
+                ],
+            );
+        transfer(1, "a", true);
+        transfer(2, "a", true);
+        transfer(3, "b", true);
+        transfer(4, "b", false);
+        transfer(5, "b", true, now - 8 * 86_400_000);
+        transfer(6, "a", true, now, "another");
+        const report = await sellerReport(req({days: 7}), state.db, mine, now);
+        const data = parseReport(await report.json());
+        expect(data).toMatchObject({calls: 4, delivered: 2, orders: 3, amount: 1500000, buyers: 2, repeat: 1});
+        expect(data.daily).toHaveLength(1);
+        expect(data.items).toHaveLength(1);
+        expect(ordersCsv(data).split("\r\n")).toHaveLength(5);
+        expect((await sellerReport(req({days: 7, slug: "another"}), state.db, mine, now)).status).toBe(404);
+        expect((await sellerReport(req({days: 300}), state.db, mine, now)).status).toBe(400);
+        const empty = await sellerReport(req({days: 7}), state.db, {...mine, shops: [{...shop, slug: "other"}]}, now);
+        expect(parseReport(await empty.json())).toMatchObject({calls: 0, orders: 0, repeat: 0, amount: 0});
+    });
+});
+test("passkey sessions allow personal reads only, wallet-only changes and cross-wallet access stay locked", async () => {
+    using state = marketTestDb();
+    const {db, repo} = state;
+    const owner = address.toLowerCase(),
+        token = "a".repeat(64);
+    await repo.session(await tokenHash(token), {owner, origin: MARKETPLACE_ORIGIN + "/passkey", expires_at: now + 10000});
+    const call = (route: string, data?: unknown, wallet = address, from = MARKETPLACE_ORIGIN) =>
+        marketplaceApi(
+            new Request(MARKETPLACE_ORIGIN + "/api/marketplace/" + route, {
+                method: data ? "POST" : "GET",
+                body: data ? JSON.stringify(data) : undefined,
+                headers: {
+                    "X-Mapae-Client": "market",
+                    "X-Mapae-Wallet": wallet,
+                    Cookie: MARKET_SITE.sessionCookie + "=" + token,
+                    "Content-Type": "application/json",
+                    Origin: from,
+                    "CF-Connecting-IP": "203.0.113.1",
+                },
+            }),
+            {repo, db, now, serviceToken: "z".repeat(35), fetcher: async () => Response.json(mine)},
+        );
+    expect((await call("account")).status).toBe(200);
+    expect((await call("report", {days: 30})).status).toBe(200);
+    expect((await call("mine", undefined, getAddress("0x" + "01".repeat(20)))).status).toBe(401);
+    expect((await call("passkey", {action: "enroll"})).status).toBe(401);
+    expect((await call("passkey", {action: "remove"})).status).toBe(401);
+    expect((await call("shops", {})).status).toBe(401);
+    expect((await call("account", undefined, address, "https://example.org")).status).toBe(403);
+    expect((await call("logout", {})).status).toBe(200);
+    expect((await call("mine")).status).toBe(401);
+});

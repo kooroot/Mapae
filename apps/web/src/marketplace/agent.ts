@@ -7,7 +7,9 @@ import type {ListedShop, Shelf, ShelfItem} from "./contract";
 
 export const PROMPT_LIMIT = 1800;
 export const CANDIDATE_LIMIT = 24;
-export const TOOL_NAMES = ["ask", "translate", "summarize"] as const;
+export const TEXT_TOOLS = ["translate", "summarize", "actions", "email", "extract"] as const;
+export type TextTool = typeof TEXT_TOOLS[number];
+export const TOOL_NAMES = ["ask", ...TEXT_TOOLS] as const;
 export type Tool = (typeof TOOL_NAMES)[number];
 export type Product = {shop: ListedShop; item: ShelfItem};
 export type Candidate = {shop: string; name: string; description: string; price: string};
@@ -15,7 +17,7 @@ export type AgentRequest = {locale: Locale; tool: Tool; prompt: string; previous
 export type AgentReply =
     | {action: "search"; matches: number[]}
     | {action: "network"} | {action: "help"}
-    | {action: "translate" | "summarize"; answer: string};
+    | {action: TextTool; answer: string};
 
 export function shelfProducts(shop: ListedShop, shelf: Shelf): Product[] {
     if (shop.slug !== shelf.slug || shop.kind !== shelf.kind || shop.name !== shelf.name) return [];
@@ -103,7 +105,7 @@ export function parseAgentReply(value: unknown, request: AgentRequest): AgentRep
     if (!record(value) || (request.tool !== "ask" && request.tool !== value.action)) return null;
     switch (value.action) {
         case "help": case "network": return {action: value.action};
-        case "translate": case "summarize":
+        case "translate": case "summarize": case "actions": case "email": case "extract":
             return safeText(value.answer, 4800) && value.answer.trim() ? {action: value.action, answer: value.answer.trim()} : null;
         case "search": {
             if (!Array.isArray(value.matches) || value.matches.length > CANDIDATE_LIMIT) return null;

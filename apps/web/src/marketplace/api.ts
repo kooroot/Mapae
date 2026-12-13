@@ -1,4 +1,9 @@
+import {readMarketData} from "./data-api";
 import {boundedJson, type Service} from "./service";
+import {isHash} from "viem";
+import {resolveSale} from "./sales";
+import {sellerReport} from "./report-api";
+import {accountInfo, marketIdentity, passkeyApi, type MarketDb} from "./passkey-api";
 import {SELLER_ORIGIN} from "./checkout";
 import {marketplaceCheckout} from "./checkout-api";
 import {isReleaseCheckShop, MARKETPLACE_MANIFEST_PATH, parseMarketplaceManifest, parsePublicOrigin, type MarketplaceManifest} from "@mapae/shared/marketplace";
@@ -7,7 +12,7 @@ import {ipBucket} from "@mapae/shared/net";
 import type {ProfileRepository} from "../arcade/profile/repository";
 import {fromEdgeCache} from "../lib/edge-cache";
 import {
-    body, error, json, limited, object, siweChallenge, siweLogin, siweLogout, siweWalletOwner, tokenHash, type SiweSite, type SiweVerifier,
+    body, error, json, limited, object, siweChallenge, siweLogin, siweLogout, tokenHash, type SiweSite, type SiweVerifier,
 } from "../lib/siwe-session";
 import {
     browsableShop, IMPORT_REFUSALS, isNameable, ITEM_KEY, parseItem, parseMine, parseServerImport, parseShelf, parseShop, parseShopPage, SERVICE_REFUSALS, SLUG, STORED_NAME,
@@ -53,11 +58,14 @@ export const MARKET_SITE: SiweSite = {
     sessionSeconds: 24 * 60 * 60,
     uriPath: "/",
     limitPrefix: "market-",
-    statement: "Sign in to Mapae Marketplace to manage your shops. This does not authorize payments or spending.",
+    statement: "Sign in to Mapae Marketplace to manage your tasks and shops. This does not authorize payments or spending.",
 };
 
 export type MarketplaceApiDependencies = {
     repo: ProfileRepository;
+    db?: MarketDb;
+    taskKey?: string;
+    defer?: (job: Promise<void>) => void;
     serviceToken?: string;
     ai?: MarketAI;
     fetcher?: (url: string, init?: RequestInit) => Promise<Response>;
@@ -70,7 +78,7 @@ export type MarketplaceApiDependencies = {
 };
 
 type Route =
-    | {name: "challenge" | "login" | "logout" | "session" | "mine" | "shops" | "agent" | "quote" | "purchase" | "bootstrap"}
+    | {name: "challenge" | "login" | "account" | "tasks" | "report" | "confirm" | "passkey" | "logout" | "session" | "mine" | "shops" | "agent" | "data" | "diagnose" | "quote" | "purchase" | "bootstrap"}
     | {name: "shop" | "external"; slug: string}
     | {name: "item"; slug: string; key: string};
 
@@ -81,7 +89,7 @@ const refusal = (code: string, status: number) => json({error: {code}}, status);
 function route(path: string): Route | undefined {
     if (!path.startsWith(`${PREFIX}/`)) return undefined;
     const rest = path.slice(PREFIX.length);
-    const fixed = (["challenge", "login", "logout", "session", "mine", "shops", "agent", "quote", "purchase", "bootstrap"] as const).find((name) => rest === `/${name}`);
+    const fixed = (["challenge", "login", "account", "tasks", "report", "confirm", "passkey", "logout", "session", "mine", "shops", "agent", "data", "diagnose", "quote", "purchase", "bootstrap"] as const).find((name) => rest === `/${name}`);
     if (fixed) return {name: fixed};
     const parts = rest.split("/");
     if (parts.length === 3 && parts[1] === "external" && parts[2]) return {name: "external", slug: parts[2]};
@@ -93,7 +101,7 @@ function route(path: string): Route | undefined {
 
 /** The methods a route answers, read first. */
 const METHODS: Record<Route["name"], readonly string[]> = {
-    quote: ["POST"], purchase: ["POST"], bootstrap: ["POST"], agent: ["POST"], challenge: ["POST"], login: ["POST"], logout: ["POST"], session: ["GET"], mine: ["GET"], shops: ["GET", "POST"], shop: ["GET", "PUT"], item: ["PUT"], external: ["PUT"],
+    account: ["GET"], tasks: ["POST"], report: ["POST", "PUT"], confirm: ["POST"], passkey: ["POST"], data: ["POST"], diagnose: ["POST"], quote: ["POST"], purchase: ["POST"], bootstrap: ["POST"], agent: ["POST"], challenge: ["POST"], login: ["POST"], logout: ["POST"], session: ["GET"], mine: ["GET"], shops: ["GET", "POST"], shop: ["GET", "PUT"], item: ["PUT"], external: ["PUT"],
 };
 
 function upstreamBase(deps: MarketplaceApiDependencies, local: boolean): string {
@@ -120,7 +128,7 @@ export async function marketplaceApi(request: Request, deps: MarketplaceApiDepen
     const after = target.name === "shops" && !write ? /^\?after=([a-z0-9][a-z0-9-]{0,63})$/.exec(url.search)?.[1] : undefined;
     if (url.search && after === undefined) return error("origin_denied", 403);
     // Native Workers fetch must not receive the service object as its `this`.
-    const service: Service = {base: upstreamBase(deps, local), fetcher: deps.fetcher ?? ((url: string, init?: RequestInit) => fetch(url, init))};
+    const service: Service = {db: deps.db, defer: deps.defer, base: upstreamBase(deps, local), fetcher: deps.fetcher ?? ((url: string, init?: RequestInit) => fetch(url, init))};
     // Only Cloudflare's own header is trusted. Without it the request did not cross the edge,
     // which only a local development server legitimately does.
     const ip = request.headers.get("CF-Connecting-IP") ?? (local ? "127.0.0.1" : null);
@@ -135,22 +143,54 @@ export async function marketplaceApi(request: Request, deps: MarketplaceApiDepen
             if (!ip) return refusal("unavailable", 503);
             return await marketplaceAgent(request, deps.repo, deps.ai, await tokenHash(ipBucket(ip)), now);
         }
-        if (target.name === "quote" || target.name === "purchase" || target.name === "bootstrap") {
+        if (target.name === "data" || target.name === "diagnose" || target.name === "quote" || target.name === "purchase" || target.name === "bootstrap") {
             if (!ip) return refusal("unavailable", 503);
             const minute = Math.floor(now / 60_000), until = (minute + 1) * 60_000;
-            const max = target.name === "bootstrap" ? 3 : 30;
+            const max = target.name === "bootstrap" ? 3 : target.name === "data" ? 12 : 30;
             if (!await deps.repo.rateLimit(`market-${target.name}:${await tokenHash(ipBucket(ip))}:${minute}`, until, max)) return limited(until, now);
+            if (target.name === "data") return await readMarketData(request);
             return await marketplaceCheckout(request, target.name, service);
+        }
+        if (target.name === "confirm") {
+            if (!ip || !deps.db || !deps.defer) return error("unavailable", 503);
+            const minute = Math.floor(now / 60_000), until = (minute + 1) * 60_000;
+            if (!await deps.repo.rateLimit(`market-confirm:${await tokenHash(ipBucket(ip))}:${minute}`, until, 12)) return limited(until, now);
+            const input = await body(request, 160);
+            if (!object(input) || typeof input.hash !== "string" || !isHash(input.hash)) return error("invalid_request", 400);
+            deps.defer(resolveSale(deps.db, input.hash).catch(() => {}));
+            return json({ok: true}, 202);
         }
         if (target.name === "challenge") return await siweChallenge(request, deps.repo, MARKET_SITE, now);
         if (target.name === "login") return await siweLogin(request, deps.repo, MARKET_SITE, now, {verify: deps.verify});
-        const owner = await siweWalletOwner(request, deps.repo, MARKET_SITE, now);
-        if (!owner) return refusal("login_required", 401);
+        if (target.name === "passkey" || target.name === "account") {
+            if (!deps.db || !ip) return error("unavailable", 503);
+            const minute = Math.floor(now / 60_000), until = (minute + 1) * 60_000;
+            if (!await deps.repo.rateLimit(`market-${target.name}:${await tokenHash(ipBucket(ip))}:${minute}`, until, target.name === "passkey" ? 12 : 60)) return limited(until, now);
+            return target.name === "account" ? await accountInfo(request, deps.repo, deps.db, MARKET_SITE, now)
+                : await passkeyApi(request, deps.repo, deps.db, MARKET_SITE, now);
+        }
+        const identity = await marketIdentity(request, deps.repo, MARKET_SITE, now);
+        if (!identity || identity.owner !== request.headers.get("X-Mapae-Wallet")?.toLowerCase()) return refusal("login_required", 401);
+        const {owner} = identity;
         if (target.name === "logout") return await siweLogout(request, deps.repo, MARKET_SITE);
-        if (target.name === "session") return json({owner});
+        if (target.name === "tasks") {
+            if (!ip || !deps.db || !deps.taskKey) return error("unavailable",503);
+            const {taskApi} = await import("./tasks/api");
+            return await taskApi(request,deps,service,identity,now);
+        }
+        if (!identity.wallet && write && !(target.name === "report" && method === "POST")) return refusal("login_required", 401);
+        if (target.name === "session") return identity.wallet ? json({owner}) : refusal("login_required", 401);
         const {serviceToken} = deps;
         if (!serviceToken || serviceToken.length < 32) return refusal("marketplace_off", 503);
         const seller = {...service, token: serviceToken, owner};
+        if (target.name === "report") {
+            if (!deps.db) return error("unavailable", 503);
+            const minute = Math.floor(now / 60_000), until = (minute + 1) * 60_000;
+            if (!await deps.repo.rateLimit(`market-report:${owner}:${minute}`, until, 20)) return limited(until, now);
+            const verified = await forward(seller, "GET", "/mine", undefined, parseMine, MAX_MINE_BYTES);
+            if (!verified.ok) return verified;
+            return await sellerReport(request, deps.db, parseMine(await verified.json()), now);
+        }
         if (target.name === "mine") {
             const minute = Math.floor(now / 60_000), until = (minute + 1) * 60_000;
             if (!await deps.repo.rateLimit(`market-mine:${owner}:${minute}`, until, 60)) return limited(until, now, refusal("rate_limited", 429));

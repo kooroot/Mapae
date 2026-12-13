@@ -31,6 +31,8 @@ import {
 import {useEffect, useMemo, useState} from "react";
 import {PassEmblem, Wordmark} from "../brand/marks";
 import {AccountChip} from "./AccountChip";
+import {AgentCenter} from "./AgentCenter";
+import {currentBudget} from "../lib/agent-portfolio";
 import {AgentGrantList} from "./AgentGrantList";
 import {GrantOnboarding, type ExistingAgent, type GrantPlacement} from "./GrantOnboarding";
 import {Web3Providers} from "./Web3Providers";
@@ -550,7 +552,13 @@ function StudioBody() {
                         onForget={forgetGrant}
                         onRecover={recoverFromChain}
                         recovering={recovering}
-                    />
+                    >
+                        {library.hydrated && <AgentCenter key={owner} owner={owner} grants={library.grants} confirmed={confirmed}
+                            onSelect={openGrant} onRevoked={hash => {
+                                setConfirmed(previous => new Set(previous).add(hash));
+                                trackEngagement({event: "studio_revoked", locale});
+                            }}/>}
+                    </AgentGrantList>
                 ) : (
                     <div className="studio-workspace">
                         {/* The sidebar's grant sub-nav does not fit the phone tab bar, so the
@@ -763,11 +771,12 @@ function Overview({
     const {locale} = useLocale();
     const t = COPY[locale];
     const balance = usePayerBalance(permission.root.delegator as `0x${string}`);
-    const live = !status.revoked && !status.expired && !status.notYetActive;
     const started = (status.currentPeriod ?? 0n) > 0n;
-    const cap = status.limit?.periodAmount;
-    const remaining = cap === undefined ? undefined : started ? status.remaining : cap;
-    const available = remaining ?? cap;
+    const live = !status.revoked && !status.expired && !status.notYetActive && status.currentPeriod !== 0n;
+    const budget = currentBudget(status);
+    const cap = budget?.cap;
+    const remaining = budget?.remaining;
+    const available = budget?.available;
     // One verdict, rendered twice — the headline number and the note under it have to agree
     // about which constraint is binding, and computing them separately is how the headline
     // came to read the full cap over a revoked permission.
@@ -842,6 +851,9 @@ function Overview({
                                     }}
                                 />
                             </div>
+                            {status.lifetimeTotal && status.lifetimeRemaining !== undefined && <p className="studio-amount-note">
+                                {locale === "ko" ? "총한도 잔여 / 승인액" : "Lifetime left / approved"} {fromTokenAmount(status.lifetimeRemaining)} / {fromTokenAmount(status.lifetimeTotal.maxAmount)} {MOCK_USDC.symbol}
+                            </p>}
                             <div className="studio-cap-legend">
                                 <span>{t.spentLegend(fromTokenAmount(spent))}</span>
                                 <span>{t.capLegend(fromTokenAmount(cap))}</span>

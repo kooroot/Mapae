@@ -15,7 +15,7 @@ import {
     ShieldCheck,
     UserRoundCheck,
 } from "lucide-react";
-import {useEffect, useState} from "react";
+import {useEffect, useState, type ReactNode} from "react";
 import {buildMcpBundle} from "../lib/agent-key";
 import {docsUrl} from "../lib/config";
 import {deployment} from "../lib/chain-client";
@@ -133,7 +133,9 @@ export function AgentGrantList({
     onForget,
     onRecover,
     recovering,
+    children,
 }: {
+    children?: ReactNode;
     /**
      * `undefined` means the store has not been consulted yet, which is not the same as an
      * empty library. Rendering the "no agents" screen for that one frame shows a returning
@@ -209,6 +211,7 @@ export function AgentGrantList({
                 </div>
             </header>
 
+            {children}
             <div className="studio-session-note">
                 <Info size={17} />
                 <p>{t.sessionNote}</p>

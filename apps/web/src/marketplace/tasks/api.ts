@@ -1,0 +1,92 @@
+import {getAddress} from "viem";
+import {body, error, json, limited, object} from "../../lib/siwe-session";
+import type {MarketplaceApiDependencies} from "../api";
+import {SELLER_ORIGIN} from "../checkout";
+import type {Service} from "../service";
+import {publicClient} from "../../lib/chain-client";
+import {validateApprovals} from "./authority";
+import {inHorizon, MAX_PAYMENTS, MINUTE, parsePlan, taskId} from "./plan";
+import {listed, runTask, tick, type Runtime} from "./runner";
+import {controlTask, createTask, existingTask, expireTasks, readResult, taskPage} from "./store";
+import {revokeTaskGrant} from "./revoke-api";
+import {vault} from "./vault";
+
+async function runtime(deps: MarketplaceApiDependencies, service: Service): Promise<Runtime> {
+    if (!deps.db) throw new Error("missing_task_db");
+    return {
+        db: deps.db,
+        repo: deps.repo,
+        ai: deps.ai,
+        service,
+        vault: await vault(deps.taskKey),
+        chain: publicClient,
+        now: () => deps.now ?? Date.now(),
+    };
+}
+
+export async function taskApi(
+    request: Request,
+    deps: MarketplaceApiDependencies,
+    service: Service,
+    identity: {owner: string; wallet: boolean},
+    now: number,
+) {
+    const {owner, wallet} = identity;
+    const minute = Math.floor(now / MINUTE),
+        until = (minute + 1) * MINUTE;
+    if (!(await deps.repo.rateLimit(`market-task:${owner}:${minute}`, until, 45))) return limited(until, now);
+    const input = await body(request, 72 * 1024);
+    if (!object(input)) return error("invalid_request", 400);
+    const {action, id} = input;
+    const rt = await runtime(deps, service);
+    if (action === "list" && typeof input.page === "number" && Number.isInteger(input.page) && input.page >= 0 && input.page <= 5000)
+        return json(await taskPage(rt.db, rt.vault, owner, input.page));
+    if (
+        action === "result" &&
+        taskId(id) &&
+        typeof input.pos === "number" &&
+        Number.isInteger(input.pos) &&
+        input.pos >= 0 &&
+        input.pos < MAX_PAYMENTS
+    ) {
+        const result = await readResult(rt.db, rt.vault, owner, id, input.pos);
+        return result ? json(result) : error("not_found", 404);
+    }
+    if (!wallet && !["pause", "cancel", "stop-all"].includes(String(action))) return error("login_required", 401);
+    if (action === "revoke") {
+        if (!(await deps.repo.rateLimit(`market-revoke:${owner}:${minute}`, until, 6))) return limited(until, now);
+        return revokeTaskGrant(rt, owner, input);
+    }
+    if (action === "create") {
+        if (!deps.defer) return error("unavailable", 503);
+        if (!(await deps.repo.rateLimit(`market-create:${owner}:${minute}`, until, 4))) return limited(until, now);
+        const plan = parsePlan(input.plan);
+        if (!plan || !inHorizon(plan, now)) return error("invalid_request", 400);
+        const approvals = await validateApprovals(plan, getAddress(owner), input.approvals).catch(() => null);
+        if (!approvals) return error("invalid_signature", 403);
+        const existing = () => existingTask(rt.db, rt.vault, owner, plan);
+        if (await existing()) return json({id: plan.id});
+        if (!(await listed(service, plan))) return error("listing_changed", 409);
+        try {
+            if (!(await createTask(rt.db, rt.vault, owner, plan, approvals, now))) return error("task_limit", 409);
+        } catch (cause) {
+            if (await existing()) return json({id: plan.id});
+            throw cause;
+        }
+        if (plan.start <= rt.now()) deps.defer(runTask(rt, plan.id));
+        return json({id: plan.id}, 201);
+    }
+    if (action === "stop-all" || (taskId(id) && (action === "pause" || action === "cancel" || action === "resume"))) {
+        const changed = await controlTask(rt.db, owner, action, taskId(id) ? id : "", now);
+        if (!changed) return error("not_found", 404);
+        return json({ok: true});
+    }
+    return error("invalid_request", 400);
+}
+
+export async function scheduledMarket(deps: MarketplaceApiDependencies, at: number) {
+    const service: Service = {base: SELLER_ORIGIN, db: deps.db, defer: deps.defer, fetcher: (url, init) => fetch(url, init)};
+    const rt = await runtime(deps, service);
+    if (new Date(at).getUTCMinutes() === 17) await expireTasks(rt.db, rt.now());
+    await tick(rt);
+}

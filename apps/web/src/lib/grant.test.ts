@@ -21,6 +21,7 @@ const base: GrantDraft = {
     agentName: "Invoice agent",
     delegate: ADDRESS,
     amount: "25.5",
+    total: "",
     periodSeconds: "86400",
     expirySeconds: "2592000",
     recipientMode: "any",
@@ -35,6 +36,14 @@ describe("grant draft", () => {
         expect(result.value.periodAmount).toBe(25_500_000n);
         expect(result.value.delegate).toBe(ADDRESS);
         expect(result.value.recipient).toBeUndefined();
+    });
+
+    test("accepts a binding lifetime cap and rejects one that contradicts or duplicates the period limit", () => {
+        expect(validateGrantDraft({...base, total: "100"})).toMatchObject({value: {lifetimeTotalAmount: 100_000_000n}});
+        for (const total of ["0", "-1", "0.0000001", "25", "765", "800", "1e3"]) {
+            expect(validateGrantDraft({...base, total})).toMatchObject({kind: "invalid", field: "total"});
+        }
+        expect(validateGrantDraft({...base, total: "25.5", expirySeconds: "86400"})).toMatchObject({kind: "invalid", field: "total"});
     });
 
     test("requires a fixed recipient when that boundary is selected", () => {

@@ -6,6 +6,7 @@ import {tmpdir} from "node:os";
 import {join, resolve} from "node:path";
 import {stripVTControlCharacters} from "node:util";
 import {checkHandoff} from "./check-handoff.mjs";
+import {checkPasskeys} from "./check-passkeys.mjs";
 import {checkMarketplace} from "./check-marketplace.mjs";
 
 const web = resolve(import.meta.dirname, "..");
@@ -28,8 +29,10 @@ function stopWorkers() {
 }
 for (const signal of ["SIGTERM", "SIGINT"]) process.once(signal, () => {stopWorkers(); process.exit(1);});
 
-async function preview(config, state) {
+async function preview(config, state, site) {
     const args = ["dev", "--config", config, "--local", "--ip", "127.0.0.1", "--port", "0", "--inspector-port", "0", "--persist-to", state];
+    if (site === "marketplace") args.push("--host", "marketplace.mapae.io", "--upstream-protocol", "https",
+        "--var", "MARKET_TASK_KEY:" + "01".repeat(32));
     const child = spawn(wrangler, args, {cwd: temp, env, detached: true, stdio: ["ignore", "pipe", "pipe"]});
     workers.add(child);
     let log = "";
@@ -47,6 +50,7 @@ async function preview(config, state) {
 }
 
 try {
+    run(process.execPath, ["scripts/check-sdk.mjs"]);
     let landing, marketplace;
     for (const site of ["landing", "app", "marketplace", "faucet"]) {
         const output = join(web, "dist");
@@ -60,12 +64,12 @@ try {
         const dir = join(temp, site);
         cpSync(output, dir, {recursive: true});
         const config = join(dir, "server/wrangler.json"), state = join(dir, "state");
-        if (site === "landing") {
-            for (const file of ["schema/arcade.sql", "src/arcade/engagement/schema.sql"]) {
+        if (site === "landing" || site === "marketplace") {
+            for (const file of ["schema/arcade.sql", site === "landing" ? "src/arcade/engagement/schema.sql" : "schema/market.sql"]) {
                 run(wrangler, ["d1", "execute", "ARCADE_DB", "--config", config, "--local", "--persist-to", state, "--file", join(web, file)], temp);
             }
         }
-        const origin = await preview(config, state);
+        const origin = await preview(config, state, site);
         run(process.execPath, ["scripts/check-loading.mjs", origin, site]);
         if (site === "landing") {
             landing = origin;
@@ -75,7 +79,17 @@ try {
             assert.equal((await fetch(health)).status, 200);
             console.log("LOCAL_CLEANUP_OK");
         }
-        if (site === "marketplace") marketplace = origin;
+        if (site === "marketplace") {
+            marketplace = origin;
+            for (const file of ["mapae.mjs","mapae.py"]) {
+                const response = await fetch(origin + "/sdk/" + file, {redirect:"error"});
+                assert.equal(response.status, 200);
+                assert.match(response.headers.get("content-disposition"), /attachment/);
+                assert.equal(await response.text(), readFileSync(join(web, "public/sdk", file), "utf8"));
+            }
+            assert.equal((await fetch(origin + "/cdn-cgi/local/scheduled?cron=*+*+*+*+*")).status, 200);
+            await checkPasskeys(origin);
+        }
         if (site === "faucet") {
             await checkHandoff(landing, origin);
             await checkMarketplace(marketplace, origin);

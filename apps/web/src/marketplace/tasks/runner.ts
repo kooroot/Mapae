@@ -1,0 +1,304 @@
+import {isDelegationRevoked} from "@mapae/delegation/revocation";
+import {REDEEMED_DELEGATION_EVENT, ROOT_AUTHORITY} from "@mapae/delegation/delegation-abi";
+import {giwaSepolia, MOCK_USDC, PAYMENT_SIGNATURE_HEADER} from "@mapae/shared";
+import {erc20Abi, keccak256, type TransactionReceipt} from "viem";
+import type {ProfileRepository} from "../../arcade/profile/repository";
+import {deployment, publicClient} from "../../lib/chain-client";
+import {tokenHash} from "../../lib/siwe-session";
+import {parseBudget, PROMPT_LIMIT, sensitiveInput} from "../agent";
+import {agentResponse, type MarketAI} from "../agent-api";
+import {sameListing, record, RESOURCE_BYTES} from "../checkout";
+import {currentListing, readFacilitators, relay} from "../checkout-api";
+import {requestProduct} from "../charge";
+import {confirmSale, matchSale} from "../sales";
+import type {Service} from "../service";
+import type {MarketDb} from "../passkey-api";
+import type {Result, StepRow, TaskRow} from "./model";
+import {checkWatch} from "./condition";
+import {taskRoot, type Permit} from "./authority";
+import {MINUTE, shouldRun, type Plan} from "./plan";
+import {availableOwner, claim, readResult, release, reserve, tag} from "./store";
+import type {Vault} from "./vault";
+
+export type Runtime = {
+    db: MarketDb;
+    vault: Vault;
+    service: Service;
+    repo: ProfileRepository;
+    ai?: MarketAI;
+    chain: typeof publicClient;
+    now: () => number;
+};
+const manager = deployment.environment.DelegationManager;
+
+export async function listed(service: Service, plan: Plan) {
+    const signers = await readFacilitators(service);
+    if (!signers || signers.join() !== plan.facilitators.join()) return false;
+    for (const {listing} of plan.items) {
+        const fresh = await currentListing(service, listing);
+        if (!fresh || !sameListing(fresh, listing)) return false;
+    }
+    return true;
+}
+
+async function settle(rt: Runtime, task: TaskRow, step: StepRow, receipt: TransactionReceipt, result?: Result) {
+    const proof = {leaf: step.leaf, payer: task.payer, pay_to: step.pay_to, price: step.price};
+    if (!matchSale(proof, receipt)) return false;
+    const sealed = result ? await rt.vault.seal(tag(task.owner, task.id) + "|result|" + step.pos, result) : null;
+    const changed = await rt.db
+        .prepare(
+            `UPDATE market_steps SET state = 'paid', tx = ?, result = ?, reason = ?
+        WHERE task = ? AND pos = ? AND state = 'sent' AND leaf = ? RETURNING pos`,
+        )
+        .bind(receipt.transactionHash, sealed, result ? null : "delivery", task.id, step.pos, step.leaf)
+        .first();
+    if (!changed) return false;
+    await confirmSale(rt.db, receipt, rt.now()).catch(() => {});
+    return true;
+}
+
+/** Permit removal and reservation commit before the signed leg is sent. Any failure
+ * beyond that point is uncertain until the original leaf is found or its window ends. */
+async function pay(rt: Runtime, plan: Plan, task: TaskRow, step: StepRow) {
+    const item = plan.items[step.pos % plan.items.length]!;
+    const {listing, values} = item;
+    if (!step.permit) return false;
+    const permit = await rt.vault.open<Permit>(tag(task.owner, task.id) + "|permit|" + step.pos, step.permit);
+    let sent = false;
+    const result = await requestProduct({...item, facilitators: plan.facilitators}, async () => permit, (async (_target, init) => {
+        const signature = new Headers(init?.headers).get(PAYMENT_SIGNATURE_HEADER);
+        if (sent) throw new Error("already_sent");
+        if (signature) {
+            const fresh = await currentListing(rt.service, listing);
+            if (!fresh || !sameListing(fresh, listing)) throw new Error("changed");
+            const block = await rt.chain.getBlock();
+            const balance = await rt.chain.readContract({
+                address: MOCK_USDC.address,
+                abi: erc20Abi,
+                functionName: "balanceOf",
+                args: [task.payer],
+                blockNumber: block.number,
+            });
+            if (balance < BigInt(step.price) + parseBudget(plan.keep)!) throw new Error("balance");
+            const timestamp = Number(block.timestamp) * 1000;
+            if (
+                block.gasLimit <= 0n ||
+                timestamp < step.due ||
+                timestamp + 30_000 >= step.expires ||
+                block.gasUsed * 100n > BigInt(plan.maxGas) * block.gasLimit
+            )
+                throw new Error("window");
+            if (!(await reserve(rt.db, task, step.pos, block.number, rt.now()))) throw new Error("cancelled");
+            sent = true;
+        }
+        return relay(rt.service, listing, signature, values);
+    }) as typeof fetch);
+    if (!sent || !result.transaction) return false;
+    const receipt = await rt.chain.getTransactionReceipt({hash: result.transaction});
+    if (receipt.transactionHash !== result.transaction) return false;
+    let output: Result | undefined;
+    if (result.ok) {
+        const text = typeof result.resource === "string" ? result.resource : JSON.stringify(result.resource);
+        if (text) output = {text: text.slice(0, RESOURCE_BYTES), truncated: !!result.truncated || text.length > RESOURCE_BYTES};
+    }
+    return settle(rt, task, step, receipt, output);
+}
+
+async function analyze(rt: Runtime, task: TaskRow, plan: Plan, first: number) {
+    if (plan.action === "collect") return;
+    // Only purchased, external text from this run goes to AI, and only by explicit opt-in.
+    const parts: string[] = [];
+    let last = -1;
+    const prefix = tag(task.owner, task.id) + "|result|";
+    for (const [index, item] of plan.items.entries()) {
+        if (!item.listing.external) continue;
+        const row = await rt.db
+            .prepare("SELECT result FROM market_steps WHERE task = ? AND pos = ? AND state = 'paid'")
+            .bind(task.id, first + index)
+            .first<{result: string | null}>();
+        if (!row?.result) continue;
+        const saved = await rt.vault.open<Result>(prefix + (first + index), row.result);
+        if (!saved.text || saved.analysis || saved.analysisUnavailable) continue;
+        last = first + index;
+        if (!sensitiveInput(saved.text)) parts.push(saved.text);
+    }
+    if (last < 0) return;
+    const perPart = Math.floor(PROMPT_LIMIT / Math.max(1, parts.length)) - 2;
+    const prompt = parts.map((p) => p.slice(0, perPart)).join("\n\n");
+    const response =
+        prompt &&
+        (await agentResponse(
+            {locale: plan.locale, tool: plan.action, prompt, previous: "", candidates: []},
+            rt.repo,
+            rt.ai,
+            "task-" + (await tokenHash(task.owner)),
+            rt.now(),
+        ).catch(() => null));
+    const data = response && response.ok ? await response.json() : null;
+    const row = await rt.db.prepare("SELECT result FROM market_steps WHERE task = ? AND pos = ?").bind(task.id, last).first<{result: string}>();
+    if (!row) return;
+    const output = await rt.vault.open<Result>(prefix + last, row.result);
+    if (record(data) && typeof data.answer === "string") output.analysis = data.answer;
+    else output.analysisUnavailable = true;
+    await rt.db
+        .prepare("UPDATE market_steps SET result = ? WHERE task = ? AND pos = ? AND state = 'paid'")
+        .bind(await rt.vault.seal(prefix + last, output), task.id, last)
+        .run();
+}
+
+async function execute(rt: Runtime, task: TaskRow) {
+    const plan = await rt.vault.open<Plan>(tag(task.owner, task.id), task.plan);
+    const {db, chain} = rt;
+    const steps = (await db.prepare("SELECT * FROM market_steps WHERE task = ? ORDER BY pos").bind(task.id).all<StepRow>()).results;
+    const step = steps.find((s) => s.state === "ready");
+    if (!step || step.due > rt.now()) return;
+    const size = plan.items.length,
+        run = Math.floor(step.pos / size);
+    const slot = steps.filter((s) => s.due === step.due && s.state === "ready");
+    const skip = async (reason: string) => {
+        await db
+            .prepare(
+                `UPDATE market_steps SET state = ?, reason = ?, permit = NULL WHERE task = ? AND due = ? AND state = 'ready'
+            AND EXISTS (SELECT 1 FROM market_tasks WHERE id = ? AND lease = ? AND state = 'active')`,
+            )
+            .bind(
+                ["window", "gas", "balance", "unchanged", "unknown"].includes(reason) ? "skipped" : "failed",
+                reason,
+                task.id,
+                step.due,
+                task.id,
+                task.lease,
+            )
+            .run();
+    };
+    if (step.expires <= rt.now() + MINUTE) return skip("window");
+    const remaining = BigInt(task.budget - steps.filter((s) => s.state === "paid" || s.state === "sent").reduce((sum, s) => sum + s.price, 0));
+    if ((await chain.getChainId()) !== giwaSepolia.id) throw new Error("wrong_chain");
+    const [block, balance] = await Promise.all([
+        chain.getBlock(),
+        chain.readContract({address: MOCK_USDC.address, abi: erc20Abi, functionName: "balanceOf", args: [task.payer]}),
+    ]);
+    if (Number(block.timestamp) * 1000 < step.due) return;
+    const verdict = shouldRun(
+        {...plan, items: slot.map((s) => plan.items[s.pos % size]!)},
+        run,
+        {
+            now: Number(block.timestamp) * 1000,
+            gasLimit: block.gasLimit,
+            gasUsed: block.gasUsed,
+            balance,
+        },
+        remaining,
+    );
+    if (verdict !== "go") return skip(verdict);
+    if (!(await listed(rt.service, plan))) return skip("changed");
+    for (const row of slot) {
+        const root = taskRoot(plan, row.pos % size, task.payer, row.agent);
+        if (await isDelegationRevoked({publicClient: chain, delegationManager: manager, delegation: root})) {
+            await db
+                .prepare("UPDATE market_steps SET state = 'failed', reason = 'revoked', permit = NULL WHERE task = ? AND state = 'ready'")
+                .bind(task.id)
+                .run();
+            return;
+        }
+    }
+    // Re-read settled evidence even on a resumed run. A crash after step one must not bypass the condition.
+    const first = run * size;
+    for (const [index, row] of slot.entries()) {
+        if (plan.watch && row.pos > first && (index === 0 || row.pos === first + 1)) {
+            const output = (pos: number) => readResult(db, rt.vault, task.owner, task.id, pos);
+            const verdict = checkWatch(plan.watch, await output(first), run ? await output(first - size) : undefined);
+            if (verdict !== "go") return skip(verdict);
+        }
+        if (!(await pay(rt, plan, task, row).catch(() => false))) return skip("interrupted");
+    }
+    await analyze(rt, task, plan, first);
+}
+
+export async function runTask(rt: Runtime, id: string) {
+    const task = await claim(rt.db, id, rt.now());
+    if (!task) return;
+    let retryAfter = 0;
+    try {
+        await execute(rt, task);
+    } catch (cause) {
+        // Let other queued jobs run first when checks fail before a send.
+        // A sent step is never eligible for dispatch, including on this retry.
+        retryAfter = rt.now() + MINUTE;
+        throw cause;
+    } finally {
+        await release(rt.db, task, retryAfter);
+    }
+}
+
+/** Only read evidence after an uncertain send. Never sign again and never retry a payment. */
+export async function recover(rt: Runtime, step: StepRow) {
+    if (!step.block_start) return;
+    const {chain, db} = rt;
+    const task = await db.prepare("SELECT * FROM market_tasks WHERE id = ?").bind(step.task).first<TaskRow>();
+    if (!task) return;
+    const fromBlock = BigInt(step.block_start),
+        head = await chain.getBlock();
+    if (head.number < fromBlock) return;
+    const toBlock = head.number > fromBlock + 600n ? fromBlock + 600n : head.number;
+    const logs = await chain.getLogs({
+        address: manager,
+        event: REDEEMED_DELEGATION_EVENT,
+        args: {rootDelegator: task.payer},
+        fromBlock,
+        toBlock,
+        strict: true,
+    });
+    const event = logs.find((e) => e.args.delegation.authority !== ROOT_AUTHORITY && keccak256(e.args.delegation.signature) === step.leaf);
+    const end = toBlock === head.number ? head : await chain.getBlock({blockNumber: toBlock});
+    if (event?.transactionHash) {
+        const receipt = await chain.getTransactionReceipt({hash: event.transactionHash});
+        if (!(await settle(rt, task, step, receipt))) return;
+    } else if (Number(end.timestamp) * 1000 > step.expires + MINUTE) {
+        await db
+            .prepare("UPDATE market_steps SET state = 'failed', reason = 'expired' WHERE task = ? AND pos = ? AND state = 'sent'")
+            .bind(step.task, step.pos)
+            .run();
+    } else {
+        await db
+            .prepare("UPDATE market_steps SET block_start = ? WHERE task = ? AND pos = ? AND state = 'sent'")
+            .bind(String(toBlock > fromBlock + 10n ? toBlock - 10n : fromBlock), step.task, step.pos)
+            .run();
+        return;
+    }
+    await db
+        .prepare(
+            `UPDATE market_tasks SET state = 'done', next_at = NULL WHERE id = ? AND state IN ('active','paused') AND
+        NOT EXISTS (SELECT 1 FROM market_steps WHERE task = ? AND state IN ('sent','ready'))`,
+        )
+        .bind(step.task, step.task)
+        .run();
+}
+
+export async function tick(rt: Runtime) {
+    const now = rt.now(),
+        {db} = rt;
+    const pending = (
+        await db
+            .prepare(
+                `UPDATE market_steps SET checked = ? WHERE rowid IN
+        (SELECT rowid FROM market_steps WHERE state = 'sent' AND checked < ? ORDER BY checked LIMIT 4) RETURNING *`,
+            )
+            .bind(now, now - 90_000)
+            .all<StepRow>()
+    ).results;
+    const tasks = (
+        await db
+            .prepare(
+                `SELECT id FROM market_tasks WHERE state = 'active' AND next_at <= ? AND claimed_until <= ?
+        AND ${availableOwner}
+        AND id = (SELECT q.id FROM market_tasks q WHERE q.owner = market_tasks.owner
+           AND q.state = 'active' AND q.next_at IS NOT NULL ORDER BY q.next_at, q.created, q.id LIMIT 1)
+        ORDER BY next_at, created, id LIMIT 4`,
+            )
+            .bind(now, now, now)
+            .all<{id: string}>()
+    ).results;
+    const jobs = [...pending.map((s) => recover(rt, s)), ...tasks.map((t) => runTask(rt, t.id))];
+    if ((await Promise.allSettled(jobs)).some((r) => r.status === "rejected")) throw new Error("task_processing_failed");
+}

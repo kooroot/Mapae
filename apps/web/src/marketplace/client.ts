@@ -1,4 +1,4 @@
-import type {Address} from "viem";
+import {getAddress, isAddress, type Address} from "viem";
 import {parseSiweMessage} from "viem/siwe";
 import {
     MARKET_PAGE_ERRORS, parseItem, parseMine, parseServerImport, parseShelf, parseShop, parseShopPage,
@@ -24,7 +24,7 @@ function pageCode(value: unknown): MarketPageError {
     return typeof value === "string" && (MARKET_PAGE_ERRORS as readonly string[]).includes(value) ? value as MarketPageError : "unavailable";
 }
 
-async function request(path: string, init: {method?: "GET" | "POST" | "PUT"; owner?: Address; body?: unknown} = {}): Promise<unknown> {
+export async function marketRequest(path: string, init: {method?: "GET" | "POST" | "PUT"; owner?: Address; body?: unknown; timeout?: number} = {}): Promise<unknown> {
     let response: Response;
     try {
         response = await fetch(`/api/marketplace${path}`, {
@@ -32,8 +32,9 @@ async function request(path: string, init: {method?: "GET" | "POST" | "PUT"; own
             credentials: "same-origin",
             cache: "no-store",
             redirect: "error",
-            signal: AbortSignal.timeout(20_000),
+            signal: AbortSignal.timeout(init.timeout ?? 20_000),
             headers: {
+                ...(path === "/account" ? {"X-Mapae-Client": "market"} : {}),
                 ...(init.body === undefined ? {} : {"Content-Type": "application/json"}),
                 ...(init.owner ? {"X-Mapae-Wallet": init.owner} : {}),
             },
@@ -55,22 +56,29 @@ function validated<T>(parse: () => T): T {
 
 /** One page of the public directory; `after` is the previous page's `next`. */
 export async function readShops(after?: string): Promise<ShopPage> {
-    const value = await request(`/shops${after ? `?after=${encodeURIComponent(after)}` : ""}`);
+    const value = await marketRequest(`/shops${after ? `?after=${encodeURIComponent(after)}` : ""}`);
     return validated(() => parseShopPage(value));
 }
 
 /** One shop's purchasable items. */
 export async function readShelf(slug: string): Promise<Shelf> {
-    const value = await request(`/shops/${encodeURIComponent(slug)}`);
+    const value = await marketRequest(`/shops/${encodeURIComponent(slug)}`);
     const shelf = validated(() => parseShelf(value));
     if (shelf.slug !== slug) throw new MarketError("invalid_response");
     return shelf;
 }
 
-/** Whether this browser holds a session for `owner`: `login_required` when it does not. */
-export async function readMarketSession(owner: Address): Promise<void> {
-    const value = await request("/session", {owner});
-    if (!value || typeof value !== "object" || !("owner" in value) || typeof value.owner !== "string" || value.owner.toLowerCase() !== owner.toLowerCase()) throw new MarketError("invalid_response");
+export type AccountInfo = {owner: Address; wallet: boolean; keys: number};
+export async function marketAccount(): Promise<AccountInfo | null> {
+    const response = await marketRequest("/account");
+    if (response && typeof response === "object" && "user" in response) {
+        const u = response.user;
+        if (u === null) return null;
+        if (u && typeof u === "object" && "owner" in u && typeof u.owner === "string" && isAddress(u.owner) &&
+            "wallet" in u && typeof u.wallet === "boolean" && "keys" in u && typeof u.keys === "number" && Number.isSafeInteger(u.keys) && u.keys >= 0)
+            return {owner: getAddress(u.owner), wallet: u.wallet, keys: u.keys};
+    }
+    throw new MarketError("invalid_response");
 }
 
 /**
@@ -86,37 +94,37 @@ export function checkMarketSiweMessage(message: string, expected: {owner: Addres
 }
 
 export async function loginMarket(owner: Address, sign: (message: string) => Promise<string>): Promise<void> {
-    const value = await request("/challenge", {method: "POST", body: {address: owner}});
+    const value = await marketRequest("/challenge", {method: "POST", body: {address: owner}});
     const message = value && typeof value === "object" && "message" in value && typeof value.message === "string" ? value.message : "";
     if (!checkMarketSiweMessage(message, {owner, host: location.host, origin: location.origin})) throw new MarketError("invalid_response");
     let signature: string;
     try {signature = await sign(message);} catch {throw new MarketError("signature_cancelled");}
-    await request("/login", {method: "POST", body: {signature}});
+    await marketRequest("/login", {method: "POST", body: {signature}});
 }
 
 export async function logoutMarket(owner: Address): Promise<void> {
-    await request("/logout", {method: "POST", owner, body: {}});
+    await marketRequest("/logout", {method: "POST", owner, body: {}});
 }
 
 /** The signed-in wallet's shops, the operator's settings and the quotas. */
 export async function readMine(owner: Address): Promise<Mine> {
-    const value = await request("/mine", {owner});
+    const value = await marketRequest("/mine", {owner});
     return validated(() => parseMine(value));
 }
 
 export async function createShop(owner: Address, shop: {slug: string; name: string; payTo: string}): Promise<Shop> {
-    const value = await request("/shops", {method: "POST", owner, body: shop});
+    const value = await marketRequest("/shops", {method: "POST", owner, body: shop});
     return validated(() => parseShop(value));
 }
 
 export async function updateShop(owner: Address, slug: string, shop: {name: string; payTo: string}): Promise<Shop> {
-    const value = await request(`/shops/${encodeURIComponent(slug)}`, {method: "PUT", owner, body: shop});
+    const value = await marketRequest(`/shops/${encodeURIComponent(slug)}`, {method: "PUT", owner, body: shop});
     return validated(() => parseShop(value));
 }
 
 /** Create or update an item; `listed: false` takes it off the shelf. */
 export async function saveItem(owner: Address, slug: string, key: string, item: {name: string; description: string; price: string; listed: boolean}): Promise<Item> {
-    const value = await request(`/shops/${encodeURIComponent(slug)}/items/${encodeURIComponent(key)}`, {method: "PUT", owner, body: item});
+    const value = await marketRequest(`/shops/${encodeURIComponent(slug)}/items/${encodeURIComponent(key)}`, {method: "PUT", owner, body: item});
     return validated(() => parseItem(value));
 }
 
@@ -125,7 +133,7 @@ export async function saveItem(owner: Address, slug: string, key: string, item: 
  * sent: the Worker reads the server's manifest itself, so the page never names an item.
  */
 export async function connectServer(owner: Address, slug: string, origin: string): Promise<ServerImport> {
-    const value = await request(`/external/${encodeURIComponent(slug)}`, {method: "PUT", owner, body: {origin}});
+    const value = await marketRequest(`/external/${encodeURIComponent(slug)}`, {method: "PUT", owner, body: {origin}});
     const result = validated(() => parseServerImport(value));
     if (result.shop.slug !== slug || result.shop.origin !== origin) throw new MarketError("invalid_response");
     return result;

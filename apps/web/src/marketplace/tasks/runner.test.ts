@@ -1,0 +1,293 @@
+import {expect, test} from "bun:test";
+import {ownerPayerAccount} from "@mapae/delegation/account-bootstrap";
+import {REDEEMED_DELEGATION_EVENT} from "@mapae/delegation/delegation-abi";
+import {withDelegationSignature} from "@mapae/delegation/policy";
+import {
+    buildErc7710PaymentRequirements,
+    buildErc7710SupportedPayload,
+    decodePaymentHeader,
+    encodePaymentResponseHeader,
+    giwaSepolia,
+    GIWA_SEPOLIA_CAIP2,
+    MOCK_USDC,
+    PAYMENT_SIGNATURE_HEADER,
+    PAYMENT_RESPONSE_HEADER,
+} from "@mapae/shared";
+import {MARKETPLACE_FACILITATOR_URL} from "@mapae/shared/marketplace";
+import {decodeDelegations} from "@metamask/smart-accounts-kit/utils";
+import {encodeAbiParameters, encodeEventTopics, erc20Abi, toHex} from "viem";
+import {generatePrivateKey, privateKeyToAccount} from "viem/accounts";
+import {deployment} from "../../lib/chain-client";
+import {SELLER_ORIGIN} from "../checkout";
+import {marketTestDb} from "../market-test-db";
+import {taskLeaf, taskRoot, typed, validateApprovals} from "./authority";
+import {checkWatch, parseWatch} from "./condition";
+import {parsePlan, WINDOW} from "./plan";
+import {runTask, tick, type Runtime} from "./runner";
+import {createTask, readResult, taskPage} from "./store";
+import {vault} from "./vault";
+
+const {environment} = deployment;
+const manager = environment.DelegationManager;
+const buyer = privateKeyToAccount(generatePrivateKey());
+const signer = privateKeyToAccount(generatePrivateKey()).address;
+const payTo = privateKeyToAccount(generatePrivateKey()).address;
+const {address: payer} = await ownerPayerAccount(environment, buyer.address);
+const start = 1_800_000_000_000;
+const asset = MOCK_USDC.address;
+const origin = "https://api.example.com",
+    url = origin + "/news";
+const listing = {
+    slug: "news",
+    shop: "News",
+    key: "api",
+    name: "Latest",
+    description: "Local",
+    price: "0.75",
+    url,
+    payTo,
+    external: true,
+    fields: ["city"],
+};
+const offer = buildErc7710PaymentRequirements({payTo, amount: 750000n, facilitatorAddresses: [signer], delegationManager: manager});
+
+async function scenario(
+    state: ReturnType<typeof marketTestDb>,
+    mode: "ok" | "loss" | "changed" | "balance" | "sensitive" | "revoked",
+    prices?: (string | number | null)[],
+) {
+    const {db, repo, sqlite} = state;
+    sqlite.run("INSERT INTO market_inputs VALUES (?,?,?,?)", [listing.slug, listing.key, url, '["city"]']);
+    const runs = prices?.length ?? 1;
+    const plan = parsePlan({
+        id: crypto.randomUUID(),
+        name: "Reports",
+        locale: "ko",
+        budget: String(1.5 * runs),
+        start,
+        every: runs > 1 ? 60 : 0,
+        runs,
+        watch: prices && {path: "data.price", initial: "9.50"},
+        keep: "0.5",
+        maxGas: 80,
+        action: "summarize",
+        items: ["서울", "부산"].map((city) => ({listing, values: {city}})),
+        facilitators: [signer],
+    })!;
+    const signed = await Promise.all(
+        plan.items.map(async (_, i) => {
+            const agent = privateKeyToAccount(generatePrivateKey());
+            const root = taskRoot(plan, i, payer, agent.address);
+            const sealed = withDelegationSignature(root, await buyer.signTypedData(typed(root)));
+            const leaves = await Promise.all(
+                Array.from({length: runs}, (_, run) => agent.signTypedData(typed(taskLeaf(plan, i, run, sealed)))),
+            );
+            return {agent: agent.address, root: sealed.signature, leaves};
+        }),
+    );
+    const key = await vault("bc".repeat(32));
+    await createTask(db, key, buyer.address, plan, await validateApprovals(plan, buyer.address, signed), start);
+    const stats = {signed: 0, inputs: [] as string[], prompts: [] as string[], time: start + 5000};
+    let signature = "0x" as `0x${string}`;
+    const hash = () => toHex(stats.signed, {size: 32});
+    const chain = {
+        getBlock: async () => ({number: 42n, timestamp: BigInt(stats.time / 1000), gasUsed: 30n, gasLimit: 100n}),
+        getChainId: async () => giwaSepolia.id,
+        request: async ({method}: {method: string}) => {
+            if (method !== "eth_call") throw new Error("unexpected rpc");
+            return toHex(mode === "revoked" ? 1 : 0, {size: 32});
+        },
+        readContract: async ({functionName}: {functionName: string}) =>
+            functionName === "balanceOf" ? (mode === "balance" && stats.signed ? 900000n : 3000000n) : mode === "revoked",
+        getLogs: async () => [],
+        getTransactionReceipt: async () => ({
+            transactionHash: hash(),
+            status: "success",
+            blockNumber: 42n,
+            logs: [
+                {
+                    address: asset,
+                    data: toHex(750000n, {size: 32}),
+                    topics: encodeEventTopics({abi: erc20Abi, eventName: "Transfer", args: {from: payer, to: payTo}}),
+                },
+                {
+                    address: manager,
+                    topics: encodeEventTopics({
+                        abi: [REDEEMED_DELEGATION_EVENT],
+                        eventName: "RedeemedDelegation",
+                        args: {rootDelegator: payer, redeemer: signer},
+                    }),
+                    data: encodeAbiParameters(
+                        [REDEEMED_DELEGATION_EVENT.inputs[2]],
+                        [{delegate: signer, delegator: buyer.address, authority: toHex(42, {size: 32}), caveats: [], signature, salt: 1n}],
+                    ),
+                },
+            ],
+        }),
+    } as unknown as Runtime["chain"];
+    const rt: Runtime = {
+        db,
+        repo,
+        vault: key,
+        chain,
+        now: () => stats.time,
+        ai: {
+            run: async (_, input) => {
+                stats.prompts.push(JSON.stringify(input));
+                return {response: "Summary"};
+            },
+        },
+        service: {
+            db,
+            base: SELLER_ORIGIN,
+            fetcher: async (target, init) => {
+                if (target === MARKETPLACE_FACILITATOR_URL + "/supported")
+                    return Response.json(buildErc7710SupportedPayload({facilitatorAddresses: [signer]}));
+                if (target === SELLER_ORIGIN + "/s/news")
+                    return Response.json({
+                        version: 1,
+                        slug: "news",
+                        kind: "external",
+                        origin,
+                        name: "News",
+                        network: GIWA_SEPOLIA_CAIP2,
+                        asset,
+                        facilitator: MARKETPLACE_FACILITATOR_URL,
+                        items: [{...listing, price: mode === "changed" ? "0.90" : "0.75"}],
+                    });
+                const city = new URL(target).searchParams.get("city")!;
+                if (!target.startsWith(url + "?city=") || !["서울", "부산"].includes(city)) throw new Error("unexpected destination");
+                stats.inputs.push(city);
+                const authorization = new Headers(init?.headers).get(PAYMENT_SIGNATURE_HEADER);
+                if (!authorization) return Response.json({x402Version: 2, accepts: [offer], resource: {url: target}}, {status: 402});
+                stats.signed++;
+                if (mode === "loss") throw new Error("connection lost");
+                const {payload} = decodePaymentHeader(authorization);
+                if (!("permissionContext" in payload)) throw new Error("no authorization");
+                signature = decodeDelegations(payload.permissionContext)[0]!.signature;
+                const data = prices ? {price: prices[Math.floor((stats.time - start) / 3_600_000)]} : undefined;
+                return Response.json(
+                    {data, report: mode === "sensitive" ? generatePrivateKey() : city + " report"},
+                    {
+                        headers: {
+                            [PAYMENT_RESPONSE_HEADER]: encodePaymentResponseHeader({
+                                success: true,
+                                transaction: hash(),
+                                payer,
+                                network: GIWA_SEPOLIA_CAIP2,
+                            }),
+                        },
+                    },
+                );
+            },
+        },
+    };
+    return {
+        rt,
+        stats,
+        run: () => runTask(rt, plan.id),
+        read: async () => (await taskPage(db, key, buyer.address, 0)).tasks[0]!,
+        output: (pos: number) => readResult(db, key, buyer.address, plan.id, pos),
+    };
+}
+
+test("the scheduler binds each query to both legs and stores the combined analysis only with the result", async () => {
+    using state = marketTestDb();
+    const s = await scenario(state, "ok");
+    await s.run();
+    await tick(s.rt);
+    expect(s.stats.inputs).toEqual(["서울", "서울", "부산", "부산"]);
+    expect(s.stats.signed).toBe(2);
+    expect(s.stats.prompts).toHaveLength(1);
+    expect(s.stats.prompts[0]).toContain("서울 report");
+    expect(s.stats.prompts[0]).toContain("부산 report");
+    expect((await s.output(1))?.analysis).toBe("Summary");
+    expect((await s.read()).state).toBe("done");
+    expect(JSON.stringify(state.sqlite.query("SELECT result FROM market_steps").all())).not.toContain("report");
+});
+
+test("after an uncertain handoff no other step is submitted, including after an empty recovery scan", async () => {
+    using state = marketTestDb();
+    const s = await scenario(state, "loss");
+    await tick(s.rt);
+    expect((await s.read()).steps.map((step) => step.state)).toEqual(["sent", "failed"]);
+    s.stats.time += WINDOW + 90_000;
+    await tick(s.rt);
+    await tick(s.rt);
+    expect(s.stats.signed).toBe(1);
+    expect((await s.read()).steps[0]?.reason).toBe("expired");
+    expect((await s.read()).state).toBe("done");
+});
+
+test("changed prices, revoked permissions and a balance drop before the next leg prevent further payments", async () => {
+    for (const mode of ["changed", "revoked", "balance"] as const) {
+        using state = marketTestDb();
+        const s = await scenario(state, mode);
+        await tick(s.rt);
+        expect(s.stats.signed).toBe(mode === "balance" ? 1 : 0);
+        expect((await s.read()).steps.at(-1)?.state).toBe("failed");
+    }
+});
+
+test("a sensitive seller response stays outside the model and the original remains owner-readable", async () => {
+    using state = marketTestDb();
+    const s = await scenario(state, "sensitive");
+    await tick(s.rt);
+    expect(s.stats.prompts).toHaveLength(0);
+    expect((await s.read()).steps.every((row) => row.state === "paid")).toBe(true);
+    const result = await s.output(1);
+    expect(result?.analysisUnavailable).toBe(true);
+    expect(result?.text).toContain("report");
+});
+
+test("a monitored API charges downstream products and runs AI only on confirmed changes", async () => {
+    using state = marketTestDb();
+    const s = await scenario(state, "ok", ["9.500", 8, "8.00", null, 7.5, 8.25]);
+    for (let i = 0; i < 6; i++) {
+        await tick(s.rt);
+        s.stats.time += 3_600_000;
+    }
+    const task = await s.read();
+    expect(task.steps.filter((_, i) => i % 2 === 1).map((step) => step.reason ?? step.state)).toEqual([
+        "unchanged",
+        "paid",
+        "unchanged",
+        "unknown",
+        "unknown",
+        "paid",
+    ]);
+    expect(s.stats.signed).toBe(8);
+    expect(s.stats.prompts).toHaveLength(2);
+    expect(task.state).toBe("done");
+});
+
+test("watch accepts exact, bounded numeric fields and rejects partial, missing and nonnumeric responses", () => {
+    const w = parseWatch({path: "product.price", initial: "0.00100"})!;
+    expect(w.initial).toBe("0.001");
+    const res = {text: '{"product":{"price":"0.001000"}}'};
+    expect(checkWatch(w, res, undefined)).toBe("unchanged");
+    expect(checkWatch(w, res, null)).toBe("unknown");
+    for (const r of [null, {...res, truncated: true}, {text: "{}"}, {text: "not JSON"}, {text: '{"product":{"price":false}}'}])
+        expect(checkWatch(w, r, undefined)).toBe("unknown");
+    for (const path of ["", "__proto__.price", "a.b.c.d.e", "data[2]", "x..y", "x".repeat(65)])
+        expect(parseWatch({path, initial: "3"})).toBeNull();
+    for (const initial of ["1e3", "", "-2", "0.0000009", ".2", "1,000"]) expect(parseWatch({path: "sale.price", initial})).toBeNull();
+});
+
+test("a temporary listing outage delays only unsent work without consuming the current entitlement", async () => {
+    using state = marketTestDb();
+    const s = await scenario(state, "ok");
+    const fetcher = s.rt.service.fetcher;
+    s.rt.service.fetcher = async () => {
+        throw new Error("down");
+    };
+    await expect(tick(s.rt)).rejects.toThrow("task_processing_failed");
+    expect((await s.read()).next).toBe(s.stats.time + 60_000);
+    s.rt.service.fetcher = fetcher;
+    await tick(s.rt);
+    expect(s.stats.signed).toBe(0);
+    s.stats.time += 60_000;
+    await tick(s.rt);
+    expect(s.stats.signed).toBe(2);
+    expect((await s.read()).state).toBe("done");
+});
