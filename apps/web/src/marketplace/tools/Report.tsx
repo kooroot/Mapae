@@ -2,6 +2,7 @@ import {ArrowUpRight, Check, Copy, Download} from "lucide-react";
 import {useState} from "react";
 import type {Result} from "./model";
 import {csv} from "./tables";
+import {ReportText} from "./ReportText";
 
 export function CopyText({value, ko, label}: {value: string; ko: boolean; label?: string}) {
     const [state, set] = useState<"ok" | "manual">();
@@ -64,7 +65,7 @@ export function Report({result, ko}: {result: Result; ko: boolean}) {
                 <article key={i}>
                     <h3>{o.title}</h3>
                     <div className="kit-body" dir="auto">
-                        {o.text}
+                        {o.markdown ? <ReportText text={o.text} /> : o.text}
                     </div>
                     {o.table && (
                         <>

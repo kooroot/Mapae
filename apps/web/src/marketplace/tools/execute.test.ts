@@ -154,6 +154,7 @@ test("web to summary to translation to newsletter uses sequential results and sk
     expect(s.calls[2]?.messages[1]?.content).toContain("Result 2");
     expect(s.calls[2]?.messages[0]?.content).toContain("Write for support staff");
     expect(r.result.outputs).toHaveLength(4);
+    expect(r.result.outputs.map((o) => !!o.markdown)).toEqual([false, true, false, true]);
     const next = await execute(workflow, s.ctx, r.snapshots, true);
     expect(next.result.change).toBe("same");
     expect(next.result.ai).toBeFalse();

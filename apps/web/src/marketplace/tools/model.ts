@@ -98,7 +98,7 @@ export class ToolError extends Error {
     }
 }
 export const failureOf = (e: unknown): Failure => (e instanceof ToolError ? e.code : "offline");
-export type Output = {title: string; text: string; table?: string[][]; links?: {title: string; url: string}[]};
+export type Output = {title: string; text: string; markdown?: true; table?: string[][]; links?: {title: string; url: string}[]};
 export type Result = {at: number; outputs: Output[]; change: "initial" | "changed" | "same"; ai: boolean};
 export type SavedAgent = {
     id: string;

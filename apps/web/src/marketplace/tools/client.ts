@@ -14,6 +14,7 @@ const page = z.strictObject({
             z.strictObject({
                 title: z.string(),
                 text: z.string(),
+                markdown: z.literal(true).optional(),
                 table: z.array(z.array(z.string())).optional(),
                 links: z.array(z.strictObject({title: z.string(), url: z.string().refine((v) => !!publicUrl(v))})).optional(),
             }),

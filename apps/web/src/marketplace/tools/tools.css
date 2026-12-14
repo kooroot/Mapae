@@ -116,6 +116,19 @@
 .kit-table table{border-collapse:collapse;width:100%;font-size:13px;background:var(--sheet)}
 .kit-table :is(td,th){border:1px solid var(--hair);padding:7px 10px;text-align:left;white-space:pre;max-width:330px;overflow:auto}
 .kit-table th{background:#e0ded3}
+.kit-prose{white-space:normal}
+.kit-prose h4{font:650 15px/1.55 var(--sans);margin:20px 0 6px;color:var(--green)}
+.kit-prose :is(ul,ol){padding-inline-start:1.45em;margin:6px 0 12px}
+.kit-prose ul{list-style:disc}
+.kit-prose ol{list-style:decimal}
+.kit-prose li+li,.kit-prose p+p{margin-top:6px}
+.kit-prose :is(p,li){white-space:pre-line}
+.kit-prose blockquote{border-inline-start:3px solid var(--hair-strong);padding-inline-start:14px;margin:12px 0}
+.kit-prose code{font:13px/1.6 var(--mono);background:#f1eee6;border-radius:4px;padding:2px 4px}
+.kit-prose pre{white-space:pre-wrap;background:#f1eee6;padding:12px}
+.kit-prose .kit-table :is(td,th){min-width:92px;white-space:normal;vertical-align:top}
+.kit-prose>:first-child{margin-top:0}
+.kit-prose>:last-child{margin-bottom:0}
 .kit-links{display:flex;flex-wrap:wrap;gap:8px 16px;margin:12px 0;color:var(--green);font-size:13px}
 .kit-row textarea{max-width:100%}
 .kit-empty{padding:50px 0;text-align:center}

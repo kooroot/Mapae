@@ -147,5 +147,6 @@ export async function write(ctx: Execution, plan: Plan, inputs: Output[], follow
     const links = !followUp
         ? inputs.flatMap((x) => x.links ?? []).map((link, i) => ({...link, title: "[" + (i + 1) + "] " + link.title}))
         : [];
-    return {output: {title, text, ...(links.length ? {links} : {})}, ai: true};
+    const markdown = tool === "translation" || tool === "translate" ? undefined : true;
+    return {output: {title, text, markdown, ...(links.length ? {links} : {})}, ai: true};
 }

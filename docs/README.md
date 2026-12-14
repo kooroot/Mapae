@@ -14,6 +14,11 @@ permission ends. You can start before the account even exists — sign first,
 and a sponsor deploys the account on your behalf; the user holds no ETH at
 any step.
 
+Try [AI tools](https://marketplace.mapae.io/#tools) in the browser. Choose from 30 tasks
+including public page monitoring, document analysis and GIWA transaction lookups.
+Combine steps with [templates](https://marketplace.mapae.io/#tools/templates) and schedule
+them in [My agents](https://marketplace.mapae.io/#tools/agents). These tasks need no payment permission.
+
 ## Three claims
 
 1. **The limit is not a promise in code but a fact enforced by deployed contracts.**

@@ -13,6 +13,11 @@
 하면 스폰서가 그 계정을 대신 배포하고, 사용자는 어느 단계에서도 ETH를 들지
 않는다.
 
+웹에서 바로 써 보려면 [AI 도구함](https://marketplace.mapae.io/ko#tools)을 연다.
+공개 페이지 모니터링, 문서 분석, GIWA 거래 조회 등 30개 도구를 제공한다.
+[템플릿](https://marketplace.mapae.io/ko#tools/templates)에서 작업을 조합하고
+[내 에이전트](https://marketplace.mapae.io/ko#tools/agents)에 예약할 수 있다. 이 작업에는 결제 권한이 필요 없다.
+
 ## 세 가지 주장
 
 1. **한도는 코드의 약속이 아니라 배포된 컨트랙트가 강제하는 사실이다.**
