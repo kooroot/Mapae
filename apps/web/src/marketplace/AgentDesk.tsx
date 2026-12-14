@@ -1,3 +1,5 @@
+import {toolIntent} from "./tools/intent";
+import {label as toolLabel,type Tool as KitTool} from "./tools/catalog";
 import {ArrowUp, ArrowUpRight, ChartNoAxesCombined, CircleDollarSign, FileText, Languages, LoaderCircle, PencilLine, Sparkles, Square, Trash2, X} from "lucide-react";
 import {useHydrated} from "@tanstack/react-router";
 import {lazy, Suspense, useEffect, useRef, useState} from "react";
@@ -19,6 +21,7 @@ const BriefingReply = lazy(() => import("./briefing/Briefing").then(module => ({
 const NetworkReport = lazy(() => import("./NetworkReport").then(module => ({default: module.NetworkReport})));
 const TOOLS = {ask: CircleDollarSign, translate: Languages, summarize: FileText, network: ChartNoAxesCombined};
 type Reply =
+    | {action:"tool";name:KitTool}
     | {action: "briefing"; topic: Topic}
     | {action: "open-briefing"; section: Exclude<BriefView,"overview">}
     | {action: TextTool; answer: string}
@@ -28,9 +31,11 @@ type Reply =
     | {action: "error"; message: string};
 interface Turn {id: number; request: string; tool: Tool; reply: Reply}
 
-function ResponseBody({turn, select, task}: {turn: Turn; select: (product: Product) => void; task: (draft: Draft) => void}) {
+type Configure = (tool: KitTool, message: string) => void;
+function ResponseBody({turn, select, task,configure}: {turn: Turn;configure:Configure; select: (product: Product) => void; task: (draft: Draft) => void}) {
     const {locale} = useLocale(), t = ASSISTANT_COPY[locale];
     const {reply} = turn;
+    if (reply.action === "tool") return <button type="button" className="mkt-action mkt-action-secondary" onClick={()=>configure(reply.name,turn.request)}>{toolLabel(reply.name,locale)} · {locale==="ko"?"작업 검토":"Review task"} ↗</button>;
     if (reply.action === "error") return <p role="alert" className="mkt-error">{reply.message}</p>;
     if (reply.action === "open-briefing") {
         const label = locale === "ko"
@@ -70,7 +75,7 @@ function ResponseBody({turn, select, task}: {turn: Turn; select: (product: Produ
     </>;
 }
 
-export function AgentDesk({visible, select, task, budget, setBudget, spent}: {visible: boolean; task: (draft: Draft) => void; select: (product: Product) => void; budget: string; setBudget: (amount: string) => void; spent: bigint}) {
+export function AgentDesk({visible, select, task, budget, setBudget, spent,configure}: {configure:Configure;visible: boolean; task: (draft: Draft) => void; select: (product: Product) => void; budget: string; setBudget: (amount: string) => void; spent: bigint}) {
     const {locale} = useLocale(), t = ASSISTANT_COPY[locale];
     const hydrated = useHydrated();
     const data = useCatalog(visible);
@@ -153,6 +158,11 @@ export function AgentDesk({visible, select, task, budget, setBudget, spent}: {vi
             append(message, "ask", {action:"data",name:read.tool, value:"value" in read ? read.value : undefined});
             return;
         }
+        const kit=tool==="ask"&&toolIntent(message);
+        if(kit){
+            if(sensitiveInput(message)){setError(t.invalid);return;}
+            setPrompt("");setError("");append(message,"ask",{action:"tool",name:kit});return;
+        }
         const cap = tool === "ask" ? requestLimit(message, remaining) : remaining;
         if (tool === "ask" && data.loading && data.products.length === 0) {setError(t.unready); return;}
         if (tool === "ask" && (budgetError || cap === null)) {setError(budgetError || t.limit); return;}
@@ -202,7 +212,7 @@ export function AgentDesk({visible, select, task, budget, setBudget, spent}: {vi
                             <div className="mk-user"><bdi>{turn.request}</bdi>
                                 {turn.reply.action !== "data" && <button type="button" aria-label={t.edit} disabled={busy} onClick={() => {setTool(turn.tool); setPrompt(turn.request); focusInput();}}><PencilLine size={14} /></button>}
                             </div>
-                            <div className="mk-answer"><ResponseBody turn={turn} select={openProduct} task={task} /></div>
+                            <div className="mk-answer"><ResponseBody configure={configure} turn={turn} select={openProduct} task={task} /></div>
                         </article>)}
                         {busy && <div className="mk-turn"><div className="mk-user"><bdi>{active}</bdi></div><div className="mk-working"><LoaderCircle className="mapae-spinner" size={16} />{t.busy}</div></div>}
                     </div>
@@ -230,7 +240,7 @@ export function AgentDesk({visible, select, task, budget, setBudget, spent}: {vi
                 <div className="mk-shortcuts">{(Object.keys(TOOLS) as (keyof typeof TOOLS)[]).map(name => {
                     const Icon = TOOLS[name];
                     return <button key={name} type="button" disabled={!hydrated || busy} onClick={() => choose(name)}><Icon size={15} aria-hidden="true" />{t.tools[name]}</button>;
-                })}</div>
+                })}<a className="kit-shortcut" href="#tools">{locale==="ko"?"도구 30개 보기":"Explore 30 tools"}<ArrowUpRight size={14}/></a></div>
                 <p id="mk-privacy" className="mk-privacy">{t.privacy}</p>
             </div>
         </section>

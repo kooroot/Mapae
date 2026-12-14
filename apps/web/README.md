@@ -126,6 +126,17 @@ bunx wrangler secret put FAUCET_IP_SALT --env faucet         # 32자 이상 무�
 
 ## marketplace.mapae.io
 
+AI 도구함(`#tools`)에서 첫 실행은 `POST /api/marketplace/tools`, 저장·예약·기록·내 비용 분석은 계정을 확인하는 `POST /api/marketplace/agents`를 쓴다.
+에이전트 설정과 비교 기준은 `market_tool_agents`, 실행 결과는 `market_tool_runs`에 기존 `MARKET_TASK_KEY`로 암호화한다.
+배포 전에 같은 `schema/market.sql`을 적용한다. 키를 변경하면 저장한 작업과 이전 결과를 읽을 수 없게 된다.
+매분 만기가 된 행을 색인으로 최대 10건 읽고 기존 `MARKET_JOBS`에 `tools:`와 임의 ID만 전달한다. 결제 권한을 만들거나 사용하지 않는다.
+예약 시각은 기기의 시간대를 기본으로 한다. 같은 실행을 동시에 처리할 수 없으며 설정이 바뀌거나 삭제되면 진행 중이던 결과를 발행하지 않는다.
+기존 브리핑을 연결한 경우에만 일반 알림을 함께 남긴다. 보고서는 30일간 조회할 수 있고 매시 37분 만료 레코드를 정리한다.
+페이지별로 공개 HTTPS와 DNS, 수집 정책을 검사한다. 요청 헤더와 쿠키를 전달하지 않고 리디렉션을 거절한다.
+일반 페이지 응답은 768KiB, JSON 상태 확인 응답은 128KiB까지 읽는다. AI 호출은 마켓 전체의 하루 180회 한도를 함께 사용한다.
+PDF.js, Tesseract와 한영 인식 데이터는 마켓 빌드의 `document-assets/`에서 지연 로드한다. 원본 파일은 브라우저에 남는다.
+`bun run check:release`는 격리된 D1에서 채팅 초안, PDF, 사진 인식, CSV, 실제 브라우저 키 로그인, 예약 제어와 템플릿 공유를 검증한다.
+
 크립토 브리핑(`#briefing`)은 공개 `GET /api/marketplace/briefing` 요청 한 번으로 기와, CoinLore, Alternative.me, Bitcoin Core, 이더리움 재단의 정보를 읽는다.
 마켓 Worker가 고정된 출처의 응답을 검증하고 출처별로 캐시한다. 질문, 지갑 주소, 쿠키와 서비스 인증 정보를 출처로 보내지 않는다.
 한국어 제목 번역은 사용자가 선택한 경우에만 기존 AI 한도를 사용한다.

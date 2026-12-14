@@ -10,6 +10,7 @@ import {checkHandoff} from "./check-handoff.mjs";
 import {checkBriefing} from "./check-briefing.mjs";
 import {checkPasskeys} from "./check-passkeys.mjs";
 import {checkMarketplace} from "./check-marketplace.mjs";
+import {checkTools} from "./check-tools.mjs";
 
 const web = resolve(import.meta.dirname, "..");
 const docs = resolve(web, "../docs");
@@ -131,6 +132,7 @@ try {
             console.log("LOCAL_MARKET_RPC_OK");
             await checkPasskeys(origin);
             await checkBriefing(origin);
+            await checkTools(origin);
         }
         if (site === "faucet") {
             await checkHandoff(landing, origin);

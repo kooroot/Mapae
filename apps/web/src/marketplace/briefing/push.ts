@@ -128,7 +128,7 @@ export async function deliverPush(db: MarketDb, vault: Vault, now: number, fetch
                         data:
                             event.kind === "swing"
                                 ? {kind: "swing", locale, tag, coin: event.coin, change: event.change, period: event.period}
-                                : {kind: "daily", locale, tag},
+                                : {kind: event.kind, locale, tag},
                         options: {ttl: 900, topic: tag, urgency: "normal"},
                     },
                     subscription,

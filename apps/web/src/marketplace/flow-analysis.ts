@@ -18,7 +18,7 @@ function totals({incoming, outgoing, count}: Totals) {
 const volume = (t: Totals) => t.incoming + t.outgoing;
 
 /** Count a log once even if the RPC repeats it. Keep all token arithmetic in base units. */
-export function flowAnalysis(address: Address, fromBlock: bigint, head: bigint, logs: Transfer[]) {
+export function flowAnalysis(address: Address, fromBlock: bigint, head: bigint, logs: Transfer[], minOut?: bigint) {
     const summary = empty();
     const buckets = Array.from({length: Number((head - fromBlock) / 1000n) + 1}, empty);
     const accounts = new Map<Address, Totals>();
@@ -71,7 +71,9 @@ export function flowAnalysis(address: Address, fromBlock: bigint, head: bigint, 
         amount: amount(entry.value),
     });
     const largest = entries.reduce<(typeof entries)[number] | null>((best, item) => (!best || item.value > best.value ? item : best), null);
+    const out = minOut === undefined ? null : entries.filter(e => !e.received && e.value >= minOut);
     return {
+        ...(out ? {flagged:{count:out.length,entries:out.slice(0,20).map(present)}} : {}),
         address,
         fromBlock: fromBlock.toString(),
         ...totals(summary),

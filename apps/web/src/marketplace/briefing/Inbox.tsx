@@ -113,7 +113,7 @@ export function Inbox({page, pending, read, more, refresh}: Props) {
                     <header>
                         {item.kind === "swing" ? <Bell size={17} /> : <Newspaper size={18} />}
                         <h3>
-                            {item.kind === "swing" ? (
+                            {item.kind === "tools" ? (item.failed ? (ko?"에이전트 확인 필요":"Agent needs attention") : (ko?"에이전트 결과 도착":"Agent report ready")) : item.kind === "swing" ? (
                                 <>
                                     {item.coin} · {item.period === "hour" ? "1h" : "24h"} <Change value={item.change} />
                                 </>
@@ -137,7 +137,7 @@ export function Inbox({page, pending, read, more, refresh}: Props) {
                                 : new Date(created).toLocaleString(ko ? "ko-KR" : "en-GB", {dateStyle: "medium", timeStyle: "short"})}
                         </time>
                     </header>
-                    {item.kind === "daily" ? (
+                    {item.kind === "tools" ? <a href="#tools/agents">{ko?"내 실행 기록 열기":"Open run history"}</a> : item.kind === "daily" ? (
                         <Daily report={item} />
                     ) : (
                         <div>

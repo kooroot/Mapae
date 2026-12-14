@@ -293,6 +293,42 @@ For shopping requests, Cloudflare Workers AI receives the question, part of the 
 It returns catalog indexes. The browser reads prices from the listings. Translation, summaries, action items, email drafts and fact extraction send only the source text.
 The marketplace Worker reads GIWA blocks, gas, accounts, receipts and transfers in the last 10,000 blocks.
 
+## AI tools and personal agents
+
+[AI tools](https://marketplace.mapae.io/#tools) offers 30 tasks. Choose a [template](https://marketplace.mapae.io/#tools/templates) or ask in chat for a draft.
+For example, ask “Check two websites for changes daily at 08:00 and summarize the differences.” Review the plan and enter one address per line.
+**Run now** previews the result. For ongoing comparisons, save the agent and use **Run and record** in [My agents](https://marketplace.mapae.io/#tools/agents) or wait for the first scheduled check.
+
+| Area | Tasks | Input and output |
+| --- | --- | --- |
+| [Web monitoring](https://marketplace.mapae.io/#tools/changes) | Prices, availability, announcements, page changes and jobs | Compare listed amounts, availability signals, text or links from up to five pages with the preceding observation. |
+| [AI research](https://marketplace.mapae.io/#tools/competitors) | Company profiles, competitor and product comparisons, news and trends | Supply public sources. The agent reads excerpts and links to each original. Comparisons and trends require at least two sources. |
+| [Documents](https://marketplace.mapae.io/#tools/pdf) | PDF analysis, document comparison, receipt analysis, tables and translation | Extract text locally, compare two versions or export a table as CSV. |
+| [Developer tools](https://marketplace.mapae.io/#tools/api) | API status, site availability, stable GitHub releases, response times and API pricing | Check public GET responses. Latency measures three requests from the Worker to the response headers. |
+| [GIWA on-chain](https://marketplace.mapae.io/#tools/wallet) | Balances, transactions, asset changes, spending alerts and agent costs | Use public GIWA Sepolia addresses or transaction hashes. Spending alerts flag individual outbound test token transfers at or above your threshold in the last 10,000 blocks. Agent costs count confirmed scheduled purchases started by your signed-in account in the last 30 days. |
+| [Content creation](https://marketplace.mapae.io/#tools/blog) | Blogs, social posts, listings, newsletters and localized copy | Draft text from supplied facts. Publishing and sending externally are separate actions. |
+
+Use the final public HTTPS URL of a static page that permits automated reads. Remove credentials and tracking parameters.
+Pages requiring redirects, sign-in or client-side rendering and large responses may be unavailable. Checks may miss changes between observations.
+Confirm prices and availability at the original site before purchasing.
+
+Each file can be up to 12 MB. Select up to 25 PDF pages including up to five scanned pages. Choose the recognition language and check the extracted text.
+The file stays on your device. Running or saving sends the reviewed text, up to 16,000 characters in total.
+AI steps send the source or previous output and your instructions to Cloudflare Workers AI. Remove sensitive information and verify figures and citations.
+Well-formed CSV and tab-delimited tables need no model call unless you add an AI step.
+
+Add up to three follow-up steps for summaries, translations and writing. Running and saving free tools requires no payment approval.
+Sign in with a wallet or registered passkey to save up to 12 agents. Schedule up to five hourly, daily or weekly.
+AI calls share a daily allowance with chat. Long translations can take several calls. With **Only when changed**, the first run sets a baseline and unchanged sources skip further AI processing.
+
+Reports stay in My agents for 30 days even when the page is closed. Optionally mirror alerts to an existing [briefing inbox](https://marketplace.mapae.io/#briefing/watch).
+Device push requires separate consent in that browser. Settings, previous observations and report bodies are encrypted at rest.
+Deleting an agent also removes its schedule and history. A shared link includes the tools, steps and languages. Agent name and instructions are opt-in.
+Anyone with the link can read those details. Review them before copying. Inputs, accounts, scheduling and history stay private.
+The recipient supplies their own data and explicitly runs or saves the agent.
+
+## Crypto briefing
+
 The [crypto briefing](https://marketplace.mapae.io/#briefing) shows [GIWA status](https://status.giwa.io) and [notices](https://docs.giwa.io/notices/en),
 BTC and ETH quotes in USD with 24-hour changes from [CoinLore](https://www.coinlore.com/) and the Fear & Greed Index from [Alternative.me](https://alternative.me/crypto/fear-and-greed-index/).
 Headlines link to the original [Bitcoin Core](https://bitcoincore.org/) and [Ethereum Foundation](https://blog.ethereum.org/) announcements.
@@ -315,6 +351,8 @@ Optional browser push goes to one device at a time and stays active after sign-o
 [Flow analysis](https://marketplace.mapae.io/#briefing/flows) covers the GIWA Sepolia testnet.
 It samples up to 50 recent [GIWA Explorer](https://sepolia-explorer.giwa.io/txs) transactions and counts successful ETH transfers between distinct addresses.
 It excludes gas and internal transfers. Enter a public address for separate tUSDC totals, net flow, counterparties, the largest transfer and recent activity over the latest 10,000 blocks.
+
+## Checkout and scheduled purchases
 
 The instant purchase budget starts at 1 tUSDC per visit and resets on reload. Review the item, price and recipient,
 then approve each purchase in your wallet. The Worker checks the live listing before requesting the 402 offer

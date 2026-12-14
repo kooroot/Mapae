@@ -136,3 +136,40 @@ CREATE TABLE IF NOT EXISTS market_brief_vapid (
     id INTEGER PRIMARY KEY CHECK (id = 1),
     sealed TEXT NOT NULL
 );
+
+-- Private, read-only agents. Only scheduling, ownership and delivery state are indexed.
+-- The plan, previous observations and report bodies are authenticated ciphertext.
+CREATE TABLE IF NOT EXISTS market_tool_agents (
+    id TEXT PRIMARY KEY,
+    owner TEXT NOT NULL,
+    revision TEXT NOT NULL,
+    config TEXT NOT NULL,
+    created INTEGER NOT NULL,
+    updated INTEGER NOT NULL,
+    next_at INTEGER,
+    paused INTEGER NOT NULL DEFAULT 0,
+    lease TEXT,
+    claimed_until INTEGER NOT NULL DEFAULT 0,
+    observed TEXT,
+    last_at INTEGER,
+    issue TEXT,
+    CHECK (paused = 0 OR next_at IS NULL)
+);
+CREATE INDEX IF NOT EXISTS market_tool_owner ON market_tool_agents(owner,updated DESC);
+CREATE INDEX IF NOT EXISTS market_tool_due ON market_tool_agents(next_at,claimed_until) WHERE next_at IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS market_tool_runs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    agent TEXT NOT NULL REFERENCES market_tool_agents(id) ON DELETE CASCADE,
+    owner TEXT NOT NULL,
+    event TEXT NOT NULL UNIQUE,
+    created INTEGER NOT NULL,
+    changed INTEGER NOT NULL,
+    unread INTEGER NOT NULL,
+    failure TEXT,
+    report TEXT,
+    CHECK ((failure IS NULL) = (report IS NOT NULL))
+);
+CREATE INDEX IF NOT EXISTS market_tool_history ON market_tool_runs(owner,id DESC);
+CREATE INDEX IF NOT EXISTS market_tool_by_agent ON market_tool_runs(agent);
+CREATE INDEX IF NOT EXISTS market_tool_retention ON market_tool_runs(created);

@@ -24,6 +24,7 @@ import {lastOrder} from "./purchase-store";
 import "./marketplace.css";
 import "./market.css";
 
+const Tools = lazy(() => import("./tools/Tools").then(module => ({default: module.Tools})));
 const BriefingPage = lazy(() => import("./briefing/Briefing").then(module => ({default: module.BriefingPage})));
 const DeveloperLab = lazy(() => import("./DeveloperLab").then(module => ({default: module.DeveloperLab})));
 const TasksPage = lazy(() => import("./tasks/TasksPage").then(module => ({default: module.TasksPage})));
@@ -34,17 +35,19 @@ export function MarketplacePage() {
     return <Web3Providers><MarketScreen /><FaucetHandoff /></Web3Providers>;
 }
 
-const VIEWS = ["market", "briefing", "browse", "tasks", "sell", "developers"] as const;
+const VIEWS = ["market", "tools", "briefing", "browse", "tasks", "sell", "developers"] as const;
 type View = (typeof VIEWS)[number];
 const NAV = {
-    ko: {market: "AI 마켓", briefing: "브리핑", browse: "상점 목록", tasks: "작업 관리", sell: "판매자 센터", developers:"개발자", disconnect: "지갑 연결 해제", active: "테스트넷 전용 · 실제 돈이 아니에요", loading: "불러오는 중…"},
-    en: {market: "AI market", briefing: "Briefing", browse: "Shops", tasks: "Tasks", sell: "Seller center", developers:"Developers", disconnect: "Disconnect wallet", active: "Testnet only · No real money", loading: "Loading…"},
+    ko: {market: "AI 마켓", tools:"AI 도구", briefing: "브리핑", browse: "상점 목록", tasks: "작업 관리", sell: "판매자 센터", developers:"개발자", disconnect: "지갑 연결 해제", active: "테스트넷 전용 · 실제 돈이 아니에요", loading: "불러오는 중…"},
+    en: {market: "AI market", tools:"AI tools", briefing: "Briefing", browse: "Shops", tasks: "Tasks", sell: "Seller center", developers:"Developers", disconnect: "Disconnect wallet", active: "Testnet only · No real money", loading: "Loading…"},
 };
 
 function MarketScreen() {
     const {locale} = useLocale(), t = MARKET_COPY[locale], nav = NAV[locale], pay = PAY_COPY[locale];
     const {address, status} = useAccount(), {disconnect} = useDisconnect();
     const [view, setView] = useState<View>("market");
+    const [toolRequest,requestTool]=useState<{route:string;message:string}>();
+    const [tools,setTools]=useState("#tools");
     const [brief, setBrief] = useState<BriefView>("overview");
     const [link, setLink] = useState<ProductRef | null>(null);
     const [draft, compose] = useState<Draft>();
@@ -64,7 +67,9 @@ function MarketScreen() {
             setLink(kind === "#buy" && !extra.length ? productRef({slug,key}) : null);
             const section = briefingView(location.hash);
             setBrief(section ?? "overview");
-            const next = section ? "briefing" : VIEWS.find(name => location.hash === "#" + name) ?? "market";
+            if(kind==="#tools")setTools(location.hash);
+            requestTool(old=>old?.route===location.hash?old:undefined);
+            const next = kind==="#tools"?"tools":section ? "briefing" : VIEWS.find(name => location.hash === "#" + name) ?? "market";
             if (next !== "tasks") compose(undefined);
             setView(next);
         }
@@ -72,7 +77,7 @@ function MarketScreen() {
         addEventListener("hashchange", syncView);
         return () => removeEventListener("hashchange", syncView);
     }, []);
-    useEffect(() => {window.scrollTo({top:0});},[view,brief]);
+    useEffect(() => {window.scrollTo({top:0});},[view,brief,tools]);
     useEffect(() => {
         setReceipt(false);
         function syncOrder() {
@@ -111,7 +116,7 @@ function MarketScreen() {
                         {name === "sell" && <Store size={16} aria-hidden="true" />}{nav[name]}</a>)}
                 </nav>
                 <div className="mkt-nav">
-                    <LocaleSwitch fragment={link ? `#buy/${link.slug}/${link.key}` : view === "market" ? "" : view === "briefing" ? viewLink(brief) : "#" + view} />
+                    <LocaleSwitch fragment={link ? `#buy/${link.slug}/${link.key}` : view === "market" ? "" : view === "tools" ? tools : view === "briefing" ? viewLink(brief) : "#" + view} />
                     {address ? <button className="mkt-action mkt-action-secondary mk-disconnect" type="button" title={nav.disconnect} aria-label={nav.disconnect} onClick={() => disconnect()}><code>{shortAddress(address)}</code><LogOut size={15} /></button> :
                         <WalletPicker context="marketplace" variant="header" reconnecting={status === "connecting" || status === "reconnecting"} />}
                 </div>
@@ -123,8 +128,9 @@ function MarketScreen() {
                         {pending ? <Clock3 size={16} /> : <ReceiptText size={16} />}{pending ? pay.pending : pay.last} · {visible.order.price} {MOCK_USDC.symbol} <ExternalLink size={14} />
                     </button>}
                     {storageError && <p role="alert" className="mkt-error">{pay.errors.storage}</p>}
-                    <AgentDesk visible={view === "market"} select={select} task={value => {compose(value); location.hash = "tasks";}} budget={budget} setBudget={setBudget} spent={spent} />
+                    <AgentDesk configure={(id,message)=>{requestTool({route:"#tools/"+id,message});location.hash="tools/"+id;}} visible={view === "market"} select={select} task={value => {compose(value); location.hash = "tasks";}} budget={budget} setBudget={setBudget} spent={spent} />
                 </div>
+                {view === "tools" && <Suspense fallback={<p className="mk-loading" role="status">{nav.loading}</p>}><Tools key={tools} fragment={tools} request={toolRequest?.route===tools?toolRequest.message:undefined}/></Suspense>}
                 {view === "briefing" && <Suspense fallback={<p className="mk-loading" role="status">{nav.loading}</p>}><BriefingPage section={brief}/></Suspense>}
                 {view === "developers" && <Suspense fallback={<p className="mk-loading" role="status">{nav.loading}</p>}><DeveloperLab/></Suspense>}
                 {view === "tasks" && <Suspense fallback={<p className="mk-loading" role="status">{nav.loading}</p>}><TasksPage draft={draft}/></Suspense>}

@@ -81,7 +81,7 @@ export type MarketplaceApiDependencies = {
 };
 
 type Route =
-    | {name: "health" | "challenge" | "login" | "account" | "tasks" | "report" | "confirm" | "passkey" | "logout" | "session" | "mine" | "shops" | "agent" | "data" | "briefing" | "activity" | "watch" | "diagnose" | "quote" | "purchase" | "bootstrap"}
+    | {name: "health" | "challenge" | "login" | "account" | "tasks" | "report" | "confirm" | "passkey" | "logout" | "session" | "mine" | "shops" | "agent" | "data" | "briefing" | "activity" | "watch" | "tools" | "agents" | "diagnose" | "quote" | "purchase" | "bootstrap"}
     | {name: "shop" | "external"; slug: string}
     | {name: "item"; slug: string; key: string};
 
@@ -92,7 +92,7 @@ const refusal = (code: string, status: number) => json({error: {code}}, status);
 function route(path: string): Route | undefined {
     if (!path.startsWith(`${PREFIX}/`)) return undefined;
     const rest = path.slice(PREFIX.length);
-    const fixed = (["health", "challenge", "login", "account", "tasks", "report", "confirm", "passkey", "logout", "session", "mine", "shops", "agent", "data", "briefing", "activity", "watch", "diagnose", "quote", "purchase", "bootstrap"] as const).find((name) => rest === `/${name}`);
+    const fixed = (["health", "challenge", "login", "account", "tasks", "report", "confirm", "passkey", "logout", "session", "mine", "shops", "agent", "data", "briefing", "activity", "watch", "tools", "agents", "diagnose", "quote", "purchase", "bootstrap"] as const).find((name) => rest === `/${name}`);
     if (fixed) return {name: fixed};
     const parts = rest.split("/");
     if (parts.length === 3 && parts[1] === "external" && parts[2]) return {name: "external", slug: parts[2]};
@@ -104,7 +104,7 @@ function route(path: string): Route | undefined {
 
 /** The methods a route answers, read first. */
 const METHODS: Record<Route["name"], readonly string[]> = {
-    health: ["GET"], briefing: ["GET"], activity:["GET"], watch: ["POST"], account: ["GET"], tasks: ["POST"], report: ["POST", "PUT"], confirm: ["POST"], passkey: ["POST"], data: ["POST"], diagnose: ["POST"], quote: ["POST"], purchase: ["POST"], bootstrap: ["POST"], agent: ["POST"], challenge: ["POST"], login: ["POST"], logout: ["POST"], session: ["GET"], mine: ["GET"], shops: ["GET", "POST"], shop: ["GET", "PUT"], item: ["PUT"], external: ["PUT"],
+    health: ["GET"], briefing: ["GET"], activity:["GET"], watch: ["POST"], tools:["POST"], agents:["POST"], account: ["GET"], tasks: ["POST"], report: ["POST", "PUT"], confirm: ["POST"], passkey: ["POST"], data: ["POST"], diagnose: ["POST"], quote: ["POST"], purchase: ["POST"], bootstrap: ["POST"], agent: ["POST"], challenge: ["POST"], login: ["POST"], logout: ["POST"], session: ["GET"], mine: ["GET"], shops: ["GET", "POST"], shop: ["GET", "PUT"], item: ["PUT"], external: ["PUT"],
 };
 
 function upstreamBase(deps: MarketplaceApiDependencies, local: boolean): string {
@@ -154,6 +154,11 @@ export async function marketplaceApi(request: Request, deps: MarketplaceApiDepen
             }
             return await browse(url, slug !== undefined ? `/s/${slug}` : `/marketplace/shops${after ? `?after=${after}` : ""}`, target.name, service, deps.cache);
         }
+        if (target.name === "tools") {
+            if (!ip) return error("unavailable",503);
+            const {toolsApi} = await import("./tools/api");
+            return await toolsApi(request,deps,await tokenHash(ipBucket(ip)),now);
+        }
         if (target.name === "agent") {
             if (!ip) return refusal("unavailable", 503);
             return await marketplaceAgent(request, deps.repo, deps.ai, await tokenHash(ipBucket(ip)), now);
@@ -188,6 +193,11 @@ export async function marketplaceApi(request: Request, deps: MarketplaceApiDepen
         if (!identity || identity.owner !== request.headers.get("X-Mapae-Wallet")?.toLowerCase()) return refusal("login_required", 401);
         const {owner} = identity;
         if (target.name === "logout") return await siweLogout(request, deps.repo, MARKET_SITE);
+        if (target.name === "agents") {
+            if (!ip) return error("unavailable",503);
+            const {toolsApi} = await import("./tools/api");
+            return await toolsApi(request,deps,await tokenHash(ipBucket(ip)),now,owner);
+        }
         if (target.name === "watch") {
             if (!ip) return error("unavailable",503);
             const {watchApi} = await import("./briefing/watch-api");

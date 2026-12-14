@@ -110,6 +110,8 @@ export default {
         if (clock.getUTCHours() === 15 && clock.getUTCMinutes() === 17) {
             context.waitUntil(engagementRepository(env.ARCADE_DB).cleanup(Date.now()));
         }
+        context.waitUntil(import("./marketplace/tools/schedule").then(({dispatchTools}) =>
+            dispatchTools(marketJobs(context),event.scheduledTime)));
         context.waitUntil(import("./marketplace/briefing/schedule").then(({scheduleBriefings}) =>
             scheduleBriefings(marketJobs(context), event.scheduledTime)));
         context.waitUntil(import("./marketplace/tasks/api").then(({scheduledMarket}) =>
@@ -118,6 +120,11 @@ export default {
     async queue(batch: MessageBatch<unknown>, _bindings: unknown, context: ExecutionContext) {
         if (siteSurface !== "marketplace" || batch.messages.length !== 1) throw new Error("invalid_task_batch");
         const message = batch.messages[0]!.body;
+        if (typeof message === "string" && message.startsWith("tools:")) {
+            const {consumeTools} = await import("./marketplace/tools/schedule");
+            await consumeTools(marketJobs(context),message);
+            return;
+        }
         if (typeof message === "string" && message.startsWith("brief:")) {
             const {runBriefing} = await import("./marketplace/briefing/schedule");
             await runBriefing({...marketJobs(context), cache:caches.open("mapae-marketplace")},message);

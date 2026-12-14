@@ -57,10 +57,8 @@ export async function agentResponse(data: unknown, repo: ProfileRepository, ai: 
     const input = parseAgentRequest(data);
     if (!input) return error("invalid_request", 400);
     if (!ai) return error("agent_offline", 503);
-    const minute = Math.floor(now / 60_000), day = Math.floor(now / 86_400_000);
-    const endMinute = (minute + 1) * 60_000, endDay = (day + 1) * 86_400_000;
-    if (!await repo.rateLimit(`market-ai-ip:${ipHash}:${minute}`, endMinute, 6)) return limited(endMinute, now);
-    if (!await repo.rateLimit(`market-ai-day:${day}`, endDay, 180)) return limited(endDay, now);
+    const limit = await aiLimit(repo,ipHash,now);
+    if(limit) return limited(limit,now);
     try {
         const result = await ai.run(MARKET_MODEL, modelInput(input));
         if (!object(result)) return error("agent_offline", 503);
@@ -70,4 +68,13 @@ export async function agentResponse(data: unknown, repo: ProfileRepository, ai: 
         const answer = parseAgentReply(output, input);
         return answer ? json(answer) : error("agent_offline", 503);
     } catch {return error("agent_offline", 503);}
+}
+
+/** All market chats, scheduled work and tools draw from the same model budget. */
+export async function aiLimit(repo: ProfileRepository, ipHash:string, now:number) {
+    const minute = Math.floor(now / 60_000), day = Math.floor(now / 86_400_000);
+    const endMinute = (minute + 1) * 60_000, endDay = (day + 1) * 86_400_000;
+    if (!await repo.rateLimit(`market-ai-ip:${ipHash}:${minute}`, endMinute, 6)) return endMinute;
+    if (!await repo.rateLimit(`market-ai-day:${day}`, endDay, 180)) return endDay;
+    return null;
 }

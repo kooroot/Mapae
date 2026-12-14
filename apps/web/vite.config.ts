@@ -1,3 +1,4 @@
+import {documentAssets} from "./document-assets";
 import {existsSync} from "node:fs";
 import {fileURLToPath} from "node:url";
 import {cloudflare} from "@cloudflare/vite-plugin";
@@ -64,6 +65,7 @@ export default defineConfig(({mode, command}) => {
             }),
             react(),
             keepStaticAssetsOutOfWorker(),
+            (surface === "marketplace" || surface === "combined") && documentAssets(),
         ],
         server: {
             host: "127.0.0.1",

@@ -468,3 +468,17 @@
 .mk-flow-row>:not(:first-child) {justify-self:end;text-align:right}
 .mk-flow-row small {font:13px var(--sans)}
 @media(max-width:480px){.mk-flow-row{font-size:11px;gap:3px}}
+
+.mk-shortcuts .kit-shortcut {display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:38px;padding:6px 11px;font:600 13px/1.45 var(--sans);text-decoration:none;color:var(--red-ink)}
+.kit-shortcut:hover {text-decoration:underline}
+.mkt-header .mk-tabs {gap:clamp(14px,1.8vw,24px)}
+@media (max-width:1100px) {
+    .mkt-header {display:grid;grid-template-columns:1fr auto;align-items:center;gap:3px 10px;padding-top:10px}
+    .mkt-header .mk-tabs {grid-column:1/-1;grid-row:2;display:flex;justify-content:safe center;gap:clamp(15px,3vw,29px);min-width:0;max-width:100%;overflow-x:auto;scrollbar-width:thin}
+    .mkt-header .mk-tabs a {flex:none;min-height:44px}
+}
+@media (max-width:575px) {
+    .mkt-header .mk-tabs {justify-content:space-between;gap:17px}
+    .mkt-header .mk-tabs a {font-size:13px;letter-spacing:-.02em}
+    .mk-shortcuts .kit-shortcut {font-size:12px}
+}

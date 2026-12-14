@@ -21,7 +21,7 @@ const transfer = getAbiItem({abi: erc20Abi, name: "Transfer"});
 const token = MOCK_USDC.address;
 
 /** Bound every read to one known chain, asset and recent window, with no user-selected RPC or contract call. */
-export async function marketData(input: DataRequest, client: PublicClient = publicClient) {
+export async function marketData(input: DataRequest, client: PublicClient = publicClient, minOut?: bigint) {
     if ((await client.getChainId()) !== giwaSepolia.id) throw new Error("wrong_chain");
     const block = await client.getBlock({blockTag: "latest"});
     if (block.number === null || block.gasLimit <= 0n || block.gasUsed > block.gasLimit) throw new Error("invalid_block");
@@ -93,7 +93,7 @@ export async function marketData(input: DataRequest, client: PublicClient = publ
             const read = (args: {from: Address} | {to: Address}) =>
                 client.getLogs({address: token, event: transfer, args, strict: true, fromBlock, toBlock: blockNumber});
             const [received, sent] = await Promise.all([read({to: address}), read({from: address})]);
-            return {...base, tool: input.tool, ...flowAnalysis(address, fromBlock, blockNumber, [...received, ...sent])};
+            return {...base, tool: input.tool, ...flowAnalysis(address, fromBlock, blockNumber, [...received, ...sent], minOut)};
         }
     }
 }

@@ -16,7 +16,7 @@ export type Profile = {
     seen: number;
     device: string | null;
 };
-export type Message = {id: number; created: number; content: Swing | DailyReport};
+export type Message = {id: number; created: number; content: Swing | DailyReport | {kind:"tools";failed:boolean}};
 export type SubscriptionInfo = {revision: string; watch: Watch; next: number | null; device: string | null};
 export type Inbox = {profile: SubscriptionInfo | null; messages: Message[]; more: boolean; seen: number; unread: number};
 
