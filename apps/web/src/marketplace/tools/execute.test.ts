@@ -101,6 +101,24 @@ test("five document tools use distinct input formats, with text-only model calls
     expect(ready.result.ai).toBeFalse();
     expect(s.calls).toHaveLength(5);
 });
+test("ordinary reports use only the main language and only language steps see the selected target", async () => {
+    using s = setup();
+    const source = ["Total $17.00"];
+    await execute({...plan("receipt", source), steps: ["newsletter", "translate", "localize"]}, s.ctx);
+    const prompts = s.calls.map((c) => c.messages[0]!.content);
+    for (const prompt of prompts.slice(0, 2)) {
+        expect(prompt).toContain("Korean (한국어)");
+        expect(prompt).not.toContain("日本語");
+    }
+    expect(prompts[2]).toContain("日本語");
+    expect(prompts[2]).not.toContain("한국어");
+    expect(prompts[3]).toContain("日本語");
+    expect(prompts[3]).toContain("한국어");
+    await execute({...plan("blog", source), locale: "en", target: "ko"}, s.ctx);
+    expect(s.calls.at(-1)!.messages[0]!.content).toContain("only in English");
+    await execute({...plan("translation", source), locale: "en", target: "ko"}, s.ctx);
+    expect(s.calls.at(-1)!.messages[0]!.content).toContain("Korean (한국어)");
+});
 test("CSV export preserves quoted cells and neutralises formulas, rejects malformed AI rows", () => {
     expect(delimited('a,b\n"ACME, Inc",3')).toEqual([
         ["a", "b"],

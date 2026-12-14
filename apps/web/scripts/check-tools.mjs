@@ -75,6 +75,14 @@ export async function checkTools(local) {
         assert.ok(!page.url().includes("shop.example.org"));
         assert.deepEqual(actions, []);
         console.log("TOOLS_CHAT_DRAFT_NO_EXECUTION_OK");
+        await go("/api");
+        await click("예시 입력");
+        // Keep the sample independent of the Worker that runs the probe.
+        const sample = new URL(await page.locator(".kit-editor .kit-field input[type=text]").first().inputValue());
+        assert.equal(sample.protocol, "https:");
+        assert.notEqual(sample.origin, origin);
+        assert.deepEqual(actions, []);
+        console.log("TOOLS_PUBLIC_API_EXAMPLE_OK");
         await go("");
         await page.locator(".kit-items").waitFor();
         assert.equal(await page.locator(".kit-items a").count(), 30);

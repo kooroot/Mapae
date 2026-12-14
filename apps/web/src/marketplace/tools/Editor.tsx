@@ -28,7 +28,7 @@ function examples(tool: Tool, ko: boolean): string[] {
     if (def.input === "repository") return ["ethereum/go-ethereum"];
     if (def.input === "sources")
         return ["https://docs.mapae.io/tech/02-payment-flows", "https://docs.mapae.io/tech-english/02-payment-flows"];
-    if (tool === "api") return ["https://marketplace.mapae.io/api/marketplace/health"];
+    if (tool === "api") return ["https://mapae.io/api/arcade/engagement/health"];
     if (tool === "uptime" || tool === "changes" || tool === "latency") return ["https://docs.mapae.io/tech/02-payment-flows"];
     if (tool === "table") return [ko ? "품목,수량,단가\n노트,3,2500\n연필,5,800" : "Item,Qty,Unit price\nNotebook,3,2.50\nPencil,5,0.80"];
     if (tool === "receipt")

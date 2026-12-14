@@ -1,4 +1,4 @@
-import {documentAssets} from "./document-assets";
+import {documentAssets} from "./document-assets.ts";
 import {existsSync} from "node:fs";
 import {fileURLToPath} from "node:url";
 import {cloudflare} from "@cloudflare/vite-plugin";
