@@ -116,7 +116,7 @@ export async function runBriefing(deps: MarketplaceApiDependencies, message: str
         await deps.cache?.catch(() => undefined),
         due.length ? "report" : "alerts",
     );
-    if (alerts) await recordPrices(db, data.market?.value, now, data.upbit?.value);
+    if (alerts) await recordPrices(db, data.market?.value, now, data.upbit?.value, data.mapae);
     if (due.length && Object.values(data).some(Boolean)) {
         await publishDaily(db, key, due.slice(0, BATCH), data, now);
         // Immediately drain a busy morning in bounded batches without sampling prices again.

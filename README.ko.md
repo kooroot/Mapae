@@ -11,7 +11,7 @@
 [![Network: GIWA Sepolia](https://img.shields.io/badge/network-GIWA%20Sepolia-111827)](https://docs.giwa.io/giwa-chain/en/get-started/connect-to-giwa)
 ![x402 v2](https://img.shields.io/badge/x402-v2-635BFF)
 ![ERC-7710](https://img.shields.io/badge/delegation-ERC--7710-3C3C3D)
-![Tests](https://img.shields.io/badge/tests-2890%20TS%20%2B%2079%20Foundry-16A34A)
+![Tests](https://img.shields.io/badge/tests-2898%20TS%20%2B%2079%20Foundry-16A34A)
 
 **마패는 특권의 증표가 아니라 한계의 증표다.**
 
@@ -24,7 +24,7 @@
 | [Studio](https://app.mapae.io) | 금액·주기·만료를 정해 한 번 서명합니다. 마패가 지불 계정을 만들고 가스를 냅니다. 내 에이전트에서 여러 권한의 한도와 결제 내역을 보고 한 번에 회수 절차를 시작할 수 있습니다. |
 | Claude Desktop 확장 | Studio에서 `mapae.mcpb`를 받아 설치한 뒤 Claude에게 *"마패로 아메리카노 사 줘"*라고 말합니다. 설치: [MCP 가이드](docs/mcp-guide.md) |
 | [마패 오락실](https://mapae.io/arcade) | 마패가 운영하는 첫 상점. 서명한 용돈 한도 안에서 에이전트가 입장권을 결제합니다. |
-| [마켓](https://marketplace.mapae.io/ko) | 대화로 상품을 비교하거나 [크립토 브리핑](https://marketplace.mapae.io/ko#briefing)을 비롯한 무료 도구 11종을 이용합니다. [작업 관리](https://marketplace.mapae.io/ko#tasks)에서 여러 상품을 한 예산에 담고, 매시간·매일·매주 또는 지정한 시각에 실행합니다. |
+| [마켓](https://marketplace.mapae.io/ko) | 대화로 상품을 비교하거나 마패 상승지수와 원화 환산가를 보여주는 [크립토 브리핑](https://marketplace.mapae.io/ko#briefing)을 비롯한 무료 도구 11종을 이용합니다. [작업 관리](https://marketplace.mapae.io/ko#tasks)에서 여러 상품을 한 예산에 담고, 매시간·매일·매주 또는 지정한 시각에 실행합니다. |
 | [도구함](https://marketplace.mapae.io/ko#tools) | 웹 모니터링, 리서치, 문서, 개발자, GIWA, 글쓰기 32종을 제공합니다. [템플릿](https://marketplace.mapae.io/ko#tools/templates)을 조합하고 [내 에이전트](https://marketplace.mapae.io/ko#tools/agents)에서 예약, 기록, 공유를 관리합니다. |
 | [관심 코인](https://marketplace.mapae.io/ko#briefing/watch) | 20종 중 최대 8개를 고르고 급등락 알림과 매일 브리핑을 [알림함](https://marketplace.mapae.io/ko#briefing/inbox)에서 받습니다. [GIWA 자금 흐름](https://marketplace.mapae.io/ko#briefing/flows)은 지갑 없이 확인할 수 있습니다. |
 | [판매자 센터](https://marketplace.mapae.io/ko#sell) | 가게를 열거나 `@mapae/seller` API에 입력 필드를 연결합니다. 패스키로 작업 결과와 판매 통계를 다시 볼 수 있습니다. |
@@ -130,7 +130,7 @@ bun run check
 의존성 권고·테스트 수 검사, 모든 TypeScript 스위트, 웹과 문서 빌드, Foundry 스위트를
 실행합니다. GitHub Actions가 모든 PR과 `main` 푸시에서 이를 돌립니다.
 
-- 회귀 검증: **2890 TypeScript tests (핵심 패키지·서비스 1771 + MCP 51 + 웹 1033 + 문서 35)
+- 회귀 검증: **2898 TypeScript tests (핵심 패키지·서비스 1771 + MCP 51 + 웹 1041 + 문서 35)
   + 79 Foundry tests**, `check:counts`가 실제 스위트와 대조합니다.
 
 운영 빌드를 확인할 때는 Chromium을 한 번 설치한 뒤 다음 명령을 실행합니다.

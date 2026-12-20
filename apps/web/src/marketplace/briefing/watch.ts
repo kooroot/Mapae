@@ -23,6 +23,7 @@ export const COINS = {
 } as const;
 // Explicit KRW listings, checked against Upbit's market directory. Do not substitute another venue.
 export const UPBIT_SOURCE = "Upbit";
+export const MAPAE_SOURCE = "MAPAE";
 export const MARKET_SOURCE = "CoinMarketCap";
 export const QUOTE_TTL = 15 * 60_000;
 export const MAX_TIME_GAP = 5 * 60_000;
@@ -31,7 +32,25 @@ export type Coin = keyof typeof COINS;
 export const symbols = Object.keys(COINS) as Coin[];
 export const krwSymbols: Coin[] = symbols.filter((symbol) => symbol !== "LTC");
 export const MAX_WATCH = 8;
-export type Period = "hour" | "day" | "close";
+export type Period = "hour" | "day" | "close" | "mapae1h" | "mapae24h";
+
+export function isMapaePeriod(period: unknown): period is "mapae1h" | "mapae24h" {
+    return period === "mapae1h" || period === "mapae24h";
+}
+
+export function rulePeriod(period: Period) {
+    return period === "hour" || period === "mapae1h" ? "hour" : "day";
+}
+
+export function instrument(coin: Coin, source: string) {
+    if (source === MAPAE_SOURCE) return "MAPAE-" + coin;
+    return source === UPBIT_SOURCE ? "KRW-" + coin : coin;
+}
+
+export function watchSource(period: Period) {
+    if (isMapaePeriod(period)) return MAPAE_SOURCE;
+    return period === "close" ? UPBIT_SOURCE : MARKET_SOURCE;
+}
 export type KrwQuote = {at: number; krw: number; close: number};
 export type KrwMarket = {at: number; coins: Partial<Record<Coin, KrwQuote>>};
 export type PriceCheck =
@@ -74,7 +93,7 @@ export function parseWatch(value: unknown): Watch | null {
         new Set(coins).size !== coins.length ||
         !coins.every((s) => typeof s === "string" && Object.hasOwn(COINS, s)) ||
         typeof alerts !== "boolean" ||
-        (period !== "day" && period !== "hour" && period !== "close") ||
+        (period !== "day" && period !== "hour" && period !== "close" && !isMapaePeriod(period)) ||
         (period === "close" && coins.some((s) => !krwSymbols.includes(s))) ||
         typeof threshold !== "number" ||
         !Number.isInteger(threshold * 10) ||
@@ -93,6 +112,7 @@ export function parseWatch(value: unknown): Watch | null {
 type Movement = {kind: "swing"; coin: Coin; at: number; change: number};
 export type PriceMove = Movement &
     (
+        | {source: typeof MAPAE_SOURCE; period: "hour" | "day"; usd: number; block: number}
         | {source: typeof MARKET_SOURCE; period: "hour" | "day"; usd: number; check: PriceCheck}
         | {source: typeof UPBIT_SOURCE; period: "close"; krw: number}
     );

@@ -1,4 +1,5 @@
-import {Check} from "lucide-react";
+import type {IndexQuote} from "./mapae-index";
+import {Bitcoin, Check} from "lucide-react";
 import {useId} from "react";
 import {useLocale} from "../../lib/locale";
 import {krwSymbols, type Coin, type KrwQuote, type Quote} from "./watch";
@@ -23,6 +24,28 @@ const smallPrice = new Intl.NumberFormat("en-US", {
 export const price = (value: number) => (value < 10 ? smallPrice.format(value) : usd.format(value));
 export const krwPrice = (value: number) => won.format(value);
 
+export function convertedPrice(usd: number, rate?: number) {
+    if (!rate) return price(usd);
+    const krw = usd * rate;
+    return krwPrice(krw >= 100 ? Math.round(krw) : Number(krw.toPrecision(5)));
+}
+
+export function CoinMark({symbol}: {symbol: "BTC" | "ETH"}) {
+    return (
+        <span className="brief-coin-mark" data-coin={symbol} aria-hidden="true">
+            {symbol === "BTC" ? (
+                <Bitcoin size={20} strokeWidth={2.5} />
+            ) : (
+                <svg width="20" height="20" viewBox="0 0 20 20" fill="#fff">
+                    <path d="m10 1 5.5 9-5.5 3.2L4.5 10Z" />
+                    <path d="m10 19 5.5-7.6-5.5 3.2-5.5-3.2Z" />
+                    <path d="M10 1v12.2l5.5-3.2Zm0 18v-4.4l5.5-3.2Z" fill="#c4cef9" />
+                </svg>
+            )}
+        </span>
+    );
+}
+
 export function TradeTime({at}: {at: number}) {
     const date = new Date(at).toISOString();
     return (
@@ -32,8 +55,8 @@ export function TradeTime({at}: {at: number}) {
     );
 }
 
-export function Change({value}: {value?: number}) {
-    return value === undefined ? <span>—</span> : <span data-sign={Math.sign(value)}>{percent.format(value)}%</span>;
+export function Change({value}: {value?: number | null}) {
+    return value == null ? <span>—</span> : <span data-sign={Math.sign(value)}>{percent.format(value)}%</span>;
 }
 
 export function MarketCards({
@@ -42,21 +65,41 @@ export function MarketCards({
     disabled,
     allowKrw = true,
     allowUsd = true,
+    mapae = false,
 }: {
     krw: boolean;
     onChange: (krw: boolean) => void;
     disabled?: boolean;
     allowKrw?: boolean;
     allowUsd?: boolean;
+    mapae?: boolean;
 }) {
     const ko = useLocale().locale === "ko";
     const name = useId();
     return (
-        <div className="brief-basis">
-            <div className="brief-markets" role="radiogroup" aria-label={ko ? "시세 기준" : "Price source"}>
+        <div className="brief-basis" data-mapae={mapae || undefined}>
+            <div
+                className="brief-markets"
+                role="radiogroup"
+                aria-label={mapae ? (ko ? "표시 통화" : "Display currency") : ko ? "시세 기준" : "Price source"}
+            >
                 {(["KRW", "USD"] as const).map((currency) => {
                     const local = currency === "KRW";
-                    const title = local ? (ko ? "업비트" : "Upbit") : ko ? "글로벌" : "Global";
+                    const title = mapae
+                        ? local
+                            ? ko
+                                ? "원화 환산"
+                                : "Converted"
+                            : ko
+                              ? "달러"
+                              : "Dollar"
+                        : local
+                          ? ko
+                              ? "업비트"
+                              : "Upbit"
+                          : ko
+                            ? "글로벌"
+                            : "Global";
                     return (
                         <label key={currency} className="brief-market-card">
                             <input
@@ -75,37 +118,45 @@ export function MarketCards({
                 })}
             </div>
             <small>
-                {!allowUsd
-                    ? ko
-                        ? "현재 글로벌 달러 시세를 제공하지 않습니다."
-                        : "Global USD prices are unavailable."
-                    : krw
+                {mapae
+                    ? !allowKrw
+                        ? ko
+                            ? "환율 확인 불가 · 달러로 표시"
+                            : "FX unavailable · USD only"
+                        : ko
+                          ? "등락률은 달러 기준 · 5분마다 갱신"
+                          : "USD changes · Updated every 5 min"
+                    : !allowUsd
                       ? ko
-                          ? "전일 종가 기준 · 오전 9시(KST)"
-                          : "Daily close · 09:00 KST"
-                      : ko
-                        ? "글로벌 거래소 종합 시세"
-                        : "Global market prices"}
+                          ? "현재 글로벌 달러 시세를 제공하지 않습니다."
+                          : "Global USD prices are unavailable."
+                      : krw
+                        ? ko
+                            ? "전일 종가 기준 · 오전 9시(KST)"
+                            : "Daily close · 09:00 KST"
+                        : ko
+                          ? "글로벌 거래소 종합 시세"
+                          : "Global market prices"}
             </small>
         </div>
     );
 }
 
-type Row = {coin: Coin; quote: Quote | KrwQuote | null};
+type Row = {coin: Coin; quote: Quote | KrwQuote | IndexQuote | null};
 
-export function QuoteHead({krw}: {krw: boolean}) {
+export function QuoteHead({krw, converted}: {krw: boolean; converted?: boolean}) {
     const ko = useLocale().locale === "ko";
     return (
         <div className="brief-list-head" data-krw={krw}>
             <span>{ko ? "코인" : "Coin"}</span>
-            <span>{krw ? "KRW" : "USD"}</span>
+            <span>{krw || converted ? "KRW" : "USD"}</span>
             <span>{krw ? (ko ? "전일 대비" : "vs close") : "1h"}</span>
             <span>{krw ? (ko ? "체결 KST" : "KST") : "24h"}</span>
         </div>
     );
 }
 
-export function QuoteCells({quote}: Pick<Row, "quote">) {
+export function QuoteCells({quote, rate}: Pick<Row, "quote"> & {rate?: number}) {
     if (quote && "krw" in quote)
         return (
             <>
@@ -116,18 +167,28 @@ export function QuoteCells({quote}: Pick<Row, "quote">) {
         );
     return (
         <>
-            <span>{quote ? price(quote.usd) : "—"}</span>
+            <span>{quote ? convertedPrice(quote.usd, rate) : "—"}</span>
             <Change value={quote?.hour} />
             <Change value={quote?.day} />
         </>
     );
 }
 
-export function QuoteTable({coins, krw = false}: {coins: Row[]; krw?: boolean}) {
+export function QuoteTable({
+    coins,
+    krw = false,
+    rate,
+    mapae = false,
+}: {
+    coins: Row[];
+    krw?: boolean;
+    rate?: number;
+    mapae?: boolean;
+}) {
     const ko = useLocale().locale === "ko";
     return (
         <div className="brief-quote-table">
-            <QuoteHead krw={krw} />
+            <QuoteHead krw={krw} converted={!!rate} />
             {coins.map(({coin, quote}) => (
                 <div
                     className="brief-list-row"
@@ -136,10 +197,10 @@ export function QuoteTable({coins, krw = false}: {coins: Row[]; krw?: boolean}) 
                     key={coin}
                 >
                     <strong>{krw && krwSymbols.includes(coin) ? <Source href={SOURCES.upbit + coin}>{coin}</Source> : coin}</strong>
-                    <QuoteCells quote={quote} />
+                    <QuoteCells quote={quote} rate={rate} />
                 </div>
             ))}
-            {krw ? (
+            {mapae ? null : krw ? (
                 <p className="brief-help">
                     {ko ? "업비트 원화 마켓 · 오전 9시(KST) 전일 종가 갱신" : "Upbit KRW · Daily close at 09:00 KST"}
                 </p>

@@ -1,12 +1,14 @@
-import {Activity, ArrowUpRight, Bitcoin, ChevronRight, Gauge, ListChecks} from "lucide-react";
+import {Activity, ArrowUpRight, ChevronRight, Gauge, ListChecks} from "lucide-react";
 import {useLocale} from "../../lib/locale";
 import type {Briefing} from "./api";
 import {GiwaScene} from "./GiwaScene";
 import {copy} from "./labels";
-import {krwPrice, MarketCards, percent, TradeTime, usd} from "./presentation";
+import {MapaePrices} from "./MapaePrices";
+import {CoinMark, krwPrice, MarketCards, percent, TradeTime, usd} from "./presentation";
 import {Source, Stamp} from "./source-link";
 import {PriceEvidence} from "./PriceEvidence";
-import {PriceLine, TurnoverLeader, UpbitTrends} from "./UpbitTrends";
+import {PriceLine} from "./TrendPanel";
+import {TurnoverLeader, UpbitTrends} from "./UpbitTrends";
 import {SOURCES} from "./topics";
 import {MARKET_SOURCE, viewLink} from "./watch";
 
@@ -42,27 +44,12 @@ function Week({scores, label, through}: {scores: number[]; label: string; throug
     );
 }
 
-function CoinMark({symbol}: {symbol: "BTC" | "ETH"}) {
-    return (
-        <span className="brief-coin-mark" data-coin={symbol} aria-hidden="true">
-            {symbol === "BTC" ? (
-                <Bitcoin size={20} strokeWidth={2.5} />
-            ) : (
-                <svg width="20" height="20" viewBox="0 0 20 20" fill="#fff">
-                    <path d="m10 1 5.5 9-5.5 3.2L4.5 10Z" />
-                    <path d="m10 19 5.5-7.6-5.5 3.2-5.5-3.2Z" />
-                    <path d="M10 1v12.2l5.5-3.2Zm0 18v-4.4l5.5-3.2Z" fill="#c4cef9" />
-                </svg>
-            )}
-        </span>
-    );
-}
-
 export function Prices({data, krw, onChange}: {data: Briefing; krw: boolean; onChange: (krw: boolean) => void}) {
     const available = data.upbit !== undefined;
     const {locale} = useLocale();
     const t = copy[locale],
         ko = locale === "ko";
+    if (data.mapae !== undefined) return <MapaePrices index={data.mapae} krw={krw} onChange={onChange} />;
     const market = krw ? data.upbit?.value : data.market?.value,
         mood = data.mood?.value;
     const names = ko ? {BTC: "비트코인", ETH: "이더리움"} : {BTC: "Bitcoin", ETH: "Ethereum"};

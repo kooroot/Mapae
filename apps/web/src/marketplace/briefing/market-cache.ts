@@ -4,8 +4,18 @@ import type {Service} from "../service";
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
 const LEASE = 15_000;
-const intervals = {upbit: MINUTE, quotes: 5 * MINUTE, mood: 30 * MINUTE, week: DAY, upbitBTC: DAY, upbitETH: DAY};
-const extraPerDay = {upbit: 0, quotes: 2, mood: 2, week: 12, upbitBTC: 12, upbitETH: 12};
+const intervals = {
+    upbit: MINUTE,
+    quotes: 5 * MINUTE,
+    mood: 30 * MINUTE,
+    week: DAY,
+    upbitBTC: DAY,
+    upbitETH: DAY,
+    reference: 5 * MINUTE,
+    history: DAY,
+    fx: 60 * MINUTE,
+};
+const extraPerDay = {upbit: 0, quotes: 2, mood: 2, week: 12, upbitBTC: 12, upbitETH: 12, reference: 0, history: 12, fx: 4};
 type Series = keyof typeof intervals;
 type Row = {metric: Series; checked: number; next_at: number; retries: number; sample: string | null};
 type Fetch = Service["fetcher"];
@@ -19,8 +29,13 @@ function retryAfter(header: string | null, now: number) {
 
 // One budget per feed across pages, Workers and scheduled jobs. Normal reads use UTC
 // boundaries. A transient failure may retry earlier, but never before Retry-After.
-export async function marketReader(db: MarketDb, fetcher: Fetch, now: number) {
-    const rows = (await db.prepare("SELECT * FROM market_brief_sources").all<Row>()).results;
+export async function marketReader(
+    db: MarketDb,
+    fetcher: Fetch,
+    now: number,
+    table: "market_brief_sources" | "market_brief_index" = "market_brief_sources",
+) {
+    const rows = (await db.prepare(`SELECT * FROM ${table}`).all<Row>()).results;
     return async function shared<T>(metric: Series, collect: (read: Fetch) => Promise<T | null>): Promise<Sample<T>> {
         const row = rows.find((r) => r.metric === metric);
         if (!row || row.next_at <= now) {
@@ -33,9 +48,9 @@ export async function marketReader(db: MarketDb, fetcher: Fetch, now: number) {
             // completion can only write its own reservation.
             const claim = await db
                 .prepare(
-                    `INSERT INTO market_brief_sources(metric,checked,next_at,retries,sample) VALUES(?,?,?,?,NULL)
+                    `INSERT INTO ${table}(metric,checked,next_at,retries,sample) VALUES(?,?,?,?,NULL)
                  ON CONFLICT(metric) DO UPDATE SET checked=excluded.checked,next_at=excluded.next_at,
-                 retries=excluded.retries,sample=NULL WHERE market_brief_sources.next_at<=excluded.checked
+                 retries=excluded.retries,sample=NULL WHERE ${table}.next_at<=excluded.checked
                  RETURNING metric`,
                 )
                 .bind(metric, now, canRetry ? now + LEASE : Math.max(boundary, now + LEASE), retries)
@@ -48,7 +63,8 @@ export async function marketReader(db: MarketDb, fetcher: Fetch, now: number) {
                     // A 200 response can still contain an incomplete or invalid daily series.
                     retryable =
                         response.status === 200 || response.status === 429 || response.status === 408 || response.status >= 500;
-                    if (response.status !== 200) waitUntil = retryAfter(response.headers.get("Retry-After"), now);
+                    if (response.status !== 200)
+                        waitUntil = Math.max(waitUntil, retryAfter(response.headers.get("Retry-After"), now));
                     return response;
                 };
                 const value = await collect(read).catch(() => {
@@ -61,7 +77,7 @@ export async function marketReader(db: MarketDb, fetcher: Fetch, now: number) {
                     next = Math.min(boundary, now + minutes * MINUTE);
                 }
                 const committed = await db
-                    .prepare("UPDATE market_brief_sources SET sample=?,next_at=? WHERE metric=? AND checked=? RETURNING metric")
+                    .prepare(`UPDATE ${table} SET sample=?,next_at=? WHERE metric=? AND checked=? RETURNING metric`)
                     .bind(JSON.stringify(value), Math.max(next, waitUntil), metric, now)
                     .first();
                 if (committed) return value === null ? null : {checked: now, value};
@@ -73,8 +89,7 @@ export async function marketReader(db: MarketDb, fetcher: Fetch, now: number) {
             if (current && current.next_at > now && current.sample !== null) break;
             if (current && current.sample === null && current.next_at > now && current.checked + LEASE <= now) return null;
             if (delay) await new Promise((done) => setTimeout(done, delay));
-            current =
-                (await db.prepare("SELECT * FROM market_brief_sources WHERE metric=?").bind(metric).first<Row>()) ?? undefined;
+            current = (await db.prepare(`SELECT * FROM ${table} WHERE metric=?`).bind(metric).first<Row>()) ?? undefined;
         }
         if (!current || current.next_at <= now || current.sample === null) return null;
         const value = JSON.parse(current.sample) as T | null;

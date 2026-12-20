@@ -1,7 +1,7 @@
 import type {MarketDb} from "../passkey-api";
 import type {Vault} from "../tasks/vault";
 import {nextDaily, type DailyReport} from "./daily";
-import type {Watch, Swing} from "./watch";
+import {instrument, rulePeriod, watchSource, type Watch, type Swing} from "./watch";
 
 export const RETENTION = 30 * 86_400_000;
 const PAGE = 12;
@@ -40,8 +40,8 @@ export async function saveWatch(db: MarketDb, vault: Vault, owner: string, watch
         rev = crypto.randomUUID();
     const sealed = await vault.seal(label(id, rev), watch);
     const due = nextDaily(watch, now, old?.last_day ?? null);
-    // The indexed instrument is the Upbit KRW pair for daily close rules, the CMC symbol for rolling USD rules.
-    const instruments = watch.alerts ? watch.coins.map((coin) => watch.period === "close" ? "KRW-" + coin : coin) : [];
+    // Keep thresholds for identical tickers isolated by pricing source.
+    const instruments = watch.alerts ? watch.coins.map((coin) => instrument(coin, watchSource(watch.period))) : [];
     await db.batch([
         old
             ? db
@@ -68,7 +68,7 @@ export async function saveWatch(db: MarketDb, vault: Vault, owner: string, watch
             SELECT id_profile.id, picks.value, ?, ? FROM market_brief_profiles AS id_profile, json_each(?) AS picks
             WHERE id_profile.id=? AND id_profile.rev=?`,
             )
-            .bind(watch.period === "close" ? "day" : watch.period, watch.threshold, JSON.stringify(instruments), id, rev),
+            .bind(rulePeriod(watch.period), watch.threshold, JSON.stringify(instruments), id, rev),
     ]);
     return (await profileFor(db, owner))?.rev === rev;
 }

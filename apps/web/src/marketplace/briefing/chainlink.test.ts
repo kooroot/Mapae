@@ -1,8 +1,14 @@
 import {expect, test} from "bun:test";
 import {decodeFunctionData, encodeAbiParameters, encodeFunctionResult, multicall3Abi, parseAbiParameters, type Hex} from "viem";
 import {optimism} from "viem/chains";
-import {compare, PROXIES, references} from "./chainlink";
-import {MAX_TIME_GAP, QUOTE_TTL, symbols, type Quote} from "./watch";
+import {marketTestDb} from "../market-test-db";
+import {breadth, ECB_RATES, euroRates, mapaeIndex, observeMarket, type IndexMarket} from "./mapae-index";
+import {briefingTopic} from "./topics";
+import {dailyReport} from "./daily";
+
+import {PROXIES} from "./proxies";
+import {compare, references} from "./chainlink";
+import {defaults, MAX_TIME_GAP, QUOTE_TTL, symbols, type Quote} from "./watch";
 
 const now = Date.parse("2026-12-14T08:00:00Z");
 const time = BigInt(now / 1000);
@@ -87,4 +93,162 @@ test("the 1% price and 5-minute time limits are inclusive, old or unavailable da
     expect(compare(usd, {...reference, at: reference.at - 1}, now).status).toBe("delayed");
     expect(compare(usd, {...reference, at: now}, now + QUOTE_TTL + 1).status).toBe("delayed");
     expect(compare(usd, undefined, now)).toEqual({status: "unavailable"});
+});
+
+const xml = (date = "2026-12-11") =>
+    '<gesmes:Envelope><Cube><Cube time="' +
+    date +
+    '"><Cube currency="USD" rate="1.2"/><Cube rate="1560.00" currency="KRW"/></Cube></Cube></gesmes:Envelope>';
+
+test("ECB conversion requires a single recent reference day and exactly one positive EUR rate per currency", async () => {
+    expect(await euroRates(xml(), now)).toEqual({date: "2026-12-11", usd: 1.2, krw: 1560});
+    for (const body of [
+        xml("2026-12-07"),
+        xml("2026-12-15"),
+        xml("2026-11-31"),
+        xml().slice(0, -1),
+        xml().replace("USD", "JPY"),
+        xml().replace("1.2", "-1"),
+        xml().replace("1560.00", "0"),
+        xml().replace("<Cube>", '<Cube><Cube currency="USD" rate="1"/>'),
+        xml().replace("<Cube>", '<Cube time="2026-12-11">'),
+    ])
+        expect(await euroRates(body, now)).toBeNull();
+});
+
+test("MAPAE Breadth excludes USDT, counts half for an unchanged asset and requires 15 assets with BTC and ETH", () => {
+    const coins: IndexMarket["coins"] = {};
+    for (const [i, coin] of symbols.entries()) coins[coin] = {at: now, usd: 10, hour: null, day: i < 7 ? 1 : i === 7 ? 0 : -1};
+    expect(breadth(coins)).toEqual({up: 7, flat: 1, down: 11, score: 39});
+    for (const coin of ["BTC", "ETH"] as const) expect(breadth({...coins, [coin]: undefined})).toBeNull();
+    for (const coin of symbols.slice(15)) delete coins[coin];
+    expect(breadth(coins)).toEqual({up: 7, flat: 1, down: 7, score: 50});
+    coins.SOL!.day = null;
+    expect(breadth(coins)).toBeNull();
+    expect(briefingTopic("마패 상승지수 알려줘")).toBe("market");
+    expect(briefingTopic("MAPAE Breadth")).toBe("market");
+    expect(briefingTopic("공포·탐욕 지수")).toBe("market");
+    expect(briefingTopic("마패 시장 동향")).toBe("market");
+    expect(briefingTopic("마패 상승지수 결제")).toBeUndefined();
+});
+
+type Rpc = {id: number; method: string; params: [{to: string; data: Hex}, string]};
+function archive(adjust?: (rows: ReturnType<typeof result>, minutes: number) => void) {
+    const calls: number[] = [];
+    const offsets: number[] = [];
+    const read = ({id, method, params}: Rpc) => {
+        if (method !== "eth_call" || params[0].to.toLowerCase() !== optimism.contracts.multicall3.address.toLowerCase())
+            throw Error("unexpected RPC");
+        const {args, functionName} = decodeFunctionData({abi: multicall3Abi, data: params[0].data});
+        if (functionName !== "aggregate3") throw Error("unexpected call");
+        const height = params[1] === "latest" ? block : Number(params[1]);
+        const minutes = (block - height) / 30;
+        offsets.push(minutes);
+        const at = time - BigInt(minutes * 60);
+        const price = minutes === 0 ? 800 : minutes === 5 ? 105 : minutes === 10 ? 102 : minutes >= 1440 ? 100 : 120;
+        const rows = [
+            uint(10n),
+            uint(BigInt(height)),
+            uint(at),
+            round(0n, at - 7200n),
+            ...symbols.flatMap((s) => [name(s + " / USD"), uint(8n), round(BigInt(price) * 100000000n, at)]),
+        ].slice(0, args[0].length);
+        adjust?.(rows, minutes);
+        return {id, jsonrpc: "2.0", result: encodeFunctionResult({abi: multicall3Abi, functionName, result: rows})};
+    };
+    async function fetcher(url: string, init?: RequestInit) {
+        if (init?.redirect !== "manual") throw Error("redirect");
+        if (url === ECB_RATES) {
+            calls.push(0);
+            return new Response(xml());
+        }
+        if (url !== new URL(optimism.rpcUrls.default.http[0]).href) throw Error("unexpected origin");
+        const request = JSON.parse(String(init.body));
+        calls.push(Array.isArray(request) ? request.length : 1);
+        return Response.json(Array.isArray(request) ? request.map(read).reverse() : read(request));
+    }
+    return {fetcher, calls, offsets};
+}
+
+test("one global snapshot filters spikes by median, reorders RPC replies and shares timed windows with watch jobs", async () => {
+    using state = marketTestDb();
+    const {fetcher, calls, offsets} = archive();
+    const sample = await mapaeIndex(state, fetcher, now, "page");
+    expect(sample?.breadth).toEqual({score: 100, up: 19, down: 0, flat: 0});
+    expect(sample?.coins.BTC).toEqual({at: now, usd: 105, hour: -12.5, day: 5});
+    expect(sample?.periods.ETH).toEqual({line: [100, 100, 100, 100, 100, 100, 100, 105], d7: 5, d30: 5, d90: 5});
+    expect(sample?.fx).toMatchObject({krw: 1560, usd: 1.2});
+    expect(calls.sort()).toEqual([0, 1, 1, 4, 4, 4, 4]);
+    expect(offsets.sort((a, b) => a - b)).toEqual([
+        0,
+        5,
+        10,
+        60,
+        65,
+        70,
+        1440,
+        1445,
+        1450,
+        ...[1, 2, 3, 4, 5, 6, 7, 30, 90].map((d) => d * 1440 + 480),
+    ]);
+    const next = await mapaeIndex(state, fetcher, now + 299000, "alerts");
+    expect(next).toEqual({...sample!, fx: null, periods: {}});
+    const report = dailyReport(
+        {...defaults("UTC"), period: "mapae24h"},
+        {mapae: next, status: null, mood: null, ko: null, en: null, btc: null, eth: null},
+        "2026-12-14",
+    );
+    expect(report).toMatchObject({
+        source: "MAPAE",
+        block,
+        breadth: {score: 100},
+        coins: [
+            {coin: "BTC", quote: {usd: 105}},
+            {coin: "ETH", quote: {usd: 105}},
+        ],
+    });
+    expect(calls.length).toBe(7);
+    expect(state.sqlite.query("SELECT count(*) n FROM market_brief_index").get()).toEqual({n: 3});
+});
+
+test("a wrong historical height or timestamp suppresses only the affected comparisons, never a synthetic flat return", async () => {
+    const {fetcher} = archive((rows, m) => {
+        if (m === 65) rows[1] = uint(BigInt(block));
+        if (m === 1445) rows[2] = uint(time - BigInt(m * 60) + 2n);
+    });
+    const sample = await observeMarket(fetcher, now);
+    expect(sample?.coins.BTC).toEqual({at: now, usd: 105, hour: null, day: null});
+    expect(breadth(sample!.coins)).toBeNull();
+});
+
+test("missing or delayed observations in any of the three price samples are excluded independently", async () => {
+    const {fetcher} = archive((rows, m) => {
+        if (m === 10) {
+            rows[6] = round(111n, time - 1801n);
+            rows[9] = round(111n, time - 1800n);
+            rows[12] = round(111n, time - 22201n);
+            rows[15] = {success: false, returnData: "0x"};
+            rows[24] = round(123n, time - 4200n);
+        }
+    });
+    const sample = await observeMarket(fetcher, now);
+    expect(sample?.coins.BTC).toBeUndefined();
+    expect(sample?.coins.ETH?.usd).toBe(105);
+    expect(sample?.coins.ADA?.hour).toBeNull();
+    expect(sample?.coins.ADA?.day).toBe(5);
+    expect(sample?.coins.XRP).toBeUndefined();
+    expect(sample?.coins.SOL).toBeUndefined();
+    expect(breadth(sample!.coins)).toBeNull();
+});
+
+test("FX and history outages leave prices intact and never add requests to an alert check", async () => {
+    using state = marketTestDb();
+    const {fetcher, calls} = archive();
+    const sample = await mapaeIndex(state, fetcher, now, "alerts");
+    expect(sample?.fx).toBeNull();
+    expect(calls).toEqual([1, 4, 4]);
+    const partial = await mapaeIndex(state, async () => new Response("", {status: 503}), now + 1, "page");
+    expect(partial).toEqual(sample);
+    const failed = await mapaeIndex(state, async () => new Response("", {status: 503}), now + 300000, "page");
+    expect(failed).toBeNull();
 });

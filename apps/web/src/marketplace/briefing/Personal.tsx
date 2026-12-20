@@ -22,7 +22,8 @@ export function Personal({section, data}: Props) {
     const [draft, setDraft] = useState(() => {
         const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
         const watch = defaults(validZone(zone) ? zone : "UTC");
-        if (showKrw(data, preferKrw)) watch.period = "close";
+        if (data?.mapae !== undefined) watch.period = "mapae24h";
+        else if (showKrw(data, preferKrw)) watch.period = "close";
         return watch;
     });
     const inbox = section === "inbox";

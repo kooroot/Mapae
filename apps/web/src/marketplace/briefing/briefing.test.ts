@@ -420,7 +420,7 @@ test("an entire UTC day of rate limits stays within the combined CMC retry budge
     expect(hits).toEqual({quotes: 288 + 2, mood: 48 + 2, week: 1 + 12});
 });
 
-test("only loopback dev can use the keyless endpoint and public Upbit preview, independent of the Host header", async () => {
+test("MAPAE is the default even in loopback dev and never contacts unconfigured exchanges", async () => {
     using state = marketTestDb();
     const requests: string[] = [];
     const leaks: string[] = [];
@@ -437,17 +437,11 @@ test("only loopback dev can use the keyless endpoint and public Upbit preview, i
     };
     const headers = {"CF-Connecting-IP": "192.0.2.12", Host: "localhost"};
     expect((await marketplaceApi(new Request(url, {headers}), deps)).status).toBe(503);
-    expect(requests.some((v) => /coinmarketcap|upbit|optimism/.test(v))).toBe(false);
     const local = new URL(url.pathname, "http://127.0.0.1:3000");
-    const result = await marketplaceApi(new Request(local), {...deps, cmcKey: "must-not-leak"});
-    expect(result.status).toBe(200);
-    expect((await result.json<Briefing>()).upbit).toBeNull();
-    expect(requests.filter((v) => v.startsWith("https://pro-api.coinmarketcap.com/public-api/v3/"))).toHaveLength(3);
-    expect(requests.filter((v) => v.startsWith("https://api.upbit.com/")).sort()).toEqual([
-        "https://api.upbit.com/v1/candles/days?market=KRW-BTC&count=91",
-        "https://api.upbit.com/v1/candles/days?market=KRW-ETH&count=91",
-        "https://api.upbit.com/v1/ticker/all?quote_currencies=KRW",
-    ]);
+    expect((await marketplaceApi(new Request(local), deps)).status).toBe(503);
+    expect(requests.some((v) => /coinmarketcap|upbit/.test(v))).toBe(false);
+    expect(requests.filter((v) => v.includes("optimism"))).toHaveLength(1);
+    expect(requests.filter((v) => v.includes("ecb.europa.eu"))).toHaveLength(1);
     expect(leaks).toEqual([]);
 });
 

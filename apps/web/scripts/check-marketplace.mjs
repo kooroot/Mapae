@@ -47,6 +47,49 @@ async function checkConditionalOrder(context,ko) {
     await page.close();
 }
 
+async function checkMapaeIndex(page, ko) {
+    const at = Date.now();
+    const symbols = ["BTC","ETH","SOL","XRP","DOGE","BNB","ADA","TRX","LINK","AVAX","SUI","DOT","LTC","BCH","AAVE","UNI","XLM","NEAR","SHIB","USDT"];
+    const coins = Object.fromEntries(symbols.map((coin,i) => [coin, {at, usd: i === 0 ? 95000 : 1500, hour:i === 0 ? -5 : 1, day:i === 19 ? 40 : 9-i}]));
+    const periods = {BTC:{d7:2.5,d30:-8,d90:16,line:[100,103,101,99,94,97,98,102.5]}};
+    const fx = {date:new Date(at).toISOString().slice(0,10), usd:1.2,krw:1560};
+    const index = {at,block:123456789,coins,periods,breadth:{up:9,down:9,flat:1,score:50},fx};
+    const refresh = async mapae => {
+        await page.route("**/api/marketplace/briefing", route => route.fulfill({json:{mapae,mood:null,ko:null,en:null,btc:null,eth:null,status:null}}), {times:1});
+        await page.locator(".brief-refresh").click();
+    };
+    await refresh(index);
+    const prices=page.locator(".brief-mapae");
+    await prices.waitFor();
+    const viewport=page.viewportSize();
+    await page.setViewportSize({width:320,height:viewport.height});
+    const krw=prices.getByRole("radio",{name:/KRW/}), usd=prices.getByRole("radio",{name:/USD/});
+    await krw.check();
+    assert.equal(await prices.locator(".brief-coin b").first().innerText(),"₩123,500,000");
+    assert.equal(await prices.locator(".brief-score b").innerText(),"50");
+    assert.ok((await prices.innerText()).includes(ko ? "MAPAE 상승지수" : "MAPAE Breadth"));
+    assert.doesNotMatch(await prices.innerText(),/CoinMarketCap|Upbit|업비트|USDT|공포/);
+    assert.equal(await prices.locator(".brief-trend-head").getAttribute("aria-expanded"),"true");
+    assert.match(await prices.locator(".brief-rankings a").first().innerText(),/BTC/);
+    assert.match(await prices.locator(".brief-rankings a").first().getAttribute("href"),/^https:\/\/optimistic\.etherscan\.io\/address\/0x/);
+    const layout=await prices.evaluate(el=>[...el.querySelectorAll(".brief-coin b span,.brief-price-line,.brief-rankings td")].every(node=>node.scrollWidth<=node.clientWidth+1));
+    assert.ok(layout);
+    await usd.check();
+    assert.equal(await prices.locator(".brief-coin b").first().innerText(),"$95,000.00");
+    await prices.locator(".brief-method summary").click();
+    assert.match(await prices.locator(".brief-method").innerText(),/USDT/);
+    await refresh({...index,fx:null,breadth:null});
+    await prices.locator(".brief-index [role=status]").waitFor();
+    assert.equal(await prices.locator(".brief-rankings").count(),0);
+    assert.equal(await prices.locator(".brief-periods").count(),1);
+    assert.ok(await krw.isDisabled());
+    assert.ok(await usd.isChecked());
+    await refresh(null);
+    await page.locator(".brief-page .brief-unavailable").waitFor();
+    assert.equal(await page.locator(".brief-score").count(),0);
+    await page.setViewportSize(viewport);
+}
+
 async function checkBriefingRecovery(page) {
     const endpoint = "**/api/marketplace/briefing";
     const overview = page.locator(".brief-page");
@@ -442,6 +485,7 @@ export async function checkMarketplace(marketplace, faucet) {
             await reply.locator(".brief-more").click();
             await trends.waitFor();
             assert.equal(await krw.isChecked(),true);
+            await checkMapaeIndex(page,ko);
             await page.close();
             await checkConditionalOrder(context,ko);
             await context.unrouteAll({behavior: "wait"});

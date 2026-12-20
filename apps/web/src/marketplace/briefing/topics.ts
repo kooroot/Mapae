@@ -9,6 +9,7 @@ export const SOURCES = {
     upbit: "https://upbit.com/exchange?code=CRIX.UPBIT.KRW-",
     trends: "https://www.upbit.com/trends",
     market: "https://coinmarketcap.com/",
+    ecb: "https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html",
     oracle: "https://docs.chain.link/data-feeds/price-feeds/addresses?network=optimism",
     blocks: "https://optimistic.etherscan.io/block/",
     sentiment: "https://coinmarketcap.com/charts/fear-and-greed-index/",
@@ -53,9 +54,13 @@ export function quoteCoins(request: string) {
     );
 }
 
+export function asksSentiment(request: string) {
+    return /공포[\s·와&]*탐욕|공포\s*지수|fear (?:and|&) greed/i.test(request);
+}
+
 export function priceCurrency(request: string) {
     if (/업비트|원화|\b(?:upbit|krw)\b/i.test(request)) return "KRW";
-    if (/글로벌|달러|\b(?:usd|coinmarketcap|global)\b/i.test(request)) return "USD";
+    if (/글로벌|달러|코인마켓캡|\b(?:usd|coinmarketcap|global)\b/i.test(request)) return "USD";
 }
 
 /** A fixed, public read. Never turn a product search, budget, or wallet request into this tool. */
@@ -67,11 +72,16 @@ export function briefingTopic(request: string): Topic | undefined {
         )
     )
         return;
+    if (
+        /상승\s*지수|(?:마패|mapae)\s*(?:지수|(?:시장\s*)?동향|index|breadth)|\bmarket breadth\b/.test(text) &&
+        !/업비트|upbit/.test(text)
+    )
+        return "market";
     const coins = quoteCoins(request);
     const btc = coins.includes("BTC");
     const eth = coins.includes("ETH");
     const giwa = /기와|\bgiwa(?![a-z])/.test(text);
-    const sentiment = /공포\s*탐욕|공포\s*지수|fear (?:and|&) greed/.test(text);
+    const sentiment = asksSentiment(text);
     const crypto = /크립토|가상\s*(?:자산|화폐)|암호\s*화폐|블록\s*체인|코인|\b(?:crypto(?:currency)?|blockchain)(?![a-z])/.test(
         text,
     );
@@ -88,7 +98,7 @@ export function briefingTopic(request: string): Topic | undefined {
         )
     )
         return "trends";
-    const venue = /업비트|\b(?:upbit|coinmarketcap)\b/.test(text);
+    const venue = /업비트|코인마켓캡|\b(?:upbit|coinmarketcap)\b/.test(text);
     if (sentiment || (market && (coins.length || crypto || venue)) || (coins.length && priceCurrency(text) && !news))
         return news ? "overview" : "market";
     if (crypto && !btc && !eth && /보안|security/.test(text)) return "security";

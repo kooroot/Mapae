@@ -99,7 +99,7 @@ function marketJobs(context: ExecutionContext) {
     return {
         db: env.ARCADE_DB, repo: profileRepository(env.ARCADE_DB), ai: env.AI, taskKey: env.MARKET_TASK_KEY,
         cmcKey: env.CMC_PRO_API_KEY,
-        upbitDisplay: import.meta.env.DEV || env.UPBIT_KRW_DISPLAY === "true", development: import.meta.env.DEV,
+        upbitDisplay: env.UPBIT_KRW_DISPLAY === "true",
         jobs: env.MARKET_JOBS, rpcUrl: env.GIWA_SEPOLIA_RPC_URL, defer: (job: Promise<void>) => context.waitUntil(job),
     };
 }

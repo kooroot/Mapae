@@ -1,6 +1,7 @@
 import {TZDateMini} from "@date-fns/tz";
 import type {Briefing} from "./api";
-import {MARKET_SOURCE, UPBIT_SOURCE, type Watch} from "./watch";
+import type {IndexQuote} from "./mapae-index";
+import {type Coin, type KrwQuote, type Quote, isMapaePeriod, MARKET_SOURCE, watchSource, type Watch} from "./watch";
 
 export function localDay(at: number, zone: string) {
     const d = new TZDateMini(at, zone);
@@ -24,8 +25,12 @@ export function nextDaily(watch: Watch, now: number, lastDay: string | null) {
 
 export function dailyReport(watch: Watch, data: Briefing, date: string) {
     const krw = watch.period === "close";
-    const market = krw ? data.upbit?.value : data.market?.value;
-    const coins = watch.coins.map((coin) => ({coin, quote: market?.coins[coin] ?? null}));
+    const native = isMapaePeriod(watch.period);
+    const market = native ? data.mapae : krw ? data.upbit?.value : data.market?.value;
+    const coins: {coin: Coin; quote: IndexQuote | Quote | KrwQuote | null}[] = watch.coins.map((coin) => ({
+        coin,
+        quote: market?.coins[coin] ?? null,
+    }));
     const stories = (["btc", "eth"] as const)
         .flatMap((key) => {
             if (watch.news === "off" || (watch.news === "all" && !watch.coins.includes(key === "btc" ? "BTC" : "ETH"))) return [];
@@ -37,7 +42,8 @@ export function dailyReport(watch: Watch, data: Briefing, date: string) {
         .sort((a, b) => b.at - a.at);
     return {
         kind: "daily" as const,
-        source: krw ? UPBIT_SOURCE : MARKET_SOURCE,
+        source: watchSource(watch.period),
+        ...(native && {breadth: data.mapae?.breadth ?? null, block: data.mapae?.block}),
         sentimentSource: MARKET_SOURCE,
         date,
         zone: watch.zone,

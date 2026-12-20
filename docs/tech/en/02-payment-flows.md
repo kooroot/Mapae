@@ -348,24 +348,32 @@ The recipient supplies their own data and explicitly runs or saves the agent.
 ## Crypto briefing
 
 The [crypto briefing](https://marketplace.mapae.io/#briefing) shows [GIWA status](https://status.giwa.io) and [notices](https://docs.giwa.io/notices/en).
-Where enabled, [Upbit KRW](https://docs.upbit.com/kr/reference/list-quote-tickers) opens first with the latest trades and changes since the previous close at 09:00 KST.
-[CoinMarketCap](https://coinmarketcap.com/) supplies global USD quotes and the [Fear & Greed Index](https://coinmarketcap.com/charts/fear-and-greed-index/).
-Mapae compares USD prices with [Chainlink on OP Mainnet](https://docs.chain.link/data-feeds/price-feeds/addresses?network=optimism). A match requires a gap of 1% or less between quotes no older than 15 minutes and no more than five minutes apart.
-Open the comparison to see observation times and the OP block. KRW trades are shown independently.
+**MAPAE Breadth** measures how widely prices rose in the last 24 hours on a scale of 0 to 100.
+The basket excludes USDT. A score and rankings require at least 15 of 19 assets, including BTC and ETH.
+Round each percentage change to two decimals. Count one point for an advance, half a point for 0.00% and zero for a decline.
+Divide by the number of eligible assets, multiply by 100 and round to a whole number. Eight advances and two unchanged prices out of 18 assets give a score of 50.
+
+MAPAE takes the median of three USD readings from [Chainlink on OP Mainnet](https://docs.chain.link/data-feeds/price-feeds/addresses?network=optimism) at the observation time and five and ten minutes earlier.
+The same calculation applies one hour and 24 hours earlier. **Market trends** ranks the biggest absolute one-hour moves and 24-hour gainers and losers.
+BTC and ETH returns over 7, 30 and 90 days use each starting date at 00:00 UTC.
+Select **Converted KRW** to see MAPAE estimates using [ECB reference rates](https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html).
+If rates are missing or at least seven days old, only USD is available. Returns and alerts use USD. Reference prices may differ from exchange trades.
+Use **How MAPAE calculates this** and the source links to review the formula, eligible assets, OP block and exchange rate date.
+
 Headlines link to the original [Bitcoin Core](https://bitcoincore.org/) and [Ethereum Foundation](https://blog.ethereum.org/) announcements.
-Ask for “GIWA notices”, “Bitcoin prices” or “blockchain news” in chat. Reading the briefing requires no payment or model call.
+Ask for “MAPAE Breadth”, “GIWA notices”, “Bitcoin prices” or “blockchain news” in chat. Reading the briefing requires no payment or model call.
 Open **Watchlist** beside the title to set alerts. The GIWA section links to **GIWA check** and **Fund flows**.
 The optional translation button on the Korean page sends only the selected headline to Cloudflare AI.
-Upbit prices refresh every minute, USD quotes every five minutes, GIWA status every two minutes, and the index and announcements every 30 minutes. The chart shows seven daily UTC readings.
+MAPAE checks prices and breadth every five minutes, GIWA status every two minutes and announcements every 30 minutes. Feed update times vary by asset.
 Quotes, index values and headlines carry their source dates. Service status shows when it was checked. Unavailable sources are marked separately.
 
-The [watchlist](https://marketplace.mapae.io/#briefing/watch) covers 19 KRW pairs and 20 USD quotes, including LTC in USD only. Select up to eight and preview the report without signing in.
+The [watchlist](https://marketplace.mapae.io/#briefing/watch) covers 20 assets, including USDT. Select up to eight and preview the report without signing in.
 Use your wallet for the first sign-in. A registered passkey also lets you save changes.
-Alerts check the Upbit change since close or the one-hour or 24-hour USD change every five minutes. With a 5% threshold, a move from +4% to +5% triggers an alert.
+Alerts check the one-hour or 24-hour MAPAE USD change every five minutes. With a 5% threshold, a move from +4% to +5% triggers an alert.
 A further move to +6% does not repeat it. A reversal to −5% triggers a downward alert.
-Alerts require two recent observations from the same source and, for KRW, the same trading day. USD differences above 1% suspend alerts for the affected quote. Brief moves between checks and changes during a data outage can be missed.
+Alerts require two consecutive observations from the same source. They skip feeds older than 15 minutes. Brief moves between checks and changes during a data outage can be missed.
 
-Enable daily delivery to get prices, changes, sentiment, GIWA status and notices at a chosen time. The initial setting is 08:00 in your device’s time zone.
+Enable daily delivery to get USD reference prices, returns, MAPAE Breadth, GIWA status and notices at a chosen time. The initial setting is 08:00 in your device’s time zone.
 Add announcements for BTC and ETH on your list, choose security updates from both networks or turn off extra headlines.
 The [inbox](https://marketplace.mapae.io/#briefing/inbox) keeps reports and alerts for 30 days even when the web page is closed.
 Optional browser push goes to one device at a time and stays active after sign-out. Use a private device. Turn push off or delete the watchlist and its history from settings.

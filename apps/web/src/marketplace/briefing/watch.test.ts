@@ -421,7 +421,7 @@ test("wallet and passkey sessions can only manage their own profile on the same 
     expect((await call({action: "delete", revision})).status).toBe(409);
 });
 
-test("USD alerts require a server key outside loopback, while saving a plain watchlist and disabling alerts still work", async () => {
+test("CoinMarketCap alerts require a server key even on loopback, while saving a plain watchlist and disabling alerts still work", async () => {
     using state = marketTestDb();
     await state.repo.session(await tokenHash(token), {owner, origin: MARKETPLACE_ORIGIN + "/passkey", expires_at: now + 10000});
     const access: Partial<MarketplaceApiDependencies> = {development: true};
@@ -437,6 +437,8 @@ test("USD alerts require a server key outside loopback, while saving a plain wat
         localToken = "b".repeat(64);
     await state.repo.session(await tokenHash(localToken), {owner, origin: origin + "/passkey", expires_at: now + 10000});
     const local = watchCaller(state, access, origin, localToken);
+    expect((await local(save)).status).toBe(503);
+    access.cmcKey = "test-cmc";
     const result = await (await local(save)).json<Inbox>();
     expect(result.profile!.watch).toEqual(watch);
     const revision = result.profile!.revision;
@@ -624,4 +626,49 @@ test("idle, threshold, delivery and retention lookups use the marketplace indexe
         ["SELECT id FROM market_brief_messages WHERE created<100 ORDER BY created LIMIT 500", "market_brief_expiry"],
     ] as const)
         expect(JSON.stringify(state.sqlite.query("EXPLAIN QUERY PLAN " + sql).all())).toContain(index);
+});
+
+test("MAPAE watch rules use distinct instruments and never fire from CMC or Upbit observations", async () => {
+    using state = marketTestDb();
+    await state.repo.session(await tokenHash(token), {owner, origin: MARKETPLACE_ORIGIN + "/passkey", expires_at: now + 10000});
+    const rule = {...watch, period: "mapae1h" as const};
+    const save = {action: "save", revision: null, watch: rule};
+    expect((await watchCaller(state, {cmcKey: "other"})(save)).status).toBe(400);
+    expect((await watchCaller(state, {upbitDisplay: true})(save)).status).toBe(400);
+    expect((await watchCaller(state, {})(save)).status).toBe(200);
+    expect((await list(state)).profile?.watch).toEqual(rule);
+    expect(state.sqlite.query("SELECT coin,period FROM market_brief_rules").all()).toEqual([{coin: "MAPAE-BTC", period: "hour"}]);
+    const sample = (at: number, hour: number) => ({at, block: 123, coins: {BTC: {at, hour, day: 8, usd: 100}}});
+    for (const [i, hour] of [1, 2, 5, 6, -5].entries()) {
+        const at = now + i * 5 * minute;
+        const value = sample(at, hour);
+        await recordPrices(state.db, prices(at, 10 * i, 10 * i), at, upbit(at, 10 * i), value);
+        await recordPrices(state.db, undefined, at, undefined, value);
+    }
+    expect((await list(state)).messages.map((m) => m.content)).toMatchObject([
+        {source: "MAPAE", coin: "BTC", period: "hour", block: 123, change: -5, threshold: 5},
+        {source: "MAPAE", coin: "BTC", period: "hour", block: 123, change: 5, threshold: 5},
+    ]);
+});
+
+test("MAPAE alert baselines do not span gaps, delayed rounds or missing comparisons", async () => {
+    using state = marketTestDb();
+    await saveWatch(state.db, await vault(taskKey), owner, {...watch, period: "mapae24h"}, null, now);
+    const record = (minuteOffset: number, day: number | null, lag = 0) => {
+        const at = now + minuteOffset * minute;
+        return recordPrices(state.db, undefined, at, undefined, {
+            at,
+            block: minuteOffset + 10,
+            coins: {BTC: {at: at - lag * minute, usd: 100, hour: 0, day}},
+        });
+    };
+    await record(0, 1);
+    await record(35, 6);
+    await record(40, -6, 16);
+    await record(45, 5);
+    await record(50, null);
+    await record(55, -5);
+    expect((await list(state)).unread).toBe(0);
+    await record(60, 5);
+    expect((await list(state)).messages[0]?.content).toMatchObject({period: "day", source: "MAPAE", change: 5, block: 70});
 });

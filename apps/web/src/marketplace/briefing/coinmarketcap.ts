@@ -13,12 +13,12 @@ const routes = {
 };
 export type Metric = keyof typeof routes;
 
-export async function fetchMetric(metric: Metric, fetcher: Service["fetcher"], key: string | undefined, local: boolean) {
-    if (!local && !key) return null;
-    const base = local ? "https://pro-api.coinmarketcap.com/public-api/v3/" : "https://pro-api.coinmarketcap.com/v3/";
+export async function fetchMetric(metric: Metric, fetcher: Service["fetcher"], key: string | undefined) {
+    if (!key) return null;
+    const base = "https://pro-api.coinmarketcap.com/v3/";
     const response = await fetcher(base + routes[metric], {
         method: "GET",
-        headers: local ? undefined : {"X-CMC_PRO_API_KEY": key!},
+        headers: {"X-CMC_PRO_API_KEY": key},
         redirect: "manual",
         signal: AbortSignal.timeout(5500),
     });

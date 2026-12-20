@@ -119,6 +119,15 @@ CREATE TABLE IF NOT EXISTS market_brief_sources (
     sample TEXT
 );
 
+-- MAPAE publishes derived values only. Each series has its own refresh lease.
+CREATE TABLE IF NOT EXISTS market_brief_index (
+    metric TEXT PRIMARY KEY CHECK (metric IN ('reference','history','fx')),
+    checked INTEGER NOT NULL,
+    next_at INTEGER NOT NULL,
+    retries INTEGER NOT NULL,
+    sample TEXT
+);
+
 -- Each publisher advances its own baseline inside the shared row.
 CREATE TABLE IF NOT EXISTS market_brief_baseline (
     id INTEGER PRIMARY KEY CHECK (id = 1),

@@ -1,6 +1,9 @@
 import type {MarketDb} from "../passkey-api";
+import type {IndexMarket, IndexQuote} from "./mapae-index";
 import {closeDay} from "./upbit";
 import {
+    MAPAE_SOURCE,
+    instrument,
     MARKET_SOURCE,
     UPBIT_SOURCE,
     QUOTE_TTL,
@@ -13,7 +16,7 @@ import {
     type Quote,
 } from "./watch";
 
-type Baseline = {[MARKET_SOURCE]?: Market; [UPBIT_SOURCE]?: KrwMarket};
+type Baseline = {[MAPAE_SOURCE]?: Omit<IndexMarket, "block">; [MARKET_SOURCE]?: Market; [UPBIT_SOURCE]?: KrwMarket};
 type Crossing = {instrument: string; period: "hour" | "day"; since: number; low: number; high: number; change: PriceMove};
 const maxGap = 30 * 60_000;
 
@@ -21,8 +24,14 @@ function addBand(bands: Crossing[], since: number, prior: number, change: PriceM
     const high = Math.abs(change.change);
     const low = Math.max(0, prior * Math.sign(change.change));
     if (high <= low || high < 0.1 || change.at <= since || change.at - since > maxGap) return;
-    const instrument = change.period === "close" ? "KRW-" + change.coin : change.coin;
-    bands.push({instrument, period: change.period === "close" ? "day" : change.period, since, low, high, change});
+    bands.push({
+        instrument: instrument(change.coin, change.source),
+        period: change.period === "close" ? "day" : change.period,
+        since,
+        low,
+        high,
+        change,
+    });
 }
 
 /** A reversal through zero can trigger the opposite side. Each instrument has its own observation time. */
@@ -69,27 +78,70 @@ export function closeCrossings(previous: KrwMarket, latest: KrwMarket) {
     return bands;
 }
 
-export async function recordPrices(db: MarketDb, market: Market | undefined, now: number, upbit?: KrwMarket) {
+// Only consecutive, fresh MAPAE observations may trigger an alert. The median can
+// change between blocks even if the latest oracle round has not advanced.
+function indexCrossings(previous: Omit<IndexMarket, "block">, latest: IndexMarket) {
+    const bands: Crossing[] = [];
+    for (const coin of symbols) {
+        const was = previous.coins[coin],
+            current = latest.coins[coin];
+        if (!was || !current || was.at < previous.at - QUOTE_TTL || current.at < latest.at - QUOTE_TTL) continue;
+        for (const period of ["hour", "day"] as const) {
+            const prior = was[period],
+                value = current[period];
+            if (prior === null || value === null) continue;
+            addBand(bands, previous.at, prior, {
+                kind: "swing",
+                source: MAPAE_SOURCE,
+                coin,
+                period,
+                change: value,
+                usd: current.usd,
+                at: latest.at,
+                block: latest.block,
+            });
+        }
+    }
+    return bands;
+}
+
+export async function recordPrices(
+    db: MarketDb,
+    market: Market | undefined,
+    now: number,
+    upbit?: KrwMarket,
+    index?: IndexMarket | null,
+) {
     const fresh = (at: number) => at <= now + 60_000 && at >= now - QUOTE_TTL;
     if (market && !fresh(market.at)) market = undefined;
     if (upbit && !fresh(upbit.at)) upbit = undefined;
-    if (!market && !upbit) return;
+    if (index && !fresh(index.at)) index = undefined;
+    if (index) {
+        const coins: IndexMarket["coins"] = {};
+        for (const coin of symbols) {
+            const quote = index.coins[coin];
+            if (quote && fresh(quote.at)) coins[coin] = quote;
+        }
+        index = {...index, coins};
+    }
+    if (!market && !upbit && !index) return;
     const row = await db.prepare("SELECT quotes FROM market_brief_baseline WHERE id=1").first<{quotes: string}>();
     const prior: Baseline = row ? JSON.parse(row.quotes) : {};
     const statements: ReturnType<MarketDb["prepare"]>[] = [];
-    // Both feeds share one row but have independent clocks. Check and advance only the
+    // Sources share one row but have independent clocks. Check and advance only the
     // publisher we observed so concurrent or partial responses cannot erase the other.
-    function advance(source: keyof Baseline, latest: Market | KrwMarket, bands: Crossing[]) {
+    function advance(source: keyof Baseline, latest: Market | KrwMarket | IndexMarket, bands: Crossing[]) {
         const before = prior[source]?.at ?? 0;
         if (latest.at <= before) return;
         const path = "$." + source;
         // Save missing trades only for the next comparison. Never fill a current
         // quote or create a notification from an old trade.
-        const coins: Partial<Record<Coin, Quote | KrwQuote>> = {...latest.coins};
+        const coins: Partial<Record<Coin, Quote | KrwQuote | IndexQuote>> = {...latest.coins};
         for (const coin of symbols) {
             const old = prior[source]?.coins[coin],
                 current = coins[coin];
-            if (old && old.at >= latest.at - maxGap && (!current || current.at < old.at)) coins[coin] = old;
+            if (source !== MAPAE_SOURCE && old && old.at >= latest.at - maxGap && (!current || current.at < old.at))
+                coins[coin] = old;
         }
         if (bands.length)
             statements.push(
@@ -123,5 +175,6 @@ export async function recordPrices(db: MarketDb, market: Market | undefined, now
         korean = prior[UPBIT_SOURCE];
     if (market) advance(MARKET_SOURCE, market, previous ? crossings(previous, market) : []);
     if (upbit) advance(UPBIT_SOURCE, upbit, korean ? closeCrossings(korean, upbit) : []);
+    if (index) advance(MAPAE_SOURCE, index, prior[MAPAE_SOURCE] ? indexCrossings(prior[MAPAE_SOURCE], index) : []);
     if (statements.length) await db.batch(statements);
 }

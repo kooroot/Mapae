@@ -1,7 +1,8 @@
 import {error, json} from "../../lib/siwe-session";
 import {boundedText, type Service} from "../service";
 import {giwaNotice, giwaStatus, headlines} from "./sources";
-import {emptyMetrics, marketMetrics, type BriefingMode, type MarketAccess} from "./metrics";
+import {mapaeIndex} from "./mapae-index";
+import {emptyMetrics, marketMetrics, usesMapae, type BriefingMode, type MarketAccess} from "./metrics";
 import {SOURCES} from "./topics";
 
 export const feeds = {
@@ -70,15 +71,17 @@ export async function briefing(
             parse,
         );
     }
-    const [metrics, status, ko, en, btc, eth] = await Promise.all([
+    const native = usesMapae(access);
+    const [metrics, mapae, status, ko, en, btc, eth] = await Promise.all([
         marketMetrics(access, fetcher, now, mode).catch(() => emptyMetrics(access)),
+        native ? mapaeIndex(access, fetcher, now, mode).catch(() => null) : null,
         read("status", 120, (body) => giwaStatus(JSON.parse(body))),
         read("ko", 1800, (body) => giwaNotice(body, now)),
         read("en", 1800, (body) => giwaNotice(body, now)),
         read("btc", 1800, (body) => headlines(body, "btc", now)),
         read("eth", 1800, (body) => headlines(body, "eth", now)),
     ]);
-    return {...metrics, status, ko, en, btc, eth};
+    return {...metrics, ...(native && {mapae}), status, ko, en, btc, eth};
 }
 
 export type Briefing = Awaited<ReturnType<typeof briefing>>;

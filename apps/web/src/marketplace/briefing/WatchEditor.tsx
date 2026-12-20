@@ -5,10 +5,11 @@ import {ERROR_COPY} from "../copy";
 import type {Briefing} from "./api";
 import {dailyReport, localDay} from "./daily";
 import {Daily} from "./Inbox";
+import {IndexMethod, wonRate} from "./MapaePrices";
 import {useMarketChoice} from "./MarketChoice";
 import {MarketCards, QuoteCells, QuoteHead} from "./presentation";
 import {PriceEvidence} from "./PriceEvidence";
-import {krwSymbols, MAX_WATCH, parseWatch, symbols, type Coin, type Watch} from "./watch";
+import {isMapaePeriod, rulePeriod, krwSymbols, MAX_WATCH, parseWatch, symbols, type Coin, type Watch} from "./watch";
 
 type Props = {
     data?: Briefing;
@@ -28,11 +29,14 @@ export function WatchEditor({data, initial, pending, next, save, preview, childr
     const [coinOrder] = useState(() => [...new Set([...initial.coins, ...symbols])]);
     const [limit, setLimit] = useState(String(watch.threshold));
     const usdPeriod = useRef<"hour" | "day">("day");
-    const {choose} = useMarketChoice();
+    const {choose, preferKrw} = useMarketChoice();
+    const native = isMapaePeriod(watch.period);
+    const index = data?.mapae;
+    const rate = native && preferKrw ? wonRate(index) : undefined;
     const krw = watch.period === "close";
     const usdEnabled = data?.market !== undefined;
-    const alertsEnabled = krw ? data?.upbit !== undefined : usdEnabled;
-    const market = krw ? data?.upbit?.value : data?.market?.value;
+    const alertsEnabled = native ? index !== undefined : krw ? data?.upbit !== undefined : usdEnabled;
+    const market = native ? index : krw ? data?.upbit?.value : data?.market?.value;
     const available = krw ? krwSymbols : symbols;
     const allowKrw = watch.coins.every((s) => krwSymbols.includes(s));
     const zones = useMemo(
@@ -46,7 +50,7 @@ export function WatchEditor({data, initial, pending, next, save, preview, childr
         preview?.(draft);
     }
     function switchMarket(local: boolean) {
-        if (watch.period !== "close") usdPeriod.current = watch.period;
+        if (watch.period !== "close") usdPeriod.current = rulePeriod(watch.period);
         choose(local);
         update({period: local ? "close" : usdPeriod.current});
     }
@@ -55,7 +59,7 @@ export function WatchEditor({data, initial, pending, next, save, preview, childr
         if (coins.includes(coin)) update({coins: coins.filter((c) => c !== coin)});
         else if (coins.length < MAX_WATCH) update({coins: [...coins, coin]});
     }
-    const valid = (alertsEnabled || (!krw && !watch.alerts)) && parseWatch(watch);
+    const valid = (alertsEnabled || (!native && !krw && !watch.alerts)) && parseWatch(watch);
     const full = watch.coins.length >= MAX_WATCH;
     return (
         <form
@@ -97,7 +101,20 @@ export function WatchEditor({data, initial, pending, next, save, preview, childr
                         <span role="alert">{ko ? "한 개 이상 선택해 주세요." : "Select at least one coin."}</span>
                     )}
                 </div>
-                {(data?.upbit !== undefined || krw) && (
+                {native && index !== undefined && (
+                    <MarketCards mapae krw={!!rate} disabled={pending} allowKrw={!!index?.fx} onChange={choose} />
+                )}
+                {index !== undefined && !native && (
+                    <button
+                        type="button"
+                        className="mkt-action mkt-action-secondary"
+                        disabled={pending}
+                        onClick={() => update({period: rulePeriod(watch.period) === "hour" ? "mapae1h" : "mapae24h"})}
+                    >
+                        {ko ? "마패 기준가로 변경" : "Switch to MAPAE prices"}
+                    </button>
+                )}
+                {index === undefined && (data?.upbit !== undefined || krw) && (
                     <>
                         <MarketCards
                             krw={krw}
@@ -116,7 +133,7 @@ export function WatchEditor({data, initial, pending, next, save, preview, childr
                         )}
                     </>
                 )}
-                <QuoteHead krw={krw} />
+                <QuoteHead krw={krw} converted={!!rate} />
                 <div className="brief-coin-list" role="group" aria-label={ko ? "코인 선택" : "Select coins"}>
                     {order.map((coin) => {
                         const selected = watch.coins.includes(coin),
@@ -136,12 +153,13 @@ export function WatchEditor({data, initial, pending, next, save, preview, childr
                                     {selected ? <Check aria-hidden="true" size={15} /> : <Plus aria-hidden="true" size={15} />}
                                     {coin}
                                 </strong>
-                                <QuoteCells quote={quote ?? null} />
+                                <QuoteCells quote={quote ?? null} rate={rate} />
                             </button>
                         );
                     })}
                 </div>
-                {!krw && (
+                {native && index && <IndexMethod index={index} />}
+                {!krw && !native && (
                     <PriceEvidence
                         quotes={order.flatMap((coin) => {
                             const q = data?.market?.value.coins[coin];
@@ -180,13 +198,17 @@ export function WatchEditor({data, initial, pending, next, save, preview, childr
                     </label>
                     {alertsEnabled ? (
                         <p className="brief-help">
-                            {krw
+                            {native
                                 ? ko
-                                    ? "업비트 원화 마켓의 전일 대비 변동률을 5분마다 확인합니다."
-                                    : "We check Upbit KRW against the previous close every 5 minutes."
-                                : ko
-                                  ? "CoinMarketCap 달러 변동률을 5분마다 확인합니다."
-                                  : "We check CoinMarketCap USD changes every 5 minutes."}
+                                    ? "5분마다 마패 달러 기준가로 확인합니다. 마지막 피드 갱신 후 15분이 지난 종목은 알림에서 제외합니다."
+                                    : "We check MAPAE USD changes every 5 minutes. Alerts skip feeds older than 15 minutes."
+                                : krw
+                                  ? ko
+                                      ? "업비트 원화 마켓의 전일 대비 변동률을 5분마다 확인합니다."
+                                      : "We check Upbit KRW against the previous close every 5 minutes."
+                                  : ko
+                                    ? "CoinMarketCap 달러 변동률을 5분마다 확인합니다."
+                                    : "We check CoinMarketCap USD changes every 5 minutes."}
                             {ko ? " 설정한 기준을 넘을 때 한 번 알려드립니다." : " We notify you once per threshold crossing."}
                         </p>
                     ) : (
@@ -214,8 +236,8 @@ export function WatchEditor({data, initial, pending, next, save, preview, childr
                                         value={watch.period}
                                         onChange={(e) => update({period: e.target.value as Watch["period"]})}
                                     >
-                                        <option value="hour">{ko ? "1시간" : "1 hour"}</option>
-                                        <option value="day">{ko ? "24시간" : "24 hours"}</option>
+                                        <option value={native ? "mapae1h" : "hour"}>{ko ? "1시간" : "1 hour"}</option>
+                                        <option value={native ? "mapae24h" : "day"}>{ko ? "24시간" : "24 hours"}</option>
                                     </select>
                                 </label>
                             )}
@@ -252,9 +274,13 @@ export function WatchEditor({data, initial, pending, next, save, preview, childr
                         />
                     </label>
                     <p className="brief-help">
-                        {ko
-                            ? "원하는 시간에 관심 코인 시세와 시장 심리, 기와 소식을 알림함에서 받으세요."
-                            : "Get watchlist prices, market sentiment and GIWA news in your inbox at your chosen time."}
+                        {native
+                            ? ko
+                                ? "관심 코인의 달러 기준가와 마패 상승지수, 기와 소식을 받아보세요."
+                                : "Get your watchlist in USD, MAPAE Breadth and GIWA news in your inbox."
+                            : ko
+                              ? "원하는 시간에 관심 코인 시세와 시장 심리, 기와 소식을 알림함에서 받으세요."
+                              : "Get watchlist prices, market sentiment and GIWA news in your inbox at your chosen time."}
                     </p>
                     {watch.daily && (
                         <>

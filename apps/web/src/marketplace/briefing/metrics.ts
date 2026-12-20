@@ -8,9 +8,13 @@ import {marketTrends, performanceFor, type UpbitSummary} from "./upbit-trends";
 import {QUOTE_TTL, symbols} from "./watch";
 
 const DAY = 86_400_000;
-export type MarketAccess = Pick<MarketplaceApiDependencies, "db" | "cmcKey" | "development" | "upbitDisplay">;
-export function usdEnabled({development, cmcKey}: MarketAccess) {
-    return development === true || !!cmcKey?.trim();
+export type MarketAccess = Pick<MarketplaceApiDependencies, "db" | "cmcKey" | "upbitDisplay">;
+export function usdEnabled({cmcKey}: MarketAccess) {
+    return !!cmcKey?.trim();
+}
+
+export function usesMapae(access: MarketAccess) {
+    return !usdEnabled(access) && !access.upbitDisplay;
 }
 
 // An omitted provider is disabled. A configured but temporarily unavailable feed returns null.
@@ -20,12 +24,11 @@ export function emptyMetrics(access: MarketAccess) {
 
 export type BriefingMode = "page" | "report" | "alerts";
 export async function marketMetrics(access: MarketAccess, fetcher: Service["fetcher"], now: number, mode: BriefingMode) {
-    const {db, cmcKey, development, upbitDisplay} = access;
-    const local = development === true;
+    const {db, cmcKey, upbitDisplay} = access;
     const global = usdEnabled(access);
     if (!db || (!global && !upbitDisplay)) return emptyMetrics(access);
     const shared = await marketReader(db, fetcher, now);
-    const read = (metric: Metric, request: Service["fetcher"]) => fetchMetric(metric, request, cmcKey?.trim(), local);
+    const read = (metric: Metric, request: Service["fetcher"]) => fetchMetric(metric, request, cmcKey?.trim());
     const marketOnly = mode === "alerts";
     const trends = upbitDisplay && mode === "page";
     const [upbit, market, index, series, btc, eth] = await Promise.all([

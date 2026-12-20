@@ -18,5 +18,6 @@ export function useMarketChoice() {
 }
 
 export function showKrw(data: Briefing | undefined, preferKrw: boolean) {
+    if (data?.mapae !== undefined) return preferKrw && !!data.mapae?.fx;
     return data?.upbit !== undefined && (preferKrw || data.market === undefined);
 }

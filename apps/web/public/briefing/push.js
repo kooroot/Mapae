@@ -14,14 +14,14 @@ self.addEventListener("push", (event) => {
         data.kind === "swing" &&
         /^[A-Z0-9]{2,10}$/.test(data.coin) &&
         Number.isFinite(data.change) &&
-        (data.source === "Upbit" ? data.period === "close" : data.source === "CoinMarketCap" && ["hour", "day"].includes(data.period))
+        (data.source === "Upbit" ? data.period === "close" : ["CoinMarketCap", "MAPAE"].includes(data.source) && ["hour", "day"].includes(data.period))
     ) {
         title = "Mapae · " + data.coin + " " + (data.change > 0 ? "+" : "") + data.change.toFixed(2) + "%";
         if (data.period === "close") {
             body = ko ? "업비트 원화 전일 대비 변동률이 설정 기준에 도달했습니다." : "Upbit KRW change since close reached your threshold.";
         } else {
             const hours = data.period === "hour" ? 1 : 24;
-            body = (ko ? hours + "시간 변동률이 설정 기준에 도달했습니다." : hours + "h change reached your threshold.") + " · CoinMarketCap";
+            body = (ko ? hours + "시간 변동률이 설정 기준에 도달했습니다." : hours + "h change reached your threshold.") + " · " + data.source;
         }
     } else return;
     event.waitUntil(self.registration.showNotification(title, {body, tag: data.tag, icon: "/favicon.png", data: {ko, tools: data.kind === "tools"}}));

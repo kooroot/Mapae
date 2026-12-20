@@ -10,9 +10,10 @@ import {krwSymbols, viewLink, type BriefView} from "./watch";
 import {askAgent} from "../agent";
 import {marketRequest} from "../client";
 import type {Briefing} from "./api";
-import {SOURCES, priceCurrency, quoteCoins, type Topic} from "./topics";
+import {SOURCES, asksSentiment, priceCurrency, quoteCoins, type Topic} from "./topics";
 import "./briefing.css";
 
+import {IndexMethod, wonRate} from "./MapaePrices";
 import {Giwa, Prices} from "./MarketSummary";
 import {UpbitTrends} from "./UpbitTrends";
 import {showKrw, useMarketChoice} from "./MarketChoice";
@@ -154,7 +155,11 @@ export function BriefingReply({topic, request}: {topic: Topic; request: string})
         choose(next);
     }
     const krwCoin = coins.find((coin) => krwSymbols.includes(coin));
-    const market = krw ? data?.upbit?.value : data?.market?.value;
+    const index = data?.mapae;
+    const market = index !== undefined ? index : krw ? data?.upbit?.value : data?.market?.value;
+    const upbit = /업비트|\bupbit\b|거래\s*대금|\bturnover\b/i.test(request);
+    const cmc = /코인마켓캡|\bcoinmarketcap\b/i.test(request);
+    const mood = asksSentiment(request);
     return (
         <div className="brief brief-reply">
             {isError ? (
@@ -165,17 +170,37 @@ export function BriefingReply({topic, request}: {topic: Topic; request: string})
                 <>
                     {isStale && <p role="status">{t.stale}</p>}
                     {(topic === "market" || topic === "overview") &&
-                        (currency === "KRW" && data.upbit === undefined ? (
+                        (index !== undefined && mood ? (
                             <p role="status">
-                                {ko ? "업비트 원화 시세를 확인할 수 없습니다. " : "Upbit KRW is unavailable. "}
+                                <Source href={SOURCES.sentiment}>CoinMarketCap · {t.mood}</Source>
+                            </p>
+                        ) : currency === "KRW" && data.upbit === undefined && (upbit || !index?.fx) ? (
+                            <p role="status">
+                                {index !== undefined && !upbit
+                                    ? ko
+                                        ? "현재 원화 환산가를 확인할 수 없습니다. "
+                                        : "KRW conversion unavailable. "
+                                    : ko
+                                      ? "업비트 원화 시세를 확인할 수 없습니다. "
+                                      : "Upbit KRW is unavailable. "}
                                 <Source href={krwCoin ? SOURCES.upbit + krwCoin : "https://upbit.com/exchange"}>Upbit</Source>
                             </p>
-                        ) : currency === "USD" && data.market === undefined ? (
+                        ) : (cmc || (currency === "USD" && index === undefined)) && data.market === undefined ? (
                             <p role="status">
                                 {ko ? "글로벌 달러 시세를 확인할 수 없습니다. " : "Global USD prices are unavailable. "}
                                 <Source href={SOURCES.market}>CoinMarketCap</Source>
                             </p>
-                        ) : coins.length ? (
+                        ) : index && coins.length ? (
+                            <>
+                                <MarketCards mapae krw={krw} allowKrw={!!index.fx} onChange={switchMarket} />
+                                <QuoteTable
+                                    mapae
+                                    rate={krw ? wonRate(index) : undefined}
+                                    coins={coins.map((coin) => ({coin, quote: index.coins[coin] ?? null}))}
+                                />
+                                <IndexMethod index={index} />
+                            </>
+                        ) : coins.length && index === undefined ? (
                             <>
                                 {data.upbit !== undefined && (
                                     <MarketCards krw={krw} allowUsd={data.market !== undefined} onChange={switchMarket} />
@@ -186,7 +211,12 @@ export function BriefingReply({topic, request}: {topic: Topic; request: string})
                             <Prices data={data} krw={krw} onChange={switchMarket} />
                         ))}
                     {(topic === "giwa" || topic === "overview") && <Giwa data={data} />}
-                    {topic === "trends" && <UpbitTrends market={data.upbit?.value} reply />}
+                    {topic === "trends" &&
+                        (index !== undefined && !upbit ? (
+                            <Prices data={data} krw={krw} onChange={switchMarket} />
+                        ) : (
+                            <UpbitTrends market={data.upbit?.value} reply />
+                        ))}
                     {topic !== "giwa" && topic !== "market" && topic !== "trends" && <Issues data={data} topic={topic} />}
                 </>
             )}
@@ -295,7 +325,17 @@ export function BriefingPage({section}: {section: BriefView}) {
                         <Issues data={data} />
                     </div>
                     <div className="brief-note">
-                        {data.upbit !== undefined && t.upbit} {t.disclosure} {t.freshness}
+                        {data.mapae !== undefined ? (
+                            ko ? (
+                                "마패 기준가는 시장 흐름을 파악하기 위한 참고값입니다. 실제 거래소 체결가와 차이가 날 수 있습니다."
+                            ) : (
+                                "MAPAE reference prices track market trends and may differ from exchange trades."
+                            )
+                        ) : (
+                            <>
+                                {data.upbit !== undefined && t.upbit} {t.disclosure} {t.freshness}
+                            </>
+                        )}
                     </div>
                 </>
             )}

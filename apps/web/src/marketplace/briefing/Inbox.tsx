@@ -7,7 +7,7 @@ import {PriceEvidence} from "./PriceEvidence";
 import {Source, Stamp} from "./source-link";
 import type {Inbox as Page} from "./store";
 import {SOURCES} from "./topics";
-import {MARKET_SOURCE, UPBIT_SOURCE, viewLink} from "./watch";
+import {MAPAE_SOURCE, MARKET_SOURCE, UPBIT_SOURCE, viewLink} from "./watch";
 
 export function Daily({report}: {report: DailyReport}) {
     const {locale} = useLocale(),
@@ -16,9 +16,11 @@ export function Daily({report}: {report: DailyReport}) {
     const {coins, mood, status, stories} = report;
     const notice = report[locale];
     const krw = report.source === UPBIT_SOURCE;
+    const native = report.source === MAPAE_SOURCE;
     const changes = coins.flatMap(({coin, quote}) => {
         if (!quote || ("check" in quote && quote.check.status === "diverged")) return [];
-        return [{coin, day: "krw" in quote ? quote.close : quote.day}];
+        const day = "krw" in quote ? quote.close : quote.day;
+        return day === null ? [] : [{coin, day}];
     });
     const up = changes.filter((c) => c.day > 0).length,
         down = changes.filter((c) => c.day < 0).length;
@@ -34,23 +36,36 @@ export function Daily({report}: {report: DailyReport}) {
                     </strong>
                 </p>
             )}
-            <QuoteTable coins={coins} krw={krw} />
+            <QuoteTable coins={coins} krw={krw} mapae={native} />
             <div className="brief-report-sources">
-                <p>
-                    {t.mood} ·{" "}
-                    {mood ? (
-                        <b>
-                            {mood.score}/100 · {t.sentiment[mood.label]}
-                        </b>
-                    ) : (
-                        t.missing
-                    )}{" "}
-                    {mood && report.sentimentSource === MARKET_SOURCE && (
-                        <>
-                            <Source href={SOURCES.sentiment}>{report.sentimentSource}</Source> · <Stamp at={mood.at} time />
-                        </>
-                    )}
-                </p>
+                {native ? (
+                    <p>
+                        {ko ? "MAPAE 상승지수" : "MAPAE Breadth"} · {report.breadth ? <b>{report.breadth.score}/100</b> : t.missing}{" "}
+                        {report.block && <Source href={SOURCES.blocks + report.block}>Chainlink · OP #{report.block}</Source>}
+                        {report.at && (
+                            <>
+                                {" "}
+                                · <Stamp at={report.at} time />
+                            </>
+                        )}
+                    </p>
+                ) : (
+                    <p>
+                        {t.mood} ·{" "}
+                        {mood ? (
+                            <b>
+                                {mood.score}/100 · {t.sentiment[mood.label]}
+                            </b>
+                        ) : (
+                            t.missing
+                        )}{" "}
+                        {mood && report.sentimentSource === MARKET_SOURCE && (
+                            <>
+                                <Source href={SOURCES.sentiment}>{report.sentimentSource}</Source> · <Stamp at={mood.at} time />
+                            </>
+                        )}
+                    </p>
+                )}
                 <p>
                     GIWA ·{" "}
                     {status ? (
@@ -208,6 +223,11 @@ export function Inbox({page, pending, read, more, refresh}: Props) {
                                     <span>
                                         <TradeTime at={item.at} /> KST
                                     </span>
+                                </div>
+                            )}
+                            {item.source === MAPAE_SOURCE && (
+                                <div className="brief-source">
+                                    <Source href={SOURCES.blocks + item.block}>MAPAE · USD · OP #{item.block}</Source>
                                 </div>
                             )}
                             {item.source === MARKET_SOURCE && <PriceEvidence quotes={[item]} />}

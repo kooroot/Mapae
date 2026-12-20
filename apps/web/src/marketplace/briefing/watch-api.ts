@@ -1,9 +1,9 @@
 import {body, error, json, limited, object} from "../../lib/siwe-session";
 import type {MarketplaceApiDependencies} from "../api";
 import {vault} from "../tasks/vault";
-import {usdEnabled} from "./metrics";
+import {usdEnabled, usesMapae} from "./metrics";
 import {deleteWatch, markRead, profileFor, readInbox, saveWatch} from "./store";
-import {parseWatch} from "./watch";
+import {isMapaePeriod, parseWatch} from "./watch";
 
 export async function watchApi(request: Request, deps: MarketplaceApiDependencies, owner: string, now: number) {
     if (!deps.db || !deps.taskKey) return error("unavailable", 503);
@@ -32,7 +32,9 @@ export async function watchApi(request: Request, deps: MarketplaceApiDependencie
     if (action === "save") {
         const watch = parseWatch(value.watch);
         if (!watch || (watch.period === "close" && !deps.upbitDisplay)) return invalid();
-        if (watch.alerts && watch.period !== "close" && !usdEnabled(deps)) return error("usd_alerts_unavailable", 503);
+        if (isMapaePeriod(watch.period) && !usesMapae(deps)) return invalid();
+        if (watch.alerts && (watch.period === "hour" || watch.period === "day") && !usdEnabled(deps))
+            return error("usd_alerts_unavailable", 503);
         if (!(await saveWatch(db, key, owner, watch, revision, now))) return stale();
         return json(await readInbox(db, key, owner, now, Number.MAX_SAFE_INTEGER));
     }
