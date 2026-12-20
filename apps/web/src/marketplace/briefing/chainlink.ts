@@ -1,4 +1,4 @@
-import {createPublicClient, formatUnits, http, parseAbi} from "viem";
+import {BaseError, createPublicClient, formatUnits, http, HttpRequestError, parseAbi, RpcRequestError, TimeoutError} from "viem";
 import {optimism} from "viem/chains";
 import type {Service} from "../service";
 import {MAX_PRICE_GAP, MAX_TIME_GAP, QUOTE_TTL, symbols, type Coin, type Market, type PriceCheck, type Quote} from "./watch";
@@ -58,6 +58,22 @@ export function chainReader(fetcher: Service["fetcher"], endpoint: string = opti
             allowFailure: true,
             batchSize: 4096,
         });
+        // With allowFailure, viem reports a rejected RPC call on each result.
+        // Log it once, without the endpoint, request body or response text.
+        if (blockNumber !== undefined && results[0]?.status === "failure") {
+            const error = results[0].error;
+            const cause =
+                error instanceof BaseError
+                    ? error.walk((e) => e instanceof HttpRequestError || e instanceof RpcRequestError || e instanceof TimeoutError)
+                    : null;
+            console.warn("MAPAE observation unavailable", {
+                blockNumber,
+                reason: cause?.name ?? "multicall",
+                status: cause instanceof HttpRequestError || cause instanceof RpcRequestError ? cause.status : undefined,
+                code: cause instanceof RpcRequestError ? cause.code : undefined,
+            });
+            return null;
+        }
         const [network, height, time, uptime, ...readings] = results.map((r) => r.result);
         if (network !== BigInt(optimism.id) || typeof height !== "bigint" || typeof time !== "bigint" || !round(uptime))
             return null;

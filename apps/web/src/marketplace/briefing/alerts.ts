@@ -2,6 +2,7 @@ import type {MarketDb} from "../passkey-api";
 import type {IndexMarket, IndexQuote} from "./mapae-index";
 import {closeDay} from "./upbit";
 import {
+    MAPAE_INTERVAL,
     MAPAE_SOURCE,
     instrument,
     MARKET_SOURCE,
@@ -82,6 +83,7 @@ export function closeCrossings(previous: KrwMarket, latest: KrwMarket) {
 // change between blocks even if the latest oracle round has not advanced.
 function indexCrossings(previous: Omit<IndexMarket, "block">, latest: IndexMarket) {
     const bands: Crossing[] = [];
+    if (latest.at - previous.at !== MAPAE_INTERVAL) return bands;
     for (const coin of symbols) {
         const was = previous.coins[coin],
             current = latest.coins[coin];

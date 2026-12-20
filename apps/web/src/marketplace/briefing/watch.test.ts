@@ -663,7 +663,8 @@ test("MAPAE alert baselines do not span gaps, delayed rounds or missing comparis
         });
     };
     await record(0, 1);
-    await record(35, 6);
+    await record(10, 6); // Missed one observation. Do not interpolate the threshold crossing.
+    await record(35, -6);
     await record(40, -6, 16);
     await record(45, 5);
     await record(50, null);

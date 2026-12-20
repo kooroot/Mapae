@@ -2,9 +2,11 @@ import {expect, test} from "bun:test";
 import {decodeFunctionData, encodeAbiParameters, encodeFunctionResult, multicall3Abi, parseAbiParameters, type Hex} from "viem";
 import {optimism} from "viem/chains";
 import {marketTestDb} from "../market-test-db";
+import {vault} from "../tasks/vault";
 import {breadth, ECB_RATES, euroRates, mapaeIndex, observeMarket, type IndexMarket} from "./mapae-index";
-import {briefingTopic} from "./topics";
-import {scheduleBriefings} from "./schedule";
+import {briefingTopic, SOURCES} from "./topics";
+import {runBriefing, scheduleBriefings} from "./schedule";
+import {readInbox, saveWatch} from "./store";
 import {dailyReport} from "./daily";
 
 import {PROXIES} from "./proxies";
@@ -278,6 +280,94 @@ test("a throttled slot retains a labelled result for up to 15 minutes only on sc
     expect(await mapaeIndex(state, outage, later + 120000, "page")).toMatchObject({delayed: true});
     expect(attempts).toBe(2);
     expect(await mapaeIndex(state, outage, now + 900000, "page")).toBeNull();
+});
+
+test("a late block publishes the current daily report and evaluates its crossing once, without a page visit", async () => {
+    using state = marketTestDb();
+    const provider = archive();
+    await fill(state, provider);
+    state.sqlite.query("DELETE FROM market_brief_points WHERE at=?").run(indexAt);
+    const taskKey = "01".repeat(32),
+        key = await vault(taskKey);
+    const watch = {
+        ...defaults("UTC"),
+        period: "mapae24h" as const,
+        threshold: 10,
+        coins: ["BTC" as const],
+        alerts: true,
+        daily: true,
+    };
+    await saveWatch(state.db, key, "owner", watch, null, now - 60_000);
+    const jobs: (string | number)[] = [];
+    const tick = async (minute: number) => {
+        const current = now + minute * 60_000;
+        const deps = {
+            ...state,
+            taskKey,
+            now: current,
+            jobs: {send: async (message: string | number) => jobs.push(message)},
+            fetcher: async (url: string, init?: RequestInit) => {
+                if (minute % 5 === 0 || url !== "https://optimism.api.onfinality.io/public")
+                    return new Response(null, {status: 503});
+                return provider.fetcher(url, init);
+            },
+        };
+        await scheduleBriefings(deps, current);
+        const messages = jobs.splice(0);
+        for (const message of messages) {
+            await runBriefing(deps, String(message));
+            await runBriefing(deps, String(message));
+        }
+        return messages;
+    };
+    expect(await tick(0)).toEqual([]);
+    expect(await tick(1)).toEqual(["brief:publish:" + (now + 60_000)]);
+    expect(await tick(2)).toEqual([]);
+    expect(await tick(5)).toEqual([]);
+    expect(await tick(6)).toEqual(["brief:publish:" + (now + 360_000)]);
+    expect(await tick(7)).toEqual([]);
+    const inbox = await readInbox(state.db, key, "owner", now + 420_000, Number.MAX_SAFE_INTEGER);
+    expect(inbox.messages.map((m) => m.content)).toMatchObject([
+        {kind: "swing", source: "MAPAE", change: 20, threshold: 10},
+        {kind: "daily", source: "MAPAE", coins: [{coin: "BTC", quote: {day: 5}}]},
+    ]);
+});
+
+test("a missing MAPAE observation delays a daily report only until the last minute of its window", async () => {
+    using state = marketTestDb();
+    const taskKey = "01".repeat(32),
+        key = await vault(taskKey);
+    const watch = {...defaults("UTC"), period: "mapae24h" as const, daily: true};
+    await saveWatch(state.db, key, "owner", watch, null, now - 60_000);
+    const jobs: (string | number)[] = [];
+    const deps = {
+        ...state,
+        taskKey,
+        now,
+        jobs: {send: async (message: string | number) => jobs.push(message)},
+        fetcher: async (url: string) =>
+            url.startsWith(SOURCES.status + "/")
+                ? Response.json({
+                      page: {url: SOURCES.status},
+                      status: {indicator: "none"},
+                      incidents: [],
+                      scheduled_maintenances: [],
+                  })
+                : new Response(null, {status: 503}),
+    };
+    for (let i = 0; i < 5; i++) {
+        deps.now = now + i * 60_000;
+        await scheduleBriefings(deps, deps.now);
+    }
+    expect(jobs).toEqual(["brief:publish:" + deps.now]);
+    await runBriefing(deps, String(jobs[0]));
+    const inbox = await readInbox(state.db, key, "owner", deps.now, Number.MAX_SAFE_INTEGER);
+    expect(inbox.messages[0]?.content).toMatchObject({
+        kind: "daily",
+        at: null,
+        breadth: null,
+        status: {value: {level: "none"}},
+    });
 });
 
 test("the existing cron fills an empty database across midnight, limits RPC reads and discards obsolete points", async () => {

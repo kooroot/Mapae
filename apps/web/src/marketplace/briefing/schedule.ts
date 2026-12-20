@@ -7,6 +7,7 @@ import {recordPrices} from "./alerts";
 import {briefing, type Briefing} from "./api";
 import {dailyReport, localDay, nextDaily} from "./daily";
 import {preferences, RETENTION, type Profile} from "./store";
+import {MAPAE_INTERVAL, MAPAE_SOURCE} from "./watch";
 
 const MINUTE = 60_000;
 const BATCH = 10;
@@ -17,12 +18,9 @@ const BRIEFING_URL = "https://marketplace.mapae.io/api/marketplace/briefing";
 export async function scheduleBriefings(deps: MarketplaceApiDependencies, at: number) {
     const {db, jobs} = deps;
     if (!db) return;
-    if (usesMapae(deps)) {
-        const fetcher = deps.fetcher ?? ((url: string, init?: RequestInit) => fetch(url, init));
-        const read = mapaeIndex(deps, fetcher, deps.now ?? Date.now(), "alerts").then(() => {});
-        if (deps.defer) deps.defer(read);
-        else await read;
-    }
+    const native = usesMapae(deps);
+    const fetcher = deps.fetcher ?? ((url: string, init?: RequestInit) => fetch(url, init));
+    const index = native ? await mapaeIndex(deps, fetcher, deps.now ?? Date.now(), "alerts").catch(() => null) : null;
     if (!jobs || !deps.taskKey) return;
     if (new Date(at).getUTCMinutes() === 27) {
         await db
@@ -33,17 +31,22 @@ export async function scheduleBriefings(deps: MarketplaceApiDependencies, at: nu
             .bind(at - RETENTION)
             .run();
     }
-    const check = Math.floor(at / MINUTE) % 5 === 0;
+    // A block can arrive after the first minute of its window. Dispatch as soon as
+    // that observation is available, until the queue has advanced its baseline.
+    const check = !native && Math.floor(at / MINUTE) % 5 === 0;
     const due = await db
         .prepare(
             `SELECT EXISTS(SELECT 1 FROM market_brief_profiles WHERE ${DUE}) AS daily,
-        ? AND EXISTS(SELECT 1 FROM market_brief_rules) AS alerts,
+        EXISTS(SELECT 1 FROM market_brief_rules) AND
+        (? OR ? > coalesce((SELECT json_extract(quotes,'$.${MAPAE_SOURCE}.at') FROM market_brief_baseline WHERE id=1),0)) AS alerts,
         EXISTS(SELECT 1 FROM market_brief_messages WHERE push_at IS NOT NULL AND push_at<=?) AS delivery`,
         )
-        .bind(at, Number(check), at)
+        .bind(at, Number(check), index?.at ?? 0, at)
         .first<{daily: number; alerts: number; delivery: number}>();
     if (due?.delivery) await jobs.send("brief:push:" + at);
-    if (due?.daily || due?.alerts) await jobs.send("brief:publish:" + at);
+    // Give the current window a chance to finish, but never hold other news past its last minute.
+    const dailyReady = due?.daily && (!native || index || at % MAPAE_INTERVAL >= MAPAE_INTERVAL - MINUTE);
+    if (dailyReady || due?.alerts) await jobs.send("brief:publish:" + at);
 }
 
 async function publishDaily(db: MarketDb, key: Vault, profiles: Profile[], data: Briefing, now: number) {
@@ -114,7 +117,7 @@ export async function runBriefing(deps: MarketplaceApiDependencies, message: str
     ).results;
     const alerts =
         match[1] === "publish" &&
-        Math.floor(at / MINUTE) % 5 === 0 &&
+        (usesMapae(deps) || Math.floor(at / MINUTE) % 5 === 0) &&
         (await db.prepare("SELECT 1 FROM market_brief_rules LIMIT 1").first());
     if (!alerts && !due.length) return;
     const data = await briefing(

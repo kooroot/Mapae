@@ -366,6 +366,7 @@ Open **Watchlist** beside the title to set alerts. The GIWA section links to **G
 The optional translation button on the Korean page sends only the selected headline to Cloudflare AI.
 MAPAE checks prices and breadth every five minutes, GIWA status every two minutes and announcements every 30 minutes. Feed update times vary by asset.
 If an update is delayed, the page labels the last valid observation for up to 15 minutes. Alerts and daily reports exclude delayed values.
+If a new observation arrives within the same five-minute window, MAPAE checks alerts then. Daily reports wait until the last minute of that window before sending available news without prices.
 Quotes, index values and headlines carry their source dates. Service status shows when it was checked. Unavailable sources are marked separately.
 
 The [watchlist](https://marketplace.mapae.io/#briefing/watch) covers 20 assets, including USDT. Select up to eight and preview the report without signing in.

@@ -5,7 +5,7 @@ import {chainReader} from "./chainlink";
 import {marketReader} from "./market-cache";
 import type {BriefingMode, MarketAccess} from "./metrics";
 import type {Performance} from "./upbit-trends";
-import {QUOTE_TTL, symbols, type Coin} from "./watch";
+import {MAPAE_INTERVAL, QUOTE_TTL, symbols, type Coin} from "./watch";
 
 const MINUTE = 60_000;
 const DAY = 1440 * MINUTE;
@@ -86,10 +86,9 @@ function median(blocks: (Block | null)[], coin: Coin) {
     if (values.length === 3) return {usd: values.sort((a, b) => a - b)[1]!, oldest};
 }
 
-const STEP = 5 * MINUTE;
 const offsets = [0, 5, 10, 60, 65, 70, 1440, 1445, 1450];
 const endpoint = "https://optimism.api.onfinality.io/public";
-const slot = (now: number) => now - (now % STEP) - 15_000;
+const slot = (now: number) => now - (now % MAPAE_INTERVAL) - 15_000;
 const windowTimes = (at: number) => offsets.map((m) => at - m * MINUTE);
 const dayTimes = (midnight: number) => [7, 6, 5, 4, 3, 2, 1, 30, 90].map((d) => midnight - d * DAY - 1000);
 
@@ -142,7 +141,7 @@ export async function observeMarket(db: MarketDb, fetcher: Service["fetcher"], n
     const days = dayTimes(midnight);
     const keep = [...new Set([...days, ...dayTimes(midnight + DAY)])];
     const wanted = [...windowTimes(at), at - 55 * MINUTE, at - 1435 * MINUTE, ...keep];
-    const windows = [at, at - STEP, at - 2 * STEP];
+    const windows = [at, at - MAPAE_INTERVAL, at - 2 * MAPAE_INTERVAL];
     const times = [...new Set([...wanted, ...windows.flatMap(windowTimes)])];
     const points = await pointsAt(db, times);
     const missing = wanted.find((t) => !points.has(t));
