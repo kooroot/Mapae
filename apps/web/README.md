@@ -145,7 +145,7 @@ PDF.js, Tesseract와 한영 인식 데이터는 마켓 빌드의 `document-asset
 로컬과 운영 모두 외부 시세 제공자를 설정하지 않으면 `mapae`를 반환한다. 업비트나 CMC 계정, 지갑, API 키는 필요 없다. 공개 관측은 결제와 분리한다.
 
 - [OP Mainnet](https://docs.optimism.io/op-mainnet/network-information/connecting-to-op)의 [Chainlink USD 피드](https://docs.chain.link/data-feeds/price-feeds/addresses?network=optimism) 20개를 읽기 전용 `eth_call`로 조회한다. 체인 ID, 블록 높이·시각, 시퀀서 복구 1시간 경과, 피드 이름과 단위, 가격과 갱신 시각을 검사한다. 과거 관측은 2초마다 생성되는 블록의 높이를 지정하고 목표 시각과의 차이가 2초 미만인지 확인한다.
-- 각 시점과 5분 전, 10분 전의 가격 세 개가 모두 있으면 중앙값을 사용한다. BTC·ETH·SOL·DOGE·BNB·LINK·AVAX·AAVE·UNI는 각 시점 기준 20분, 나머지는 6시간을 넘긴 피드를 제외한다. 1시간과 24시간 전에도 같은 방식으로 계산한다. 1시간 등락률은 각 관측 시점에서 갱신 후 1시간 미만인 가격만 쓴다. 관측 누락은 `null`로 표시한다.
+- 각 시점과 5분 전, 10분 전의 가격 세 개가 모두 있으면 중앙값을 사용한다. BTC·ETH·SOL·DOGE·BNB·LINK·AVAX·AAVE·UNI는 [20분 주기가 지나면 갱신을 시작한다](https://docs.chain.link/data-feeds/overview). 마패는 블록 반영에 1분을 허용해 최대 21분까지 사용한다. 다른 피드의 상한은 6시간이다. 1시간과 24시간 전에도 같은 방식으로 계산한다. 1시간 등락률은 각 관측 시점에서 갱신 후 1시간 미만인 가격만 쓴다. 관측 누락은 `null`로 표시한다.
 - USDT를 제외한 19종 중 BTC와 ETH를 포함한 최소 15종이 있어야 상승지수와 순위를 낸다. 24시간 변동률을 소수 둘째 자리까지 반올림해 보합을 정한다. `round(100 × (상승 수 + 0.5 × 보합 수) / 비교 가능 수)`로 계산한다. 1시간 변동폭은 절댓값, 24시간 상승·하락은 방향별 상위 3종이다. 동률이면 종목 기호순이다.
 - BTC·ETH 기간별 비교는 7·30·90일 전 UTC 0시의 가격을 사용한다. 차트는 7일 전을 100으로 놓고 7개 일별 관측과 현재 기준가를 잇는다.
 - [유럽중앙은행 기준환율](https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml)을 출처와 발표일, EUR당 원화·달러 단위로 표시한다. [ECB 통계 재사용 정책](https://www.ecb.europa.eu/stats/ecb_statistics/governance_and_quality_framework/html/usage_policy.en.html)을 따른다. 원화 환산가는 마패가 달러 기준가에 EUR당 KRW를 곱하고 EUR당 USD로 나눠 계산한다. 발표일이 7일 이상 지났거나 값이 불완전하면 원화를 비활성화한다.

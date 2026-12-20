@@ -327,6 +327,7 @@ USDT를 제외한 19종 중 BTC와 ETH를 포함해 최소 15종을 비교할 �
 예를 들어 18종 중 8종이 오르고 2종이 보합이면 (8 + 2 × 0.5) ÷ 18 × 100 = 50점이다. 최종 값은 정수로 반올림한다.
 
 마패는 [Chainlink OP Mainnet](https://docs.chain.link/data-feeds/price-feeds/addresses?network=optimism)에서 현재와 5분·10분 전의 달러 가격을 읽고 중앙값을 기준가로 쓴다.
+[갱신 주기](https://docs.chain.link/data-feeds/overview)가 20분인 피드는 블록에 기록되는 시간 1분을 더해 최대 21분까지 사용한다. 다른 피드는 6시간을 넘긴 가격을 제외한다.
 1시간·24시간 전 기준가도 같은 방식으로 계산한다. **시장 동향**에서 1시간 변동폭과 24시간 상승률·하락률 순위를 확인한다.
 BTC·ETH의 7일·30일·90일 등락률은 각 날짜의 UTC 0시 가격과 비교한다.
 **원화 환산**을 누르면 [유럽중앙은행(ECB) 기준환율](https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html)로 마패가 계산한 참고가를 보여준다.

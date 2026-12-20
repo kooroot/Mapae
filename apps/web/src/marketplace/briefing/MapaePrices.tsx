@@ -73,8 +73,8 @@ export function IndexMethod({index}: {index: MapaeIndex}) {
                 )}
                 <p>
                     {ko
-                        ? "오라클 갱신은 종목별로 늦어질 수 있습니다. 갱신 후 20분 또는 6시간을 넘긴 가격은 피드별 기준에 따라 제외합니다. 1시간 등락률은 각 관측 시점에 갱신된 지 1시간 미만인 가격만 비교합니다. 종목을 누르면 피드 계약을 확인할 수 있습니다."
-                        : "Oracle updates can lag. Readings older than 20 minutes or 6 hours are excluded depending on the feed. For 1h returns we require each reading to be less than an hour old at its observation time. Select an asset to inspect its feed contract."}
+                        ? "20분 주기 피드는 블록에 기록되는 시간 1분을 더해 최대 21분까지, 나머지는 6시간까지 사용합니다. 1시간 등락률은 관측 당시 갱신된 지 1시간 미만인 가격만 비교합니다. 종목을 누르면 피드 계약을 확인할 수 있습니다."
+                        : "Feeds with a 20-minute heartbeat have one extra minute for on-chain publication. We exclude readings older than 21 minutes for these feeds and 6 hours for others. For 1h returns, each reading must be less than an hour old when observed. Select an asset to inspect its feed contract."}
                 </p>
                 <p>
                     {ko ? "비교 가능 " + count + "종" : count + " comparable assets"} · {members(index).join(", ")}

@@ -354,6 +354,7 @@ Round each percentage change to two decimals. Count one point for an advance, ha
 Divide by the number of eligible assets, multiply by 100 and round to a whole number. Eight advances and two unchanged prices out of 18 assets give a score of 50.
 
 MAPAE takes the median of three USD readings from [Chainlink on OP Mainnet](https://docs.chain.link/data-feeds/price-feeds/addresses?network=optimism) at the observation time and five and ten minutes earlier.
+For feeds with a [20-minute heartbeat](https://docs.chain.link/data-feeds/overview), MAPAE allows one additional minute for on-chain publication. It excludes readings older than 21 minutes for these feeds and 6 hours for others.
 The same calculation applies one hour and 24 hours earlier. **Market trends** ranks the biggest absolute one-hour moves and 24-hour gainers and losers.
 BTC and ETH returns over 7, 30 and 90 days use each starting date at 00:00 UTC.
 Select **Converted KRW** to see MAPAE estimates using [ECB reference rates](https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html).

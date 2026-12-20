@@ -249,12 +249,27 @@ test("wrong OP height and time cannot seed an observation or a synthetic flat re
     expect(breadth(sample!.coins)).toBeNull();
 });
 
+test("a ten-second ETH publication delay does not invalidate three consecutive MAPAE medians", async () => {
+    using state = marketTestDb();
+    const provider = archive((rows, m) => {
+        if (m === 0) rows[9] = round(11100000000n, indexTime - 1210n);
+    });
+    await fill(state, provider);
+    for (const minute of [0, 5, 10]) {
+        const sample = await mapaeIndex(state, provider.fetcher, now + minute * 60_000, "alerts");
+        expect(sample?.coins.ETH?.day).toBeNumber();
+        expect(sample?.breadth).not.toBeNull();
+        if (minute === 0) expect(sample?.coins.ETH?.at).toBe(indexAt - 1210_000);
+    }
+});
+
 test("missing or delayed observations in any of the three price samples are excluded independently", async () => {
     using state = marketTestDb();
     const provider = archive((rows, m) => {
         if (m === 10) {
-            rows[6] = round(111n, indexTime - 1801n);
-            rows[9] = round(111n, indexTime - 1800n);
+            // This block is ten minutes before indexTime. The cutoff is 21 minutes at that block.
+            rows[6] = round(111n, indexTime - 1861n);
+            rows[9] = round(111n, indexTime - 1860n);
             rows[12] = round(111n, indexTime - 22201n);
             rows[15] = {success: false, returnData: "0x"};
             rows[24] = round(123n, indexTime - 4200n);

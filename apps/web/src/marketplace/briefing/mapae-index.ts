@@ -10,6 +10,9 @@ import {MAPAE_INTERVAL, QUOTE_TTL, symbols, type Coin} from "./watch";
 const MINUTE = 60_000;
 const DAY = 1440 * MINUTE;
 const fast = new Set<Coin>(["BTC", "ETH", "SOL", "DOGE", "BNB", "LINK", "AVAX", "AAVE", "UNI"]);
+// A heartbeat starts the next round. Allow one minute for on-chain publication.
+// https://docs.chain.link/data-feeds/overview
+const FAST_MAX_AGE = (20 + 1) * MINUTE;
 const majors = ["BTC", "ETH"] as const;
 type Major = (typeof majors)[number];
 type Reader = ReturnType<typeof chainReader>;
@@ -65,7 +68,7 @@ export function breadth(coins: IndexMarket["coins"]): Breadth | null {
 
 function price(block: Block | null, coin: Coin) {
     const quote = block?.feeds[coin];
-    if (!block || !quote || block.at - quote.at > (fast.has(coin) ? 20 : 360) * MINUTE) return;
+    if (!block || !quote || block.at - quote.at > (fast.has(coin) ? FAST_MAX_AGE : 360 * MINUTE)) return;
     return quote;
 }
 
