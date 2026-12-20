@@ -1,0 +1,151 @@
+.brief .brief-price-line{
+    display:flex;align-items:center;gap:8px;margin:9px 0 0;
+    font:550 12px/1.45 var(--sans);font-variant-numeric:tabular-nums;white-space:nowrap;
+}
+.brief-price-line svg{display:block;min-width:0;width:min(42%,86px)}
+.brief-price-line span span{color:var(--brief-text);font-weight:480}
+@container(min-width:1000px){
+    .brief-coin:has(.brief-price-line){display:grid;grid-template-columns:1fr minmax(0,40%);align-content:start}
+    .brief-coin:has(.brief-price-line)>*{grid-column:1}
+    .brief-coin:has(.brief-price-line)>:is(.brief-label,b){grid-column:1/-1}
+    .brief-coin>.brief-price-line{
+        grid-column:2;grid-row:3/5;flex-direction:column;justify-content:center;align-self:end;
+        width:min(100% - 17px,106px);justify-self:end;gap:3px;margin:0 16px 0 0;
+    }
+    .brief-price-line svg{width:100%;max-height:27px}
+}
+.brief-leader .brief-score a{min-width:0;overflow-wrap:anywhere;align-items:baseline}
+.brief-leader .brief-score svg{flex:none;color:var(--brief-text)}
+.brief-leader .brief-score small{white-space:nowrap}
+.brief-leader>span{display:inline-block;margin-top:4px;white-space:nowrap}
+@container(max-width:680px){
+    .brief .brief-prices .brief-mood.brief-leader{grid-template-columns:minmax(0,1fr) auto}
+}
+.brief-trends{
+    --rank-key:clamp(50px,6cqw,64px);
+    --rank-gap:clamp(12px,2cqw,24px);
+    min-width:0;font-variant-numeric:tabular-nums;
+}
+.brief-prices>.brief-trends{grid-column:1/-1;border-top:1px solid var(--brief-line);margin-top:22px}
+.brief-prices .brief-trends+.brief-credits{margin-top:0}
+.brief-trend-head{
+    display:grid;grid-template-columns:auto minmax(220px,1fr) auto;align-items:center;
+    gap:12px clamp(24px,5cqw,64px);width:100%;padding:20px 0;
+    background:transparent;border:0;color:inherit;text-align:start;font:inherit;font-variant-numeric:tabular-nums;
+}
+button.brief-trend-head{cursor:pointer;touch-action:manipulation}
+.brief-trend-title{display:flex;align-items:baseline;gap:3px 12px;flex-wrap:wrap}
+.brief-trend-title strong{font:650 19px/1.35 var(--sans);letter-spacing:-.03em}
+.brief-trend-title small,.brief-trend-note{font-size:13px;color:var(--brief-text)}
+.brief-trend-action{
+    display:inline-flex;align-items:center;justify-content:center;gap:6px;grid-column:3;justify-self:end;
+    font-size:13px;color:var(--ink-2);font-weight:550;padding:6px 10px;border-radius:var(--mkt-radius);
+}
+.brief-trend-head:is(:hover,:focus-visible) .brief-trend-action{background:var(--paper-1);color:var(--ink)}
+.brief .brief-trend-head:focus-visible{outline-offset:-2px;border-radius:var(--mkt-radius)}
+.brief-trend-head[aria-expanded=true] .brief-trend-action svg{transform:rotate(180deg)}
+.brief-trend-head[aria-expanded=true] .brief-trend-action span:first-child,
+.brief-trend-head[aria-expanded=false] .brief-trend-action span:nth-child(2){display:none}
+@media(prefers-reduced-motion:no-preference){
+    .brief-trend-action svg{transition:transform .18s var(--ease)}
+}
+.brief-breadth{
+    display:grid;grid-template-columns:1fr auto 1fr;row-gap:7px;
+    font:500 13px/1.3 var(--sans);font-variant-numeric:tabular-nums;color:var(--brief-text);
+}
+.brief .brief-breadth [data-sign]{font:inherit}
+.brief-breadth strong{font-weight:650}
+.brief-breadth span:last-of-type{text-align:right}
+.brief-breadth svg{grid-column:1/-1;width:100%;height:6px;border-radius:3px}
+.brief-trends table{
+    width:100%;table-layout:fixed;border-spacing:0;text-align:left;font-size:15px;
+    font-variant-numeric:tabular-nums;line-height:1.45;
+}
+.brief-trends th,.brief-trends td{padding:0;font-weight:550}
+.brief-trends th:first-child{width:var(--rank-key)}
+.brief-trends tr>:nth-child(n+3){padding-left:var(--rank-gap)}
+@container(min-width:681px){
+    .brief-trends thead th:nth-child(n+3){width:calc(100% / 3)}
+    .brief-trends tr>:is(:nth-child(2),:nth-child(3)){padding-right:var(--rank-gap)}
+    .brief-rankings tr>:nth-child(n+3){border-left:1px solid var(--hair)}
+}
+.brief-trends thead th{
+    padding-block:9px;font-weight:520;font-size:13px;color:var(--brief-text);
+    border-block:1px solid var(--hair);background:var(--brief-wash);
+}
+.brief-rankings thead span{font-size:12px;font-weight:480}
+.brief-rankings tbody th{color:var(--brief-text);font-size:13px}
+.brief-rankings tr>th:first-child{text-align:center}
+.brief-rankings tbody tr+tr>*{border-top:1px solid var(--hair)}
+.brief .brief-rankings a{
+    display:grid;grid-template-columns:minmax(0,max-content) 14px minmax(min-content,1fr);width:100%;min-height:44px;
+    align-items:center;gap:4px;line-height:1.45;border-radius:7px;text-decoration:none;
+}
+.brief-rankings a>span:first-child{grid-column:1;grid-row:1;min-width:0;overflow-wrap:anywhere;font-weight:620}
+.brief-rankings a svg{grid-column:2;grid-row:1;color:var(--brief-text);opacity:.75}
+.brief-rankings a>span:nth-child(2){grid-row:1;grid-column:3;text-align:right;white-space:nowrap}
+.brief-rankings a:is(:hover,:focus-visible) svg{opacity:1}
+.brief-rankings td:has(a:is(:hover,:focus-visible)){background:var(--brief-wash)}
+.brief-rankings a:is(:hover,:focus-visible)>span:first-child{text-decoration:underline;text-underline-offset:3px}
+.brief-rank-empty{display:block;color:var(--brief-text)}
+.brief .brief-trends td [data-sign]{font:inherit;font-variant-numeric:tabular-nums}
+.brief-periods tr>:not(:first-child){text-align:right}
+.brief-periods thead th{border-top:1px solid var(--brief-line)}
+.brief-periods tbody tr:first-child>*{padding-top:10px}
+.brief-periods tbody :is(td,th){padding-block:5px}
+.brief-periods tbody th{font-weight:620}
+.brief-trends tr>:last-child{padding-right:12px}
+.brief-periods tr>:first-child{padding-left:12px}
+.brief-trend-note{padding:8px 0 14px;line-height:1.6;word-break:keep-all}
+.brief-reply>.brief-trends{padding:0 0 8px}
+.brief-reply>.brief-trends .brief-trend-head{grid-template-columns:auto 1fr;padding-top:4px}
+.brief-reply>.brief-trends .brief-credits{margin-top:0}
+@container(max-width:900px){
+    .brief-trend-title{display:grid}
+    .brief-trend-title strong{font-size:17px}
+    .brief-trends table{font-size:14px}
+}
+@container(max-width:680px){
+    .brief-prices>.brief-trends{margin-top:16px}
+    .brief-trends{--rank-key:40px;--rank-gap:10px}
+    .brief-trend-head,.brief-reply>.brief-trends .brief-trend-head{
+        grid-template-columns:minmax(0,1fr) auto;gap:12px;padding:15px 0;
+    }
+    .brief-trend-action{grid-row:1;grid-column:2;padding-inline:6px 2px;align-self:start}
+    .brief-breadth{grid-column:1/-1;grid-row:2}
+    .brief-trends tr>th:first-child{text-align:left}
+    .brief-trends thead th{font-size:12px}
+    .brief-rankings thead tr>:not(:first-child){text-align:right}
+    .brief .brief-rankings a{
+        grid-template-columns:minmax(0,1fr) auto;justify-items:end;align-content:center;gap:2px;
+        min-height:58px;padding-block:7px;text-align:right;
+    }
+    .brief-rankings a svg{width:12px;height:12px}
+    .brief-rankings a>span:nth-child(2){grid-column:1/-1;grid-row:2}
+    .brief-rank-empty{text-align:right}
+    .brief-trends tr>:last-child{padding-right:0}
+    .brief-periods tr>:first-child{padding-left:0}
+    .brief-trend-title small,.brief-trend-note{font-size:12px}
+    .brief-trends thead th{background:none}
+}
+@container(max-width:410px){
+    .brief-trends{--rank-key:32px;--rank-gap:6px}
+    .brief-trends table{font-size:clamp(12px,3.8cqw,14px)}
+    .brief-rankings thead span{font-size:11px}
+    .brief .brief-price-line{font-size:12px;gap:5px}
+    .brief .brief-rankings a{grid-template-columns:minmax(0,1fr)}
+    .brief-rankings a svg{display:none}
+    .brief-rankings a>span:first-child{text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--hair-strong)}
+}
+@container(max-width:310px){
+    .brief-trend-title strong{font-size:16px}
+    .brief-trends thead th,.brief-rankings tbody th{font-size:11px}
+    .brief .brief-price-line{font-size:11px}
+}
+@container(max-width:270px){
+    .brief-trends{--rank-key:28px;--rank-gap:4px}
+    .brief .brief-rankings a{gap:1px}
+    .brief-rankings a>span:nth-child(2){white-space:normal;overflow-wrap:anywhere}
+    .brief-trends table,.brief-breadth{font-size:11px}
+    .brief-trend-action{font-size:12px}
+}

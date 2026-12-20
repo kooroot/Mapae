@@ -1,6 +1,6 @@
 import {toolIntent} from "./tools/intent";
 import {label as toolLabel,type Tool as KitTool} from "./tools/catalog";
-import {ArrowUp, ArrowUpRight, ChartNoAxesCombined, CircleDollarSign, FileText, Languages, LoaderCircle, PencilLine, Sparkles, Square, Trash2, X} from "lucide-react";
+import {ArrowUp, ArrowUpRight, CircleDollarSign, LoaderCircle, PencilLine, Square, Trash2, X} from "lucide-react";
 import {useHydrated} from "@tanstack/react-router";
 import {lazy, Suspense, useEffect, useRef, useState} from "react";
 import {MOCK_USDC, toTokenAmount} from "@mapae/shared";
@@ -19,7 +19,7 @@ import {MarketLandscape} from "./MarketplaceArt";
 
 const BriefingReply = lazy(() => import("./briefing/Briefing").then(module => ({default: module.BriefingReply})));
 const NetworkReport = lazy(() => import("./NetworkReport").then(module => ({default: module.NetworkReport})));
-const TOOLS = {ask: CircleDollarSign, translate: Languages, summarize: FileText, network: ChartNoAxesCombined};
+
 type Reply =
     | {action:"tool";name:KitTool}
     | {action: "briefing"; topic: Topic}
@@ -138,14 +138,15 @@ export function AgentDesk({visible, select, task, budget, setBudget, spent,confi
     async function submit() {
         if (inFlight.current || !prompt.trim() || prompt.length > PROMPT_LIMIT) return;
         const message = prompt.trim();
-        const section = tool === "ask" && personalTopic(message);
+        const kit=tool==="ask"&&toolIntent(message);
+        const section = tool === "ask" && kit !== "giwa" && personalTopic(message);
         if (section) {
             if (sensitiveInput(message)) {setError(t.invalid); return;}
             setPrompt(""); setError("");
             append(message, "ask", {action:"open-briefing",section});
             return;
         }
-        const topic = tool === "ask" && briefingTopic(message);
+        const topic = tool === "ask" && kit !== "giwa" && briefingTopic(message);
         if (topic) {
             if (sensitiveInput(message)) {setError(t.invalid); return;}
             setPrompt(""); setError("");
@@ -158,7 +159,6 @@ export function AgentDesk({visible, select, task, budget, setBudget, spent,confi
             append(message, "ask", {action:"data",name:read.tool, value:"value" in read ? read.value : undefined});
             return;
         }
-        const kit=tool==="ask"&&toolIntent(message);
         if(kit){
             if(sensitiveInput(message)){setError(t.invalid);return;}
             setPrompt("");setError("");append(message,"ask",{action:"tool",name:kit});return;
@@ -199,12 +199,11 @@ export function AgentDesk({visible, select, task, budget, setBudget, spent,confi
         <section className="mk-agent" aria-labelledby="mkt-title">
             <MarketLandscape />
             <div className="mk-intro">
-                <div className="mk-agent-brand"><Sparkles size={15} aria-hidden="true" />MAPAE AI</div>
-                <h1 id="mkt-title">{t.heading}</h1><p>{t.intro}</p>
+                <h1 id="mkt-title">{t.heading}</h1>
             </div>
             <div className="mk-console">
                 {(turns.length > 0 || busy) && <div className="mk-conversation">
-                    <div className="mk-line"><strong><Sparkles size={16} />{t.label}</strong>
+                    <div className="mk-line"><strong>{t.label}</strong>
                         <button type="button" className="mk-refresh" disabled={busy} onClick={() => {setTurns([]); setError(""); focusInput();}}><Trash2 size={14} />{t.clear}</button>
                     </div>
                     <div className="mk-thread" role="log" aria-label={t.label} ref={thread}>
@@ -220,7 +219,7 @@ export function AgentDesk({visible, select, task, budget, setBudget, spent,confi
                 <form className="mk-composer" ref={composer} onSubmit={e => {e.preventDefault(); void submit();}}>
                     {tool !== "ask" && <button type="button" className="mk-tool-label" disabled={busy} onClick={() => setTool("ask")} aria-label={t.newTool}>{t.tools[tool]}<X size={14} /></button>}
                     <textarea ref={input} disabled={!hydrated} value={prompt} readOnly={busy} aria-label={t.input} aria-describedby="mk-privacy" placeholder={t.placeholders[tool]}
-                        rows={2} autoComplete="off" spellCheck={false} onChange={e => {setPrompt(e.target.value); setError("");}} onKeyDown={e => {
+                        rows={1} autoComplete="off" spellCheck={false} onChange={e => {setPrompt(e.target.value); setError("");}} onKeyDown={e => {
                             if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && (tool === "ask" || e.ctrlKey || e.metaKey)) {
                                 e.preventDefault(); void submit();
                             }
@@ -237,10 +236,12 @@ export function AgentDesk({visible, select, task, budget, setBudget, spent,confi
                     </div>
                 </form>
                 {(error || budgetError) && <p className="mkt-error" role="alert">{error || budgetError}</p>}
-                <div className="mk-shortcuts">{(Object.keys(TOOLS) as (keyof typeof TOOLS)[]).map(name => {
-                    const Icon = TOOLS[name];
-                    return <button key={name} type="button" disabled={!hydrated || busy} onClick={() => choose(name)}><Icon size={15} aria-hidden="true" />{t.tools[name]}</button>;
-                })}<a className="kit-shortcut" href="#tools">{locale==="ko"?"도구 30개 보기":"Explore 30 tools"}<ArrowUpRight size={14}/></a></div>
+                <nav className="mk-shortcuts" aria-label={locale === "ko" ? "바로가기" : "Shortcuts"}>
+                    <button type="button" disabled={!hydrated || busy} onClick={() => choose("ask")}>{t.tools.ask}</button>
+                    <a href="#tools/giwa">{locale === "ko" ? "GIWA 점검" : "GIWA check"}</a>
+                    <a href="#tools/orders">{locale === "ko" ? "예약 주문 검수" : "Order review"}</a>
+                    <a href="#tools">{locale === "ko" ? "전체 도구" : "All tools"}<ArrowUpRight size={14} aria-hidden="true" /></a>
+                </nav>
                 <p id="mk-privacy" className="mk-privacy">{t.privacy}</p>
             </div>
         </section>

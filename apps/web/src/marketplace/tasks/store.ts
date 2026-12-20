@@ -112,6 +112,10 @@ export async function taskPage(db: MarketDb, vault: Vault, owner: string, page: 
     return {tasks, more: rows.length > PAGE};
 }
 
+export function openResult(vault: Vault, owner: string, id: string, pos: number, sealed: string) {
+    return vault.open<Result>(tag(owner, id) + "|result|" + pos, sealed);
+}
+
 export async function readResult(db: MarketDb, vault: Vault, owner: string, id: string, pos: number) {
     const step = await db
         .prepare(
@@ -120,7 +124,7 @@ export async function readResult(db: MarketDb, vault: Vault, owner: string, id: 
         )
         .bind(owner, id, pos)
         .first<{result: string | null}>();
-    return step?.result ? vault.open<Result>(tag(owner, id) + "|result|" + pos, step.result) : null;
+    return step?.result ? openResult(vault, owner, id, pos, step.result) : null;
 }
 
 export async function controlTask(db: MarketDb, owner: string, action: Control, id: string, now: number) {

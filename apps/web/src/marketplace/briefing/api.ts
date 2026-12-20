@@ -1,12 +1,10 @@
 import {error, json} from "../../lib/siwe-session";
 import {boundedText, type Service} from "../service";
-import {giwaNotice, giwaStatus, headlines, quotes, sentiment} from "./sources";
-import {COINS} from "./watch";
+import {giwaNotice, giwaStatus, headlines} from "./sources";
+import {emptyMetrics, marketMetrics, type BriefingMode, type MarketAccess} from "./metrics";
 import {SOURCES} from "./topics";
 
-const feeds = {
-    market: "https://api.coinlore.net/api/v2/ticker/?id=" + Object.values(COINS).join(","),
-    sentiment: "https://api.alternative.me/fng/?limit=7",
+export const feeds = {
     status: SOURCES.status + "/api/v2/summary.json",
     ko: SOURCES.ko + "/giwa-chain/readme.md",
     en: SOURCES.en + "/giwa-chain/readme.md",
@@ -50,9 +48,16 @@ export async function snapshot<T>(
     return result;
 }
 
-export async function briefing(url: URL, fetcher: Service["fetcher"], now: number, cache?: Cache, marketOnly = false) {
+export async function briefing(
+    url: URL,
+    fetcher: Service["fetcher"],
+    now: number,
+    access: MarketAccess,
+    cache?: Cache,
+    mode: BriefingMode = "page",
+) {
     function read<T>(key: keyof typeof feeds, seconds: number, parse: (body: string) => T | null | Promise<T | null>) {
-        if (marketOnly && key !== "market") return null;
+        if (mode === "alerts") return null;
         return snapshot(
             url,
             fetcher,
@@ -65,21 +70,25 @@ export async function briefing(url: URL, fetcher: Service["fetcher"], now: numbe
             parse,
         );
     }
-    const [market, mood, status, ko, en, btc, eth] = await Promise.all([
-        read("market", 120, (body) => quotes(JSON.parse(body), now)),
-        read("sentiment", 1800, (body) => sentiment(JSON.parse(body), now)),
+    const [metrics, status, ko, en, btc, eth] = await Promise.all([
+        marketMetrics(access, fetcher, now, mode).catch(() => emptyMetrics(access)),
         read("status", 120, (body) => giwaStatus(JSON.parse(body))),
         read("ko", 1800, (body) => giwaNotice(body, now)),
         read("en", 1800, (body) => giwaNotice(body, now)),
         read("btc", 1800, (body) => headlines(body, "btc", now)),
         read("eth", 1800, (body) => headlines(body, "eth", now)),
     ]);
-    return {market, mood, status, ko, en, btc, eth};
+    return {...metrics, status, ko, en, btc, eth};
 }
 
 export type Briefing = Awaited<ReturnType<typeof briefing>>;
 
-export async function briefingApi(url: URL, fetcher: Service["fetcher"], now: number, cache?: Promise<Cache>) {
-    const data = await briefing(url, fetcher, now, await cache?.catch(() => undefined));
+export async function briefingApi(
+    url: URL,
+    fetcher: Service["fetcher"],
+    now: number,
+    deps: MarketAccess & {cache?: Promise<Cache>},
+) {
+    const data = await briefing(url, fetcher, now, deps, await deps.cache?.catch(() => undefined));
     return Object.values(data).some(Boolean) ? json(data) : error("unavailable", 503);
 }

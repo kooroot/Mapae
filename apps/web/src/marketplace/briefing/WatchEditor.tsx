@@ -1,12 +1,14 @@
-import {Bell, CalendarClock, Check, Plus, Star} from "lucide-react";
-import {useMemo, useState, type ReactNode} from "react";
+import {Bell, CalendarClock, Check, Plus, X} from "lucide-react";
+import {useMemo, useRef, useState, type ReactNode} from "react";
 import {useLocale} from "../../lib/locale";
+import {ERROR_COPY} from "../copy";
 import type {Briefing} from "./api";
 import {dailyReport, localDay} from "./daily";
 import {Daily} from "./Inbox";
-import {Change, price, Source, Stamp} from "./presentation";
-import {SOURCES} from "./topics";
-import {MAX_WATCH, parseWatch, symbols, type Coin, type Watch} from "./watch";
+import {useMarketChoice} from "./MarketChoice";
+import {MarketCards, QuoteCells, QuoteHead} from "./presentation";
+import {PriceEvidence} from "./PriceEvidence";
+import {krwSymbols, MAX_WATCH, parseWatch, symbols, type Coin, type Watch} from "./watch";
 
 type Props = {
     data?: Briefing;
@@ -22,24 +24,38 @@ export function WatchEditor({data, initial, pending, next, save, preview, childr
     const {locale} = useLocale(),
         ko = locale === "ko";
     const [watch, setWatch] = useState(initial);
+    // Guest previews update initial on every edit. Keep rows in their starting order until the editor is reopened.
+    const [coinOrder] = useState(() => [...new Set([...initial.coins, ...symbols])]);
     const [limit, setLimit] = useState(String(watch.threshold));
-    const market = data?.market?.value;
+    const usdPeriod = useRef<"hour" | "day">("day");
+    const {choose} = useMarketChoice();
+    const krw = watch.period === "close";
+    const usdEnabled = data?.market !== undefined;
+    const alertsEnabled = krw ? data?.upbit !== undefined : usdEnabled;
+    const market = krw ? data?.upbit?.value : data?.market?.value;
+    const available = krw ? krwSymbols : symbols;
+    const allowKrw = watch.coins.every((s) => krwSymbols.includes(s));
     const zones = useMemo(
         () => [...new Set([initial.zone, "Asia/Seoul", "Australia/Brisbane", "UTC", ...Intl.supportedValuesOf("timeZone")])],
         [initial.zone],
     );
-    const order = useMemo(() => [...initial.coins, ...symbols.filter((c) => !initial.coins.includes(c))], []);
+    const order = coinOrder.filter((coin) => available.includes(coin));
     function update(patch: Partial<Watch>) {
         const draft = {...watch, ...patch};
         setWatch(draft);
         preview?.(draft);
+    }
+    function switchMarket(local: boolean) {
+        if (watch.period !== "close") usdPeriod.current = watch.period;
+        choose(local);
+        update({period: local ? "close" : usdPeriod.current});
     }
     function pick(coin: Coin) {
         const {coins} = watch;
         if (coins.includes(coin)) update({coins: coins.filter((c) => c !== coin)});
         else if (coins.length < MAX_WATCH) update({coins: [...coins, coin]});
     }
-    const valid = parseWatch(watch);
+    const valid = (alertsEnabled || (!krw && !watch.alerts)) && parseWatch(watch);
     const full = watch.coins.length >= MAX_WATCH;
     return (
         <form
@@ -51,10 +67,7 @@ export function WatchEditor({data, initial, pending, next, save, preview, childr
         >
             <div className="brief-pick">
                 <div className="brief-subhead">
-                    <h2>
-                        <Star size={18} />
-                        {ko ? "관심 코인" : "Watchlist"}
-                    </h2>
+                    <h2>{ko ? "코인 선택" : "Choose coins"}</h2>
                     <b>
                         {watch.coins.length} / {MAX_WATCH}
                     </b>
@@ -65,8 +78,8 @@ export function WatchEditor({data, initial, pending, next, save, preview, childr
                             ? "다른 코인을 고르려면 선택한 코인을 먼저 해제하세요."
                             : "Deselect a coin to add a different one."
                         : ko
-                          ? "20종 중 최대 8개를 선택하세요."
-                          : "Choose up to 8 of 20 coins."}
+                          ? `${available.length}종 중 최대 ${MAX_WATCH}개까지 선택할 수 있습니다.`
+                          : `Select up to ${MAX_WATCH} of ${available.length} coins.`}
                 </p>
                 <div className="brief-picks">
                     {watch.coins.map((coin) => (
@@ -77,17 +90,33 @@ export function WatchEditor({data, initial, pending, next, save, preview, childr
                             disabled={pending}
                             aria-label={ko ? coin + " 선택 해제" : "Remove " + coin}
                         >
-                            {coin} ×
+                            {coin} <X aria-hidden="true" size={14} />
                         </button>
                     ))}
-                    {!watch.coins.length && <span role="alert">{ko ? "한 개 이상 선택해 주세요." : "Select at least one coin."}</span>}
+                    {!watch.coins.length && (
+                        <span role="alert">{ko ? "한 개 이상 선택해 주세요." : "Select at least one coin."}</span>
+                    )}
                 </div>
-                <div className="brief-list-head">
-                    <span>{ko ? "코인" : "Coin"}</span>
-                    <span>USD</span>
-                    <span>1h</span>
-                    <span>24h</span>
-                </div>
+                {(data?.upbit !== undefined || krw) && (
+                    <>
+                        <MarketCards
+                            krw={krw}
+                            disabled={pending}
+                            allowKrw={allowKrw && data?.upbit !== undefined}
+                            allowUsd={usdEnabled}
+                            onChange={switchMarket}
+                        />
+                        {!allowKrw && (
+                            <p className="brief-help">
+                                {ko ? "LTC를 해제하면 업비트 원화를 선택할 수 있습니다." : "Remove LTC to select Upbit KRW."}
+                            </p>
+                        )}
+                        {krw && data?.upbit === undefined && (
+                            <p role="status">{ko ? "업비트 시세를 사용할 수 없습니다." : "Upbit is unavailable."}</p>
+                        )}
+                    </>
+                )}
+                <QuoteHead krw={krw} />
                 <div className="brief-coin-list" role="group" aria-label={ko ? "코인 선택" : "Select coins"}>
                     {order.map((coin) => {
                         const selected = watch.coins.includes(coin),
@@ -96,6 +125,8 @@ export function WatchEditor({data, initial, pending, next, save, preview, childr
                             <button
                                 type="button"
                                 className="brief-list-row"
+                                data-krw={krw}
+                                data-price={quote && "check" in quote ? quote.check.status : undefined}
                                 key={coin}
                                 aria-pressed={selected}
                                 disabled={pending || (!selected && full)}
@@ -105,18 +136,20 @@ export function WatchEditor({data, initial, pending, next, save, preview, childr
                                     {selected ? <Check aria-hidden="true" size={15} /> : <Plus aria-hidden="true" size={15} />}
                                     {coin}
                                 </strong>
-                                <span>{quote ? price(quote.usd) : "—"}</span>
-                                <Change value={quote?.hour} />
-                                <Change value={quote?.day} />
+                                <QuoteCells quote={quote ?? null} />
                             </button>
                         );
                     })}
                 </div>
-                <div className="brief-source">
-                    <Source href={SOURCES.market}>CoinLore</Source>
-                    {market && <Stamp at={market.at} time />}
-                </div>
-                {(!market || symbols.some((coin) => !market.coins[coin])) && (
+                {!krw && (
+                    <PriceEvidence
+                        quotes={order.flatMap((coin) => {
+                            const q = data?.market?.value.coins[coin];
+                            return q ? [{coin, ...q}] : [];
+                        })}
+                    />
+                )}
+                {(!market || available.some((coin) => !market.coins[coin])) && (
                     <p className="brief-help">
                         {ko
                             ? "시세를 확인할 수 없는 코인은 —로 표시하며 알림 계산에서 제외합니다."
@@ -133,7 +166,7 @@ export function WatchEditor({data, initial, pending, next, save, preview, childr
                             type="checkbox"
                             role="switch"
                             checked={watch.alerts}
-                            disabled={pending}
+                            disabled={pending || (!alertsEnabled && !watch.alerts)}
                             onChange={(e) => {
                                 if (
                                     !e.target.checked &&
@@ -145,24 +178,47 @@ export function WatchEditor({data, initial, pending, next, save, preview, childr
                             }}
                         />
                     </label>
-                    <p className="brief-help">
-                        {ko
-                            ? "5분마다 확인합니다. 변동률이 설정한 기준에 새로 도달할 때 알림을 보냅니다."
-                            : "Checked every 5 minutes. Alerts fire when a move crosses your threshold in either direction."}
-                    </p>
-                    {watch.alerts && (
+                    {alertsEnabled ? (
+                        <p className="brief-help">
+                            {krw
+                                ? ko
+                                    ? "업비트 원화 마켓의 전일 대비 변동률을 5분마다 확인합니다."
+                                    : "We check Upbit KRW against the previous close every 5 minutes."
+                                : ko
+                                  ? "CoinMarketCap 달러 변동률을 5분마다 확인합니다."
+                                  : "We check CoinMarketCap USD changes every 5 minutes."}
+                            {ko ? " 설정한 기준을 넘을 때 한 번 알려드립니다." : " We notify you once per threshold crossing."}
+                        </p>
+                    ) : (
+                        !krw && (
+                            <p className="brief-help" role="status">
+                                {!data
+                                    ? ko
+                                        ? "시세를 새로고침해 주세요."
+                                        : "Refresh prices to check availability."
+                                    : watch.alerts
+                                      ? ERROR_COPY.usd_alerts_unavailable[locale]
+                                      : ko
+                                        ? "현재 달러 시세 알림을 사용할 수 없습니다."
+                                        : "USD price alerts are unavailable."}
+                            </p>
+                        )
+                    )}
+                    {watch.alerts && alertsEnabled && (
                         <div className="brief-fields">
-                            <label>
-                                {ko ? "변동 기간" : "Change over"}
-                                <select
-                                    disabled={pending}
-                                    value={watch.period}
-                                    onChange={(e) => update({period: e.target.value as Watch["period"]})}
-                                >
-                                    <option value="hour">{ko ? "1시간" : "1 hour"}</option>
-                                    <option value="day">{ko ? "24시간" : "24 hours"}</option>
-                                </select>
-                            </label>
+                            {!krw && (
+                                <label>
+                                    {ko ? "변동 기간" : "Change over"}
+                                    <select
+                                        disabled={pending}
+                                        value={watch.period}
+                                        onChange={(e) => update({period: e.target.value as Watch["period"]})}
+                                    >
+                                        <option value="hour">{ko ? "1시간" : "1 hour"}</option>
+                                        <option value="day">{ko ? "24시간" : "24 hours"}</option>
+                                    </select>
+                                </label>
+                            )}
                             <label>
                                 {ko ? "변동률 (±%)" : "Threshold (±%)"}
                                 <input
@@ -228,7 +284,9 @@ export function WatchEditor({data, initial, pending, next, save, preview, childr
                                         disabled={pending}
                                         onChange={(e) => update({news: e.target.value as Watch["news"]})}
                                     >
-                                        <option value="all">{ko ? "관심 목록에 있는 BTC·ETH 소식" : "Followed BTC and ETH news"}</option>
+                                        <option value="all">
+                                            {ko ? "관심 목록에 있는 BTC·ETH 소식" : "Followed BTC and ETH news"}
+                                        </option>
                                         <option value="security">{ko ? "BTC·ETH 보안 이슈만" : "BTC and ETH security only"}</option>
                                         <option value="off">{ko ? "받지 않음" : "None"}</option>
                                     </select>
@@ -243,7 +301,7 @@ export function WatchEditor({data, initial, pending, next, save, preview, childr
                         </>
                     )}
                 </div>
-                {save ? (
+                {save && (
                     <>
                         <button className="mkt-action mkt-action-primary" type="submit" disabled={pending || !valid}>
                             {ko ? "관심 코인과 알림 저장" : "Save watchlist and alerts"}
@@ -260,12 +318,6 @@ export function WatchEditor({data, initial, pending, next, save, preview, childr
                             </p>
                         )}
                     </>
-                ) : (
-                    <p className="brief-notice">
-                        {ko
-                            ? "미리보기입니다. 위에서 로그인한 후 저장하면 브라우저를 닫아도 알림함에 쌓입니다."
-                            : "Preview only. Sign in above and save to receive inbox alerts while away."}
-                    </p>
                 )}
                 {children}
             </div>

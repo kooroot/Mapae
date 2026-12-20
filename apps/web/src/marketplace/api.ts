@@ -68,6 +68,8 @@ export type MarketplaceApiDependencies = {
     taskKey?: string;
     jobs?: {send(message: string | number): Promise<unknown>};
     rpcUrl?: string;
+    cmcKey?: string;
+    upbitDisplay?: boolean;
     defer?: (job: Promise<void>) => void;
     serviceToken?: string;
     ai?: MarketAI;
@@ -150,7 +152,9 @@ export async function marketplaceApi(request: Request, deps: MarketplaceApiDepen
             }
             if (target.name === "briefing") {
                 const {briefingApi} = await import("./briefing/api");
-                return await briefingApi(url, service.fetcher, now, deps.cache);
+                return await briefingApi(url, service.fetcher, now, {
+                    db: deps.db, cmcKey: deps.cmcKey, upbitDisplay: local || deps.upbitDisplay, development: local, cache: deps.cache,
+                });
             }
             return await browse(url, slug !== undefined ? `/s/${slug}` : `/marketplace/shops${after ? `?after=${after}` : ""}`, target.name, service, deps.cache);
         }
@@ -201,7 +205,7 @@ export async function marketplaceApi(request: Request, deps: MarketplaceApiDepen
         if (target.name === "watch") {
             if (!ip) return error("unavailable",503);
             const {watchApi} = await import("./briefing/watch-api");
-            return await watchApi(request,deps,owner,now);
+            return await watchApi(request, {...deps, development: local, upbitDisplay: local || deps.upbitDisplay}, owner, now);
         }
         if (target.name === "tasks") {
             if (!ip || !deps.db || !deps.taskKey) return error("unavailable",503);

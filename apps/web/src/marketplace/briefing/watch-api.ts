@@ -1,6 +1,7 @@
 import {body, error, json, limited, object} from "../../lib/siwe-session";
 import type {MarketplaceApiDependencies} from "../api";
 import {vault} from "../tasks/vault";
+import {usdEnabled} from "./metrics";
 import {deleteWatch, markRead, profileFor, readInbox, saveWatch} from "./store";
 import {parseWatch} from "./watch";
 
@@ -30,7 +31,8 @@ export async function watchApi(request: Request, deps: MarketplaceApiDependencie
     if (!(await deps.repo.rateLimit("market-brief-write:" + owner + ":" + minute, until, 12))) return limited(until, now);
     if (action === "save") {
         const watch = parseWatch(value.watch);
-        if (!watch) return invalid();
+        if (!watch || (watch.period === "close" && !deps.upbitDisplay)) return invalid();
+        if (watch.alerts && watch.period !== "close" && !usdEnabled(deps)) return error("usd_alerts_unavailable", 503);
         if (!(await saveWatch(db, key, owner, watch, revision, now))) return stale();
         return json(await readInbox(db, key, owner, now, Number.MAX_SAFE_INTEGER));
     }

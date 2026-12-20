@@ -36,7 +36,8 @@ export async function checkPasskeys(local) {
             if (path === "/api/marketplace/briefing")
                 return route.fulfill({
                     json: {
-                        market: {checked: Date.now(), value: {at: Date.now(), coins: {SOL: {usd: 100, hour: 1, day: 2}}}},
+                        upbit: {checked: Date.now(), value: {at: Date.now(), coins: {SOL: {at: Date.now(), krw: 81000, close: 0.3}}}},
+                        market: {checked: Date.now(), value: {at: Date.now(), coins: {SOL: {at: Date.now(), usd: 100, hour: 1, day: 2, check: {status: "unavailable"}}}}},
                         mood: null,
                         status: null,
                         ko: null,
@@ -103,11 +104,23 @@ export async function checkPasskeys(local) {
         // Personal subscriptions can be changed with a passkey without granting a spending capability.
         await page.goto(origin + "/ko#briefing/watch");
         await page.locator(".brief-watch").waitFor();
+        const krw = page.getByRole("radio", {name: "업비트 KRW"});
+        const usd = page.getByRole("radio", {name: "글로벌 USD"});
+        assert.equal(await krw.isChecked(), true);
+        await usd.click();
+        await page.getByRole("button", {name: /^LTC\b/}).click();
+        assert.equal(await krw.isDisabled(), true);
+        await page.getByRole("button", {name: "LTC 선택 해제"}).click();
+        assert.equal(await krw.isEnabled(), true);
         await page.getByRole("button", {name: /^SOL\b/}).click();
         await page.getByRole("switch", {name: "급등락 알림"}).check();
         await page.getByRole("switch", {name: "매일 브리핑"}).check();
         await page.getByRole("spinbutton").fill("2.5");
         await page.locator(".brief-fields select").nth(0).selectOption("hour");
+        await krw.click();
+        assert.match(await page.locator(".brief-coin-list").getByRole("button", {name: /^SOL\b/}).innerText(), /₩81,000/);
+        await usd.click();
+        assert.equal(await page.locator(".brief-fields select").nth(0).inputValue(), "hour");
         await page.locator(".brief-fields select").nth(1).selectOption("Asia/Seoul");
         await page.locator('.brief-fields input[type="time"]').fill("07:35");
         await page.locator(".brief-preview summary").click();
@@ -130,9 +143,17 @@ export async function checkPasskeys(local) {
         await page.reload();
         await page.getByRole("button", {name: "SOL 선택 해제"}).waitFor();
         assert.equal(await page.getByRole("spinbutton").inputValue(), "2.5");
-        await page.locator('.brief-tabs a[href="#briefing/inbox"]').click();
+        await page.locator(".brief-back").click();
+        await page.locator(".brief-coins").waitFor();
+        assert.equal(await krw.isChecked(), true);
+        await page.locator(".brief-watch-link").click();
+        await page.getByRole("button", {name: "SOL 선택 해제"}).waitFor();
+        assert.equal(await usd.isChecked(), true);
+        assert.equal(await page.locator(".brief-fields select").first().inputValue(), "hour");
+        assert.equal((await call("watch", {action: "list"})).data.profile.revision, inbox.profile.revision);
+        await page.locator('.mkt-header a[href="#briefing/inbox"]').click();
         await page.locator(".brief-empty").getByText("아직 도착한 알림이 없습니다.").waitFor();
-        await page.locator('.brief-tabs a[href="#briefing/watch"]').click();
+        await page.locator('.brief-top a[href="#briefing/watch"]').click();
         await page.getByRole("button", {name: "관심 코인과 알림 내역 삭제"}).click();
         await page.getByRole("button", {name: "모두 삭제", exact: true}).click();
         await page.getByText("관심 코인과 알림 내역을 삭제했습니다.").waitFor();

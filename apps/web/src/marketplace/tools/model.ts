@@ -3,7 +3,8 @@ import {isAddress, isHash, zeroAddress} from "viem";
 import {parsePublicOrigin} from "@mapae/shared/marketplace";
 import {sensitiveInput} from "../agent";
 import {validZone} from "../briefing/watch";
-import {catalog, chainSteps, isAI, isTool, languages, limit, type Tool} from "./catalog";
+import {productRef} from "../checkout";
+import {catalog, chainSteps, isAI, isReview, isTool, languages, limit, type Tool} from "./catalog";
 
 const clean = (max: number) =>
     z
@@ -15,14 +16,16 @@ const name = clean(56)
     .min(1)
     .refine((s) => !sensitiveInput(s), "sensitive")
     .regex(/^[^\r\n]+$/);
-export const recipeSchema = z.strictObject({
-    name,
-    tool: z.custom<Tool>(isTool),
-    locale: z.enum(["ko", "en"]),
-    target: z.enum(Object.keys(languages) as (keyof typeof languages)[]),
-    steps: z.array(z.enum(chainSteps)).max(limit.steps),
-    instruction: clean(600).refine((s) => !sensitiveInput(s), "sensitive"),
-});
+export const recipeSchema = z
+    .strictObject({
+        name,
+        tool: z.custom<Tool>(isTool),
+        locale: z.enum(["ko", "en"]),
+        target: z.enum(Object.keys(languages) as (keyof typeof languages)[]),
+        steps: z.array(z.enum(chainSteps)).max(limit.steps),
+        instruction: clean(600).refine((s) => !sensitiveInput(s), "sensitive"),
+    })
+    .refine((r) => !isReview(r.tool) || (!r.steps.length && !r.instruction), "invalid_request");
 export type Recipe = z.infer<typeof recipeSchema>;
 
 // A recipe deliberately has no input, schedule, owner or execution flags.
@@ -39,8 +42,12 @@ export const scheduleSchema = z.strictObject({
     push: z.boolean(),
 });
 export type Schedule = z.infer<typeof scheduleSchema>;
+export function listingRef(value: string) {
+    const parts = value.split("/");
+    return parts.length === 2 ? productRef({slug: parts[0], key: parts[1]}) : null;
+}
 export const planSchema = recipeSchema
-    .extend({
+    .safeExtend({
         inputs: z.array(clean(limit.text).min(1)).max(limit.sources),
         focus: clean(120).regex(/^[^\r\n]+$|^$/),
     })
@@ -52,9 +59,21 @@ export const planSchema = recipeSchema
             problem("sensitive");
         const n = v.inputs.length;
         const first = v.inputs[0] ?? "";
-        const min = type === "account" ? 0 : type === "pair" || ["competitors", "products", "trends"].includes(v.tool) ? 2 : 1;
-        if (n < min || n > (type === "sources" || (type === "page" && catalog[v.tool].group === "web") ? limit.sources : min))
-            problem("count");
+        const min =
+            type === "account" || type === "listing"
+                ? 0
+                : type === "pair" || ["competitors", "products", "trends"].includes(v.tool)
+                  ? 2
+                  : 1;
+        const max =
+            type === "listing"
+                ? 1
+                : type === "sources" || (type === "page" && catalog[v.tool].group === "web")
+                  ? limit.sources
+                  : min;
+        if (n < min || n > max) problem("count");
+        if (type === "listing" && ((n && !listingRef(first)) || !["app", "node"].includes(v.focus))) problem("invalid_request");
+        if (v.tool === "orders" && v.focus) problem("invalid_request");
         if (type === "sources" || type === "page") {
             const all = v.inputs.map(publicUrl);
             if (all.includes(null) || new Set(all).size !== n) problem("url");
@@ -98,8 +117,25 @@ export class ToolError extends Error {
     }
 }
 export const failureOf = (e: unknown): Failure => (e instanceof ToolError ? e.code : "offline");
-export type Output = {title: string; text: string; markdown?: true; table?: string[][]; links?: {title: string; url: string}[]};
-export type Result = {at: number; outputs: Output[]; change: "initial" | "changed" | "same"; ai: boolean};
+export type Output = {
+    title: string;
+    text: string;
+    markdown?: true;
+    table?: string[][];
+    links?: {title: string; url: string}[];
+    attentionRows?: number[];
+    rowSummary?: string[];
+    verdict?: "clear" | "review" | "unknown";
+    summary?: string;
+    advice?: string;
+};
+export type Result = {
+    at: number;
+    outputs: Output[];
+    change: "initial" | "changed" | "same";
+    ai: boolean;
+    review?: "orders" | "giwa";
+};
 export type SavedAgent = {
     id: string;
     revision: string;
@@ -112,8 +148,9 @@ export type SavedAgent = {
 };
 export type Run = {id: number; agent: string; at: number; changed: boolean; unread: boolean; failure: Failure | null};
 export type Library = {agents: SavedAgent[]; runs: Run[]; more: boolean};
-export type Snapshot = {id: string; lines: string[]; digest: string};
-export type Sample = {output: Output; lines: string[]; id: string};
+type Observation = {id: string; lines: string[]; checked?: number; unavailable?: true; listedPrice?: string};
+export type Snapshot = Observation & {digest: string};
+export type Sample = Observation & {output: Output};
 
 export function publicUrl(value: string) {
     if (value.length > 1024 || /[\s\\#\x00-\x1f\x7f]/.test(value) || /%(?:0[0-9a-f]|1[0-9a-f]|7f|5c)/i.test(value)) return null;

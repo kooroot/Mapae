@@ -1,7 +1,7 @@
 import {fromRequest} from "./draft";
 import {
     Activity,
-    ArrowRight,
+    ChevronRight,
     ArrowUpRight,
     BellRing,
     Blocks,
@@ -27,7 +27,7 @@ import {
     ScanSearch,
     Search,
     ShoppingBag,
-    Sparkles,
+    MessagesSquare,
     SquareCode,
     Table2,
     Telescope,
@@ -41,11 +41,12 @@ import {
 import {useState} from "react";
 import {useLocale} from "../../lib/locale";
 import {Account} from "../Account";
-import {catalog, groups, isTool, label, tools, type Group, type Tool} from "./catalog";
+import {catalog, groups, isTool, isReview, label, tools, type Group, type Tool} from "./catalog";
 import {Editor} from "./Editor";
 import {Agents} from "./Library";
 import {Path} from "./Recipe";
 import {fromFragment, starters} from "./templates";
+import {ReviewDialog} from "./ReviewDialog";
 import {uuid} from "./model";
 import "./tools.css";
 
@@ -73,6 +74,7 @@ const art: Record<Tool, LucideIcon> = {
     receipt: ReceiptText,
     table: Table2,
     translation: Languages,
+    giwa: Blocks,
     api: SquareCode,
     uptime: Globe2,
     releases: Layers3,
@@ -83,8 +85,9 @@ const art: Record<Tool, LucideIcon> = {
     assets: Activity,
     outliers: BellRing,
     costs: ReceiptText,
+    orders: BookOpenCheck,
     blog: PenLine,
-    social: Sparkles,
+    social: MessagesSquare,
     description: ClipboardList,
     newsletter: Mail,
     localize: Languages,
@@ -96,61 +99,33 @@ function Directory({ko}: {ko: boolean}) {
     const t = ko ? 0 : 1;
     const lang = ko ? "ko" : "en";
     const terms = query.toLowerCase().trim().split(/\s+/);
-    const hits = tools.filter((key) => {
-        const def = catalog[key];
-        const text = [key, ...def.title, ...def.hint, ...groups[def.group]].join(" ").toLowerCase();
-        return (active === "all" || def.group === active) && terms.every((q) => text.includes(q));
-    });
+    const hits = tools
+        .filter((key) => {
+            const def = catalog[key];
+            const text = [key, ...def.title, ...def.hint, ...groups[def.group]].join(" ").toLowerCase();
+            return (active === "all" || def.group === active) && terms.every((q) => text.includes(q));
+        })
+        .sort((a, b) => Number(isReview(b)) - Number(isReview(a)));
     return (
         <>
             <div className="kit-intro">
-                <div>
-                    <h1>{ko ? "AI 도구함" : "AI tools"}</h1>
-                    <p className="kit-lead">
-                        {ko
-                            ? "필요한 도구를 바로 실행하고, 반복할 일은 에이전트에 맡기세요."
-                            : "Run a tool now or save an agent for recurring work."}
-                    </p>
-                    <div className="kit-search">
-                        <Search size={19} />
-                        <input
-                            type="search"
-                            value={query}
-                            maxLength={80}
-                            onChange={(e) => search(e.target.value)}
-                            aria-label={ko ? "도구 검색" : "Search tools"}
-                            placeholder={ko ? "가격, 영수증, 지갑 등 30개 도구 검색" : "Search 30 tools by task, source or keyword"}
-                        />
-                        {query && (
-                            <button type="button" aria-label={ko ? "검색 지우기" : "Clear search"} onClick={() => search("")}>
-                                <X size={16} />
-                            </button>
-                        )}
-                    </div>
+                <h1>{ko ? "도구함" : "Tools"}</h1>
+                <div className="kit-search">
+                    <Search size={19} />
+                    <input
+                        type="search"
+                        value={query}
+                        maxLength={80}
+                        onChange={(e) => search(e.target.value)}
+                        aria-label={ko ? "도구 검색" : "Search tools"}
+                        placeholder={ko ? "도구 검색" : "Search tools"}
+                    />
+                    {query && (
+                        <button type="button" aria-label={ko ? "검색 지우기" : "Clear search"} onClick={() => search("")}>
+                            <X size={16} />
+                        </button>
+                    )}
                 </div>
-                <a className="kit-feature" href="#tools/templates/0">
-                    <div className="kit-line">
-                        <strong>{ko ? "추천 템플릿" : "Featured template"}</strong>
-                        <ArrowUpRight size={20} />
-                    </div>
-                    <h2>{ko ? "경쟁사 페이지에서 달라진 점만 받아보기" : "Track what changes on competitor sites"}</h2>
-                    <div className="kit-flow">
-                        <span>
-                            <Globe2 />
-                            {ko ? "웹 수집" : "Web"}
-                        </span>
-                        <ArrowRight />
-                        <span>
-                            <FileDiff />
-                            {ko ? "비교" : "Diff"}
-                        </span>
-                        <ArrowRight />
-                        <span>
-                            <BookOpenCheck />
-                            {ko ? "요약" : "Digest"}
-                        </span>
-                    </div>
-                </a>
             </div>
             <div className="kit-directory">
                 <aside aria-label={ko ? "분야" : "Categories"}>
@@ -165,13 +140,28 @@ function Directory({ko}: {ko: boolean}) {
                             <button type="button" aria-pressed={active === k} onClick={() => set(k)} key={k}>
                                 <Icon size={17} />
                                 {groups[k][t]}
-                                <small>{active === k ? <Check size={14} /> : 5}</small>
+                                <small>
+                                    {active === k ? <Check size={14} /> : tools.filter((tool) => catalog[tool].group === k).length}
+                                </small>
                             </button>
                         );
                     })}
                 </aside>
                 <section className="kit-index">
                     <div className="kit-line">
+                        <select
+                            className="kit-category"
+                            aria-label={ko ? "분야" : "Categories"}
+                            value={active}
+                            onChange={(event) => set(event.target.value as Group | "all")}
+                        >
+                            <option value="all">{ko ? "전체 도구" : "All tools"}</option>
+                            {categories.map((item) => (
+                                <option key={item} value={item}>
+                                    {groups[item][t]}
+                                </option>
+                            ))}
+                        </select>
                         <h2>{active === "all" ? (ko ? "전체 도구" : "All tools") : groups[active][t]}</h2>
                         <span aria-live="polite" className="kit-muted">
                             {hits.length}
@@ -185,13 +175,13 @@ function Directory({ko}: {ko: boolean}) {
                                 return (
                                     <a href={"#tools/" + k} key={k} data-group={catalog[k].group}>
                                         <span className="kit-icon">
-                                            <Icon size={22} />
+                                            <Icon size={20} />
                                         </span>
                                         <div>
                                             <h3>{label(k, lang)}</h3>
                                             <p>{catalog[k].hint[t]}</p>
                                         </div>
-                                        <ArrowUpRight size={16} />
+                                        <ChevronRight size={16} />
                                     </a>
                                 );
                             })}
@@ -257,7 +247,7 @@ export function Tools({fragment, request}: {fragment: string; request?: string})
             : route === "templates" && key && /^[0-5]$/.test(key)
               ? starters(locale)[Number(key)]
               : null;
-    const tool = seed?.tool ?? (isTool(route) && !key ? route : null);
+    const tool = seed?.tool ?? (isTool(route) && !key && !isReview(route) ? route : null);
     const prepared = request && tool ? fromRequest(tool, locale, request) : undefined;
     const invalid = (
         <div className="kit-empty">
@@ -267,10 +257,11 @@ export function Tools({fragment, request}: {fragment: string; request?: string})
             </a>
         </div>
     );
-    const auth = (route === "agents" && !key) || (route === "edit" && uuid.safeParse(key).success) || tool === "costs";
+    const privateTool = tool && catalog[tool].input === "account" ? tool : null;
+    const auth = (route === "agents" && !key) || (route === "edit" && uuid.safeParse(key).success) || privateTool;
     return (
         <div className="kit">
-            <nav className="kit-nav" aria-label={ko ? "AI 도구함" : "AI tools"}>
+            <nav className="kit-nav" aria-label={ko ? "도구함" : "Tools"}>
                 {tabs.map(([href, text], i) => (
                     <a key={href} href={href} aria-current={active === i ? "page" : undefined}>
                         {text}
@@ -283,13 +274,18 @@ export function Tools({fragment, request}: {fragment: string; request?: string})
                 <Directory ko={ko} />
             ) : fragment === "#tools/templates" ? (
                 <Templates ko={ko} />
+            ) : seed && isReview(seed.tool) ? (
+                <>
+                    <Directory ko={ko} />
+                    <ReviewDialog ko={ko} tool={seed.tool} shared={seed} close={() => location.replace("#tools")} />
+                </>
             ) : auth ? (
                 <Account
                     guest={
                         <div className="kit-empty">
-                            <h1>{tool === "costs" ? label("costs", locale) : ko ? "내 에이전트" : "My agents"}</h1>
+                            <h1>{privateTool ? label(privateTool, locale) : ko ? "내 에이전트" : "My agents"}</h1>
                             <p>
-                                {tool === "costs"
+                                {privateTool === "costs"
                                     ? ko
                                         ? "로그인한 계정에서 확정된 예약 결제 비용을 확인하세요."
                                         : "Sign in to see your settled scheduled payments."
@@ -304,11 +300,11 @@ export function Tools({fragment, request}: {fragment: string; request?: string})
                     }
                 >
                     {(user) =>
-                        tool === "costs" ? (
+                        privateTool ? (
                             <Editor
                                 key={user.owner}
                                 ko={ko}
-                                tool={tool}
+                                tool={privateTool}
                                 prepared={prepared}
                                 owner={user.owner}
                                 seed={seed ?? undefined}

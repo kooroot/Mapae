@@ -11,7 +11,7 @@ export function createPlan(tool: Tool, locale: Language): Plan {
         steps: [],
         instruction: "",
         inputs: [],
-        focus: tool === "outliers" ? "10" : "",
+        focus: tool === "outliers" ? "10" : tool === "giwa" ? "app" : "",
     };
 }
 export function defaults(): Schedule {

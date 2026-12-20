@@ -110,7 +110,16 @@ CREATE TABLE IF NOT EXISTS market_brief_rules (
 );
 CREATE INDEX IF NOT EXISTS market_brief_threshold ON market_brief_rules(coin,period,threshold,profile);
 
--- One common market baseline. A price check never updates every subscriber.
+-- Shared feed observations. next_at is the writer lease while a sample is in flight.
+CREATE TABLE IF NOT EXISTS market_brief_sources (
+    metric TEXT PRIMARY KEY CHECK (metric IN ('quotes','mood','week','upbit','upbitBTC','upbitETH')),
+    checked INTEGER NOT NULL,
+    next_at INTEGER NOT NULL,
+    retries INTEGER NOT NULL,
+    sample TEXT
+);
+
+-- Each publisher advances its own baseline inside the shared row.
 CREATE TABLE IF NOT EXISTS market_brief_baseline (
     id INTEGER PRIMARY KEY CHECK (id = 1),
     source_at INTEGER NOT NULL,

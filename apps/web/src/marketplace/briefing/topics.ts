@@ -6,14 +6,18 @@ export const SOURCES = {
     status: "https://status.giwa.io",
     ko: "https://docs.giwa.io/notices",
     en: "https://docs.giwa.io/notices/en",
-    market: "https://www.coinlore.com/",
-    sentiment: "https://alternative.me/crypto/fear-and-greed-index/",
+    upbit: "https://upbit.com/exchange?code=CRIX.UPBIT.KRW-",
+    trends: "https://www.upbit.com/trends",
+    market: "https://coinmarketcap.com/",
+    oracle: "https://docs.chain.link/data-feeds/price-feeds/addresses?network=optimism",
+    blocks: "https://optimistic.etherscan.io/block/",
+    sentiment: "https://coinmarketcap.com/charts/fear-and-greed-index/",
 };
 
 export const SENTIMENT = ["Extreme Fear", "Fear", "Neutral", "Greed", "Extreme Greed"] as const;
 export const STATUS = ["none", "minor", "major", "critical", "maintenance"] as const;
 export const NETWORK = ["operational", "degraded_performance", "partial_outage", "major_outage", "under_maintenance"] as const;
-export type Topic = "overview" | "giwa" | "btc" | "eth" | "market" | "security";
+export type Topic = "overview" | "giwa" | "btc" | "eth" | "market" | "trends" | "security";
 
 const names: Record<Coin, RegExp> = {
     BTC: /비트\s*코인(?!\s*캐시)|\bbitcoin(?!\s*cash)\b/i,
@@ -43,8 +47,15 @@ export function quoteCoins(request: string) {
     return symbols.filter(
         (symbol) =>
             names[symbol].test(text) ||
-            words.some((word) => word === symbol || (!["NEAR", "LINK", "DOT", "UNI"].includes(symbol) && word.toUpperCase() === symbol)),
+            words.some(
+                (word) => word === symbol || (!["NEAR", "LINK", "DOT", "UNI"].includes(symbol) && word.toUpperCase() === symbol),
+            ),
     );
+}
+
+export function priceCurrency(request: string) {
+    if (/업비트|원화|\b(?:upbit|krw)\b/i.test(request)) return "KRW";
+    if (/글로벌|달러|\b(?:usd|coinmarketcap|global)\b/i.test(request)) return "USD";
 }
 
 /** A fixed, public read. Never turn a product search, budget, or wallet request into this tool. */
@@ -61,14 +72,25 @@ export function briefingTopic(request: string): Topic | undefined {
     const eth = coins.includes("ETH");
     const giwa = /기와|\bgiwa(?![a-z])/.test(text);
     const sentiment = /공포\s*탐욕|공포\s*지수|fear (?:and|&) greed/.test(text);
-    const crypto = /크립토|가상\s*(?:자산|화폐)|암호\s*화폐|블록\s*체인|코인|\b(?:crypto(?:currency)?|blockchain)(?![a-z])/.test(text);
+    const crypto = /크립토|가상\s*(?:자산|화폐)|암호\s*화폐|블록\s*체인|코인|\b(?:crypto(?:currency)?|blockchain)(?![a-z])/.test(
+        text,
+    );
     const market = /시세|가격|시황|등락|얼마|현재가|시장|심리|price|market|sentiment|how much/.test(text);
     const news =
         /브리핑|공지|소식|뉴스|이슈|정보|업그레이드|하드포크|릴리스|장애|점검|업데이트|동향|brief|news|notice|issue|incident|outage|upgrade|release|update|headline/.test(
             text,
         );
     if (giwa && (news || /서비스 상태|기와 상태|giwa status/.test(text))) return btc || eth || crypto ? "overview" : "giwa";
-    if (sentiment || (market && (coins.length || crypto))) return news ? "overview" : "market";
+    if (
+        priceCurrency(text) === "KRW" &&
+        /동향|트렌드|거래\s*대금|상승률|하락률|순위|급등|급락|기간별|(?:7|30|90)\s*일\s*(?:등락|변동|상승|하락)|\b(?:trends?|rankings?|turnover|gainers?|losers?|market breadth|volume leaders|(?:7|30|90)[ -]?day (?:changes?|returns?))\b/.test(
+            text,
+        )
+    )
+        return "trends";
+    const venue = /업비트|\b(?:upbit|coinmarketcap)\b/.test(text);
+    if (sentiment || (market && (coins.length || crypto || venue)) || (coins.length && priceCurrency(text) && !news))
+        return news ? "overview" : "market";
     if (crypto && !btc && !eth && /보안|security/.test(text)) return "security";
     if (!news) return;
     if (btc !== eth) return btc ? "btc" : "eth";
@@ -77,7 +99,11 @@ export function briefingTopic(request: string): Topic | undefined {
 /** These requests only open a local view. A chat prompt can never change a subscription. */
 export function personalTopic(request: string) {
     const text = request.normalize("NFKC").trim().toLowerCase();
-    if (/0x[\da-f]{6}|구매|판매|추천|결제|상품|매수|매도|번역|상점|\b(?:buy|sell|pay|shop|order|translate|product|recommend)\b/.test(text))
+    if (
+        /0x[\da-f]{6}|구매|판매|추천|결제|상품|매수|매도|번역|상점|\b(?:buy|sell|pay|shop|order|translate|product|recommend)\b/.test(
+            text,
+        )
+    )
         return;
     if (/알림함|(?:crypto|briefing|my) inbox/.test(text)) return "inbox";
     if (
@@ -86,5 +112,6 @@ export function personalTopic(request: string) {
         )
     )
         return "watch";
-    if (/자금\s*(?:흐름|이동|분석)|온체인\s*(?:분석|송금|입출금)|(?:funds?|token|on.chain|cash)\s*flows?/.test(text)) return "flows";
+    if (/자금\s*(?:흐름|이동|분석)|온체인\s*(?:분석|송금|입출금)|(?:funds?|token|on.chain|cash)\s*flows?/.test(text))
+        return "flows";
 }

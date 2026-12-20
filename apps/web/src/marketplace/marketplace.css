@@ -10,10 +10,7 @@
     word-break: keep-all;
     overflow-wrap: anywhere;
 }
-.mkt-header, .mkt-secondary, .mkt-foot {width: min(100% - 96px, 1160px); margin-inline: auto}
-.mkt-header {display: flex; align-items: center; gap: 24px; min-height: 76px; border-bottom: 1px solid var(--hair)}
-.mkt-home {display: inline-flex; align-items: center; gap: 18px; min-height: 44px; color: inherit; text-decoration: none}
-.mkt-nav {display: flex; align-items: center; gap: 20px; margin-left: auto}
+.mkt-secondary, .mkt-foot {width: min(100% - 96px, 1160px); margin-inline: auto}
 .mkt-main {flex: 1}
 .mkt-secondary {padding: 64px 0 88px}
 .mkt-secondary {display: grid; grid-template-columns: minmax(0, 380px) minmax(0, 1fr); grid-template-rows: auto 1fr; grid-template-areas: "intro tabs" "howto tabs"; column-gap: 72px; align-items: start}
@@ -138,13 +135,11 @@
 .mkt-foot a:hover {color: var(--ink)}
 
 @media (max-width: 1100px) {
-    .mkt-header, .mkt-secondary, .mkt-foot {width: calc(100% - 64px)}
+    .mkt-secondary, .mkt-foot {width: calc(100% - 64px)}
     .mkt-secondary {grid-template-columns: minmax(0, 320px) minmax(0, 1fr); column-gap: 44px}
 }
 @media (max-width: 860px) {
-    .mkt-header, .mkt-secondary, .mkt-foot {width: min(100% - 48px, 620px)}
-    .mkt-header {min-height: 80px}
-    .mkt-nav {gap: 16px}
+    .mkt-secondary, .mkt-foot {width: min(100% - 48px, 620px)}
     .mkt-secondary {padding: 40px 0 56px}
     .mkt-secondary {grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; grid-template-areas: "intro" "tabs" "howto"; row-gap: 32px}
     .mkt-intro {padding-top: 0}
@@ -153,18 +148,14 @@
     .mkt-foot>span {flex-basis: 100%; margin-bottom: 4px}
 }
 @media (max-width: 480px) {
-    .mkt-header, .mkt-secondary, .mkt-foot {width: calc(100% - 40px)}
-    .mkt-header {min-height: 76px; gap: 12px}
-    .mkt-home {gap: 12px}
-    .mkt-home .lockup {gap: 8px}
-    .mkt-home .lockup img+img {height: 14px; width: auto}
+    .mkt-secondary, .mkt-foot {width: calc(100% - 40px)}
     .mkt-eyebrow {font-size: 9px}
     .mkt-panel {padding: 22px 18px}
     .mkt-card {padding: 16px}
     .mkt-item-head {flex-wrap: wrap}
 }
 @media (max-width: 360px) {
-    .mkt-header, .mkt-secondary, .mkt-foot {width: calc(100% - 32px)}
+    .mkt-secondary, .mkt-foot {width: calc(100% - 32px)}
 }
 @media (prefers-reduced-motion: reduce) {
     .mkt-page *, .mkt-page *::before, .mkt-page *::after {transition: none !important; animation: none !important}

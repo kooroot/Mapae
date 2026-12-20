@@ -327,14 +327,16 @@ to disk before broadcasting, so a restart finishes the same transaction.
 
 ### Marketplace
 
-The [AI market](https://marketplace.mapae.io) supports product search and eleven free tools for writing, GIWA data and the crypto briefing without a wallet.
+The [Market](https://marketplace.mapae.io) supports product search and eleven free tools for writing, GIWA data and the crypto briefing without a wallet.
+The header links to **Market**, **Tools** and **Briefing**. Open **More** for Shops, Tasks, Seller center and Developers. The bell opens your inbox.
 For shopping requests, Cloudflare Workers AI receives the question, part of the previous shopping question and up to 24 public product summaries.
-It returns catalog indexes. The browser reads prices from the listings. Translation, summaries, action items, email drafts and fact extraction send only the source text.
+It returns catalog indexes. The browser checks listed prices against the remaining budget. Choosing a result opens the payment terms. GIWA x402 payments require wallet approval and stay within the approved limits.
+Translation, summaries, action items, email drafts and fact extraction send only the source text.
 The marketplace Worker reads GIWA blocks, gas, accounts, receipts and transfers in the last 10,000 blocks.
 
 ### AI tools and personal agents
 
-[AI tools](https://marketplace.mapae.io/#tools) offers 30 tasks. Choose a [template](https://marketplace.mapae.io/#tools/templates) or ask in chat for a draft.
+[Tools](https://marketplace.mapae.io/#tools) covers 32 tasks. Choose a [template](https://marketplace.mapae.io/#tools/templates) or ask in chat for a draft.
 For example, ask “Check two websites for changes daily at 08:00 and summarize the differences.” Review the plan and enter one address per line.
 **Run now** previews the result. For ongoing comparisons, save the agent and use **Run and record** in [My agents](https://marketplace.mapae.io/#tools/agents) or wait for the first scheduled check.
 
@@ -343,9 +345,25 @@ For example, ask “Check two websites for changes daily at 08:00 and summarize 
 | [Web monitoring](https://marketplace.mapae.io/#tools/changes) | Prices, availability, announcements, page changes and jobs | Compare listed amounts, availability signals, text or links from up to five pages with the preceding observation. |
 | [AI research](https://marketplace.mapae.io/#tools/competitors) | Company profiles, competitor and product comparisons, news and trends | Supply public sources. The agent reads excerpts and links to each original. Comparisons and trends require at least two sources. |
 | [Documents](https://marketplace.mapae.io/#tools/pdf) | PDF analysis, document comparison, receipt analysis, tables and translation | Extract text locally, compare two versions or export a table as CSV. |
-| [Developer tools](https://marketplace.mapae.io/#tools/api) | API status, site availability, stable GitHub releases, response times and API pricing | Check public GET responses. Latency measures three requests from the Worker to the response headers. |
-| [GIWA on-chain](https://marketplace.mapae.io/#tools/wallet) | Balances, transactions, asset changes, spending alerts and agent costs | Use public GIWA Sepolia addresses or transaction hashes. Spending alerts flag individual outbound test token transfers at or above your threshold in the last 10,000 blocks. Agent costs count confirmed scheduled purchases started by your signed-in account in the last 30 days. |
+| [Developer tools](https://marketplace.mapae.io/#tools/api) | API status, site availability, stable GitHub releases, response times, API pricing and GIWA readiness | Check public GET responses. Latency measures three requests from the Worker to the response headers. |
+| [GIWA on-chain](https://marketplace.mapae.io/#tools/wallet) | Balances, transactions, asset changes, spending alerts, agent costs and scheduled order review | Use public GIWA Sepolia addresses or transaction hashes. Spending alerts flag individual outbound test token transfers at or above your threshold in the last 10,000 blocks. Agent costs count confirmed scheduled purchases started by your signed-in account in the last 30 days. |
 | [Content creation](https://marketplace.mapae.io/#tools/blog) | Blogs, social posts, listings, newsletters and localized copy | Draft text from supplied facts. Publishing and sending externally are separate actions. |
+
+**[GIWA readiness check](https://marketplace.mapae.io/#tools/giwa)** compares the latest Korean and English chain notices and looks up service status without a wallet.
+Choose app developer or node operator. If the network, schedule or node instructions cannot be corroborated, check the sources. A planned date does not establish activation.
+Optionally compare one published listing with an unsigned x402 response. Check items requiring additional inputs manually in Developer tools. A price can change since the last run and still match the current offer.
+
+**[Review scheduled orders](https://marketplace.mapae.io/#tools/orders)** reads up to ten recent payment steps started by the signed-in account in the last seven days.
+It checks the block hash at or below the GIWA Sepolia `safe` head, transaction success, delegation, payer, payee, token and amount. Multiple mUSDC transfers or uncertain settlement require manual review.
+Delivery reflects the stored response. A JSON confirmation is checked against the order’s own payment transaction.
+Use numbers for `network` and `transfers`, and strings for `tx`, `block`, `status`, `token` and `amountBaseUnits`. Express amounts in base units.
+Review free text and truncated responses manually. The tool never retries payment, refunds or requests redelivery.
+
+Choose **GIWA check** or **Order review** in the market. The dialog opens over the current page, at the bottom on mobile.
+Choose **Run check** or **Check orders** for a summary. Expand any item for evidence. **Export results** copies or downloads the full result, including rows hidden by filters.
+To repeat a check, choose **Save or schedule**, set a frequency and time, then select **Save schedule**.
+Both checks use fixed rules and disable AI follow-up steps. The first recorded run sets a baseline. Scheduled notifications cover changes only.
+When a public source becomes unavailable, the last successful reading is retained for comparison on recovery.
 
 Use the final public HTTPS URL of a static page that permits automated reads. Remove credentials and tracking parameters.
 Pages requiring redirects, sign-in or client-side rendering and large responses may be unavailable. Checks may miss changes between observations.
@@ -368,19 +386,23 @@ The recipient supplies their own data and explicitly runs or saves the agent.
 
 ### Crypto briefing
 
-The [crypto briefing](https://marketplace.mapae.io/#briefing) shows [GIWA status](https://status.giwa.io) and [notices](https://docs.giwa.io/notices/en),
-BTC and ETH quotes in USD with 24-hour changes from [CoinLore](https://www.coinlore.com/) and the Fear & Greed Index from [Alternative.me](https://alternative.me/crypto/fear-and-greed-index/).
+The [crypto briefing](https://marketplace.mapae.io/#briefing) shows [GIWA status](https://status.giwa.io) and [notices](https://docs.giwa.io/notices/en).
+Where enabled, [Upbit KRW](https://docs.upbit.com/kr/reference/list-quote-tickers) opens first with the latest trades and changes since the previous close at 09:00 KST.
+[CoinMarketCap](https://coinmarketcap.com/) supplies global USD quotes and the [Fear & Greed Index](https://coinmarketcap.com/charts/fear-and-greed-index/).
+Mapae compares USD prices with [Chainlink on OP Mainnet](https://docs.chain.link/data-feeds/price-feeds/addresses?network=optimism). A match requires a gap of 1% or less between quotes no older than 15 minutes and no more than five minutes apart.
+Open the comparison to see observation times and the OP block. KRW trades are shown independently.
 Headlines link to the original [Bitcoin Core](https://bitcoincore.org/) and [Ethereum Foundation](https://blog.ethereum.org/) announcements.
 Ask for “GIWA notices”, “Bitcoin prices” or “blockchain news” in chat. Reading the briefing requires no payment or model call.
-The optional translation button on the Korean page sends only the selected headline to the translation tool.
-Quotes and status are cached for up to two minutes, index values and announcements for up to 30 minutes.
+Open **Watchlist** beside the title to set alerts. The GIWA section links to **GIWA check** and **Fund flows**.
+The optional translation button on the Korean page sends only the selected headline to Cloudflare AI.
+Upbit prices refresh every minute, USD quotes every five minutes, GIWA status every two minutes, and the index and announcements every 30 minutes. The chart shows seven daily UTC readings.
 Quotes, index values and headlines carry their source dates. Service status shows when it was checked. Unavailable sources are marked separately.
 
-The [watchlist](https://marketplace.mapae.io/#briefing/watch) covers 20 coins. Select up to eight and preview the report without signing in.
+The [watchlist](https://marketplace.mapae.io/#briefing/watch) covers 19 KRW pairs and 20 USD quotes, including LTC in USD only. Select up to eight and preview the report without signing in.
 Use your wallet for the first sign-in. A registered passkey also lets you save changes.
-Price alerts check the one-hour or 24-hour change every five minutes. With a 5% threshold, a move from +4% to +5% triggers an alert.
+Alerts check the Upbit change since close or the one-hour or 24-hour USD change every five minutes. With a 5% threshold, a move from +4% to +5% triggers an alert.
 A further move to +6% does not repeat it. A reversal to −5% triggers a downward alert.
-Alerts need two recent observations. Brief moves between checks and changes during a data outage can be missed.
+Alerts require two recent observations from the same source and, for KRW, the same trading day. USD differences above 1% suspend alerts for the affected quote. Brief moves between checks and changes during a data outage can be missed.
 
 Enable daily delivery to get prices, changes, sentiment, GIWA status and notices at a chosen time. The initial setting is 08:00 in your device’s time zone.
 Add announcements for BTC and ETH on your list, choose security updates from both networks or turn off extra headlines.
@@ -393,8 +415,8 @@ It excludes gas and internal transfers. Enter a public address for separate tUSD
 
 ### Checkout and scheduled purchases
 
-The instant purchase budget starts at 1 tUSDC per visit and resets on reload. Review the item, price and recipient,
-then approve each purchase in your wallet. The Worker checks the live listing before requesting the 402 offer
+The instant purchase budget starts at 1 tUSDC per visit and resets on reload. A product or its shared link opens the payment dialog with the seller, item, amount and remaining budget. Expand **Recipient** for full addresses.
+Edit the budget yourself if needed. Connect your wallet and approve each payment separately. The Worker checks the live listing before requesting the 402 offer
 and again before passing on the signed payment. An offer must match the listed price and payee.
 The browser generates a one-use agent key with a five-minute grant restricted to that recipient
 and a lifetime cap equal to the item price.

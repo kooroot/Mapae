@@ -1,11 +1,11 @@
 export const ASSISTANT_COPY = {
     ko: {
-        heading: "어떤 일을 맡길까요?", intro: "마패 AI가 필요한 서비스를 찾고, 결제 전에는 금액과 판매자를 알려드려요.",
+        heading: "상품과 도구 찾기",
         tools: {ask: "예산 안에서 추천", translate: "한영 번역", summarize: "핵심 요약", network: "GIWA 현황", actions: "할 일 정리", email: "이메일 작성", extract: "주요 정보 추출"},
         placeholders: {ask: "예산 안에서 살 수 있는 상품을 비교해 줘", translate: "영어나 한국어로 번역할 글을 입력하세요", summarize: "핵심 내용을 정리할 글을 붙여 넣으세요", actions: "회의록이나 업무 메모를 붙여 넣으세요", email: "메일을 받을 상대와 전달할 내용을 적으세요", extract: "날짜와 수량, 금액을 찾을 글을 붙여 넣으세요"},
         input: "에이전트에게 요청", send: "요청 보내기", clear: "대화 지우기", cancel: "요청 취소", newTool: "도구 선택 해제", busy: "요청을 확인하고 있어요…",
         cap: "예산", spent: "사용", left: "남은 예산", topUp: "예산을 늘리려면 금액을 직접 수정하세요.",
-        privacy: "상품 검색과 글쓰기 요청은 Cloudflare AI로 전송돼요. 개인 정보나 지갑 복구 문구는 입력하지 마세요.",
+        privacy: "검색·글쓰기 요청은 Cloudflare AI에 전송됩니다. 개인정보와 지갑 복구 문구는 제외하세요.",
         limit: "예산은 소수점 여섯 자리까지 입력할 수 있어요. 무료 도구만 쓰려면 0을 입력하세요.",
         tooSmall: "이미 사용한 금액보다 낮게 설정할 수 없어요.", invalid: "민감한 정보나 올바르지 않은 문자가 포함됐어요. 내용을 확인해 주세요.",
         limited: "AI 이용 한도에 도달했어요. 마켓 검색과 GIWA 조회는 계속 이용할 수 있어요.",
@@ -17,7 +17,7 @@ export const ASSISTANT_COPY = {
         label: "마패 AI", textNote: "AI가 생성한 내용이에요. 중요한 내용은 원문과 대조하세요.", characters: "자", free: "무료",
     },
     en: {
-        heading: "What can I help you with?", intro: "Mapae AI finds services and shows you the seller and price before you pay.",
+        heading: "Find a product or tool",
         tools: {ask: "Within my budget", translate: "Translate", summarize: "Summarize", network: "GIWA status", actions: "Action items", email: "Draft email", extract: "Extract facts"},
         placeholders: {ask: "Compare what I can buy within my budget", translate: "Enter text to translate between English and Korean", summarize: "Paste a passage to summarize", actions: "Paste your meeting notes", email: "Describe your recipient and the points to include", extract: "Paste a document to extract dates, amounts and names"},
         input: "Message your agent", send: "Send request", clear: "Clear chat", cancel: "Cancel request", newTool: "Clear selected tool", busy: "Working on your request…",

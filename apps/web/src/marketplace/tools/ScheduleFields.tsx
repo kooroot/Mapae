@@ -4,7 +4,17 @@ import {nextCheck} from "./time";
 import {when} from "./Report";
 import {validZone} from "../briefing/watch";
 
-export function Schedule({ko, schedule: s, change}: {ko: boolean; schedule: Settings; change: (v: Partial<Settings>) => void}) {
+export function Schedule({
+    ko,
+    schedule: s,
+    change,
+    changesOnly,
+}: {
+    ko: boolean;
+    schedule: Settings;
+    change: (v: Partial<Settings>) => void;
+    changesOnly?: boolean;
+}) {
     const id = useId();
     const next = validZone(s.zone) && /^\d\d:\d\d$/.test(s.time) ? nextCheck(s, Date.now()) : null;
     return (
@@ -71,33 +81,45 @@ export function Schedule({ko, schedule: s, change}: {ko: boolean; schedule: Sett
                             </datalist>
                         </label>
                     </div>
-                    <label className="kit-field">
-                        {ko ? "알림 조건" : "Notify me"}
-                        <select value={s.notify} onChange={(e) => change({notify: e.target.value as Settings["notify"]})}>
-                            <option value="changed">{ko ? "변경이 있을 때만" : "Only when changed"}</option>
-                            <option value="always">{ko ? "매 실행 후" : "After each run"}</option>
-                        </select>
-                    </label>
-                    {s.notify === "changed" && (
+                    {!changesOnly && (
+                        <label className="kit-field">
+                            {ko ? "알림 조건" : "Notify me"}
+                            <select value={s.notify} onChange={(e) => change({notify: e.target.value as Settings["notify"]})}>
+                                <option value="changed">{ko ? "변경이 있을 때만" : "Only when changed"}</option>
+                                <option value="always">{ko ? "매 실행 후" : "After each run"}</option>
+                            </select>
+                        </label>
+                    )}
+                    {changesOnly ? (
                         <p className="kit-muted">
                             {ko
-                                ? "첫 실행은 비교 기준으로 저장해요. 변화가 없으면 후속 AI 단계를 건너뛰어요."
-                                : "The first run sets the baseline. Unchanged data skips further AI work."}
+                                ? "첫 실행 이후 변경이나 조회 실패·복구가 있을 때만 알립니다."
+                                : "The first run sets a baseline. You’ll be notified of changes, outages and recovery."}
                         </p>
+                    ) : (
+                        s.notify === "changed" && (
+                            <p className="kit-muted">
+                                {ko
+                                    ? "첫 실행은 비교 기준으로 저장해요. 변화가 없으면 후속 AI 단계를 건너뛰어요."
+                                    : "The first run sets the baseline. Unchanged data skips further AI work."}
+                            </p>
+                        )
                     )}
                     <label className="kit-check">
                         <input type="checkbox" checked={s.push} onChange={(e) => change({push: e.target.checked})} />
                         {ko ? "브리핑 알림함과 연결한 기기에도 알리기" : "Also notify my briefing inbox and linked device"}
                     </label>
-                    <p className="kit-muted">
-                        {ko
-                            ? "기본 알림은 내 에이전트에 쌓여요. 추가 알림은 "
-                            : "New reports appear in My agents. Additional notifications require "}
-                        <a href="#briefing/watch" target="_blank" rel="noopener">
-                            {ko ? "브리핑 설정" : "Briefing settings"}
-                        </a>
-                        {ko ? "을 저장하고 푸시를 켜야 기기에서 받을 수 있어요." : " and push permission on this device."}
-                    </p>
+                    {(!changesOnly || s.push) && (
+                        <p className="kit-muted">
+                            {ko
+                                ? "기본 알림은 내 에이전트에서 확인하세요. 기기 알림은 "
+                                : "New reports appear in My agents. Additional notifications require "}
+                            <a href="#briefing/watch" target="_blank" rel="noopener">
+                                {ko ? "브리핑 설정" : "Briefing settings"}
+                            </a>
+                            {ko ? "에서 푸시를 켜야 받을 수 있습니다." : " and push permission on this device."}
+                        </p>
+                    )}
                     {next ? (
                         <p className="kit-next">
                             {ko ? "첫 예약" : "First run"} · {when(next, ko, s.zone)} · {s.zone}

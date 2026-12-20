@@ -43,8 +43,8 @@ async function setup(state: ReturnType<typeof marketTestDb>) {
     await saveWatch(db, key, "one", {...defaults("UTC"), alerts: true}, null, now - 10);
     const profile = (await profileFor(db, "one"))!;
     expect(await linkDevice(db, key, profile, {subscription, locale: "ko"})).toBe(true);
-    await recordPrices(db, {at: now - 1, coins: {BTC: {usd: 100, day: 4, hour: 1}}}, now);
-    await recordPrices(db, {at: now, coins: {BTC: {usd: 101, day: 5, hour: 1}}}, now);
+    await recordPrices(db, {at: now - 1, coins: {BTC: {at: now - 1, check: {status: "unavailable"}, usd: 100, day: 4, hour: 1}}}, now);
+    await recordPrices(db, {at: now, coins: {BTC: {at: now, check: {status: "unavailable"}, usd: 101, day: 5, hour: 1}}}, now);
     const page = await readInbox(db, key, "one", now, Number.MAX_SAFE_INTEGER);
     return {db, key, profile, receiver, subscription, device: page.profile!.device!, message: page.messages[0]!};
 }
@@ -104,7 +104,7 @@ test("encrypted push contains only the alert preview, is claimed once and cannot
     expect(request.headers.get("content-encoding")).toBe("aes128gcm");
     expect(request.headers.get("ttl")).toBe("900");
     const contents = decode(Buffer.from(await request.arrayBuffer()), receiver, subscription.keys.auth);
-    expect(contents).toEqual({kind: "swing", locale: "ko", coin: "BTC", period: "day", change: 5, tag: request.headers.get("topic")});
+    expect(contents).toEqual({kind: "swing", locale: "ko", source: "CoinMarketCap", coin: "BTC", period: "day", change: 5, tag: request.headers.get("topic")});
     expect(contents.tag).toMatch(/^[a-f0-9]{24}$/);
 });
 

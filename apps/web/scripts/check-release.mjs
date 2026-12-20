@@ -47,6 +47,7 @@ async function preview(config, state, site) {
     const args = ["dev", "--config", config, "--local", "--ip", "127.0.0.1", "--port", "0", "--inspector-port", "0", "--persist-to", state];
     if (site === "marketplace") args.push("--host", "marketplace.mapae.io", "--upstream-protocol", "https",
         "--var", "MARKET_TASK_KEY:" + "01".repeat(32),
+        "--var", "CMC_PRO_API_KEY:local-briefing-fixture",
         "--var", "GIWA_SEPOLIA_RPC_URL:http://127.0.0.1:" + rpc.address().port);
     const child = spawn(wrangler, args, {cwd: temp, env, detached: true, stdio: ["ignore", "pipe", "pipe"]});
     workers.add(child);

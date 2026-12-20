@@ -26,6 +26,9 @@ export function TasksPage({draft}: {draft?: Draft}) {
                         MAPAE · GIWA SEPOLIA
                     </p>
                     <h1>{ko ? "작업 관리" : "Tasks"}</h1>
+                    <a className="mkt-text-button" href="#tools/orders">
+                        {ko ? "최근 7일 예약 주문 검수" : "Review the last 7 days of orders"}
+                    </a>
                     <p>
                         {ko
                             ? "상품을 묶고 총예산을 정하세요. 한 번 실행하거나 정기적으로 구매할 수 있어요."

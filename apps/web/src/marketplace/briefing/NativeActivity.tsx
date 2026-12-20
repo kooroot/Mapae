@@ -6,7 +6,7 @@ import {shortAddress} from "../../lib/dial";
 import {useLocale} from "../../lib/locale";
 import {marketRequest} from "../client";
 import type {Activity as Sample} from "./activity";
-import {Source, Stamp} from "./presentation";
+import {Source, Stamp} from "./source-link";
 
 const amount = new Intl.NumberFormat("en-US", {maximumSignificantDigits: 6});
 export function Activity() {

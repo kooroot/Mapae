@@ -2,6 +2,7 @@ import {Dialog} from "@base-ui/react/dialog";
 import {useHydrated} from "@tanstack/react-router";
 import {ArrowRight, Check, LoaderCircle, Wallet, X} from "lucide-react";
 import {exportBrowserKey} from "../lib/browser-key-connector";
+import {MarketDialogHeader} from "./MarketDialog";
 import {WalletPickerOptions, type ExportState, type ExportStep} from "./BrowserKeyEntry";
 import {useEffect, useState} from "react";
 import {useConnect} from "wagmi";
@@ -22,6 +23,7 @@ import {useLocale} from "../lib/locale";
  */
 export function WalletPicker({reconnecting = false, context = "arcade", variant = "primary", browserKeyHref}: {reconnecting?: boolean; context?: "arcade" | "studio" | "faucet" | "marketplace"; variant?: "primary" | "secondary" | "header"; browserKeyHref?: string}) {
     const {locale} = useLocale(); const ko = locale === "ko";
+    const market = context === "marketplace";
     const hydrated = useHydrated();
     const {connectors, connectAsync, isPending} = useConnect();
     const [open, setOpen] = useState(false);
@@ -59,16 +61,18 @@ export function WalletPicker({reconnecting = false, context = "arcade", variant 
             {busy ? <LoaderCircle size={variant === "header" ? 17 : 19} className="mapae-spinner" /> : <Wallet size={variant === "header" ? 17 : 19} />}
             {busy ? ko ? "지갑 연결 확인 중…" : "Connecting…" : ko ? "지갑 연결" : "Connect wallet"}{variant !== "header" && <ArrowRight size={19} />}
         </Dialog.Trigger>
-        <Dialog.Portal className="arc-ui-theme"><Dialog.Backdrop className="mapae-dialog-backdrop" />
-            <Dialog.Popup className="arc-wallet-dialog">
+        <Dialog.Portal className={market ? undefined : "arc-ui-theme"}><Dialog.Backdrop className={market ? "mk-overlay" : "mapae-dialog-backdrop"} />
+            <Dialog.Popup className={market ? "mk-dialog mk-wallet" : "arc-wallet-dialog"}>
+                {market ? <MarketDialogHeader title={ko ? "지갑 선택" : "Choose wallet"} /> : <>
                 <div className="arc-wallet-dialog-top"><span>MAPAE {context.toUpperCase()}</span><Dialog.Close aria-label={ko ? "닫기" : "Close"}><X size={20} /></Dialog.Close></div>
                 <Dialog.Title>{ko ? "어떤 지갑으로 들어갈까요?" : "Choose your wallet"}</Dialog.Title>
-                <Dialog.Description>{context === "arcade" ? ko ? "같은 지갑이면, 어디서든 나의 전령들과 이어서." : "The same wallet brings your guardians to every device." : context === "faucet" ? ko ? "연결한 지갑 주소로 받을 곳을 정해요. 연결만으로는 아무것도 보내지 않아요." : "Your wallet address decides where tokens arrive. Connecting sends nothing." : context === "marketplace" ? ko ? "상품 구매와 상점 관리에 쓸 지갑을 연결해요. 결제는 별도로 승인해야 해요." : "Connect a wallet to buy or manage a shop. Each payment requires separate approval." : ko ? "연결한 지갑으로 결제 권한을 만들고 관리해요." : "Connect to create and manage spending permissions."}</Dialog.Description>
+                </>}
+                <Dialog.Description>{context === "arcade" ? ko ? "같은 지갑이면, 어디서든 나의 전령들과 이어서." : "The same wallet brings your guardians to every device." : context === "faucet" ? ko ? "연결한 지갑 주소로 받을 곳을 정해요. 연결만으로는 아무것도 보내지 않아요." : "Your wallet address decides where tokens arrive. Connecting sends nothing." : context === "marketplace" ? ko ? "지갑 연결과 로그인에는 비용이 들지 않습니다. 결제는 별도 승인이 필요합니다." : "Connecting and signing in are free. Payments need separate approval." : ko ? "연결한 지갑으로 결제 권한을 만들고 관리해요." : "Connect to create and manage spending permissions."}</Dialog.Description>
                 <WalletPickerOptions locale={ko ? "ko" : "en"} wallets={wallets.map(wallet => ({uid: wallet.uid, icon: wallet.icon, label: wallet.id === "injected" ? ko ? "이 브라우저의 지갑" : "Browser wallet" : wallet.name}))}
                     busy={busy} selected={selected} error={error} mobileHref={`https://link.metamask.io/dapp/${mobileDestination}`}
                     onPick={uid => {const wallet = wallets.find(w => w.uid === uid); if (wallet) void connect(wallet);}}
                     browserKey={browserKey && {label: context === "marketplace" ? ko ? "브라우저 지갑 사용" : "Use browser wallet" : undefined, busy: busy && selected === browserKey.uid, exportState, onPlay: () => browserKeyHref ? location.assign(browserKeyHref) : void connect(browserKey), onExport: exportKey}} />
-                <p className="arc-wallet-assurance"><Check size={15} />{ko ? "연결·로그인 서명에는 결제나 가스비가 없어요" : "Connecting and signing in do not spend funds or gas"}</p>
+                {!market && <p className="arc-wallet-assurance"><Check size={15} />{ko ? "연결·로그인 서명에는 결제나 가스비가 없어요" : "Connecting and signing in do not spend funds or gas"}</p>}
             </Dialog.Popup>
         </Dialog.Portal>
     </Dialog.Root>;

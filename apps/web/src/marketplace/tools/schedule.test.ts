@@ -10,6 +10,7 @@ import type {Plan, Schedule} from "./model";
 import {consumeTools, dispatchTools, runAgent} from "./schedule";
 import {claim, controlAgent, finish, listAgents, readRun, saveAgent, ttl} from "./store";
 import {nextCheck} from "./time";
+import {createPlan} from "./templates";
 
 const now = Date.parse("2026-12-14T10:10:30Z"),
     minute = 60_000,
@@ -162,5 +163,18 @@ test("public preview has no authority to save, private endpoints use origin-boun
     expect((await send("agents", save, owner)).status).toBe(200);
     expect((await listAgents(s, owner, now)).agents[0]?.plan).toEqual(plan);
     expect((await send("tools", {action: "preview", plan: {...plan, tool: "costs", inputs: []}})).status).toBe(401);
+    const orders = createPlan("orders", "ko");
+    const review = {action: "preview", plan: orders};
+    expect((await send("tools", review)).status).toBe(401);
+    expect((await send("agents", review, other)).status).toBe(401);
+    expect((await send("agents", {...review, owner: other}, owner)).status).toBe(400);
+    expect((await send("agents", {...review, plan: {...orders, steps: ["summarize"]}}, owner)).status).toBe(400);
+    expect((await send("agents", {action: "save", plan: orders, schedule: {...schedule, notify: "always"}}, owner)).status).toBe(
+        400,
+    );
+    const preview = await send("agents", review, owner);
+    expect(preview.status).toBe(200);
+    expect(preview.headers.get("cache-control")).toContain("no-store");
+    expect(await preview.json()).toMatchObject({ai: false, review: "orders", change: "initial"});
     expect(s.sqlite.query("SELECT * FROM market_steps").all()).toBeEmpty();
 });

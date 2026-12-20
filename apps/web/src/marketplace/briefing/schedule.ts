@@ -108,8 +108,15 @@ export async function runBriefing(deps: MarketplaceApiDependencies, message: str
         Math.floor(at / MINUTE) % 5 === 0 &&
         (await db.prepare("SELECT 1 FROM market_brief_rules LIMIT 1").first());
     if (!alerts && !due.length) return;
-    const data = await briefing(new URL(BRIEFING_URL), fetcher, now, await deps.cache?.catch(() => undefined), !due.length);
-    if (alerts && data.market) await recordPrices(db, data.market.value, now);
+    const data = await briefing(
+        new URL(BRIEFING_URL),
+        fetcher,
+        now,
+        deps,
+        await deps.cache?.catch(() => undefined),
+        due.length ? "report" : "alerts",
+    );
+    if (alerts) await recordPrices(db, data.market?.value, now, data.upbit?.value);
     if (due.length && Object.values(data).some(Boolean)) {
         await publishDaily(db, key, due.slice(0, BATCH), data, now);
         // Immediately drain a busy morning in bounded batches without sampling prices again.

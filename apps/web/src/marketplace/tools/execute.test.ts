@@ -64,11 +64,12 @@ function setup() {
     };
     return {db, ctx, calls, [Symbol.dispose]: () => db[Symbol.dispose]()};
 }
-test("six distinct groups each have five bilingual tools", () => {
-    expect(tools).toHaveLength(30);
-    expect(new Set(tools.map((t) => label(t, "ko"))).size).toBe(30);
-    expect(new Set(tools.map((t) => label(t, "en"))).size).toBe(30);
-    for (const g of Object.keys(groups)) expect(tools.filter((t) => catalog[t].group === g)).toHaveLength(5);
+test("32 distinct bilingual tools include GIWA readiness and private order review", () => {
+    expect(tools).toHaveLength(32);
+    expect(new Set(tools.map((t) => label(t, "ko"))).size).toBe(tools.length);
+    expect(new Set(tools.map((t) => label(t, "en"))).size).toBe(tools.length);
+    for (const g of Object.keys(groups))
+        expect(tools.filter((t) => catalog[t].group === g)).toHaveLength(g === "developers" || g === "chain" ? 6 : 5);
 });
 test("five research modes distribute source context, keep original links and never promote source text to instructions", async () => {
     using s = setup();

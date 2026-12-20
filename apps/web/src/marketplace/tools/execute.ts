@@ -1,8 +1,10 @@
 import type {MarketplaceApiDependencies} from "../api";
-import {catalog, isAI, label} from "./catalog";
+import {catalog, isAI, isReview, label} from "./catalog";
+import {giwaCheck} from "./giwa";
+import {reviewOrders} from "./orders";
 import {developer} from "./developer";
 import {onchain} from "./chain";
-import {type Plan, type Sample, type Snapshot, type Result} from "./model";
+import {ToolError, type Plan, type Sample, type Snapshot, type Result} from "./model";
 import {compareSamples, monitor} from "./monitor";
 import {publicReader} from "./public-web";
 import {research} from "./research";
@@ -13,8 +15,11 @@ export type Execution = {deps: MarketplaceApiDependencies; actor: string; owner?
 export async function execute(plan: Plan, ctx: Execution, previous: Snapshot[] = [], onlyChanges = false) {
     const {deps, at} = ctx;
     const group = catalog[plan.tool].group;
+    if (isReview(plan.tool) && (plan.steps.length || plan.instruction)) throw new ToolError("invalid_request");
     let samples: Sample[];
-    if (group === "web") samples = await monitor(plan, publicReader(deps, at));
+    if (plan.tool === "giwa") samples = await giwaCheck(plan, ctx, previous);
+    else if (plan.tool === "orders") samples = [await reviewOrders(ctx, plan.locale === "ko")];
+    else if (group === "web") samples = await monitor(plan, publicReader(deps, at));
     else if (group === "research") samples = await research(plan, publicReader(deps, at));
     else if (group === "writing" || group === "documents")
         samples = [{id: plan.tool, lines: plan.inputs, output: {title: label(plan.tool, plan.locale), text: ""}}];
@@ -23,6 +28,10 @@ export async function execute(plan: Plan, ctx: Execution, previous: Snapshot[] =
     const {snapshots, change} = await compareSamples(samples, previous, plan.locale === "ko");
     const outputs = samples.map((item) => item.output);
     const result: Result = {at, outputs, change, ai: false};
+    if (isReview(plan.tool)) {
+        result.review = plan.tool;
+        return {result, snapshots};
+    }
     if (onlyChanges && change === "same") {
         result.outputs = [
             {

@@ -8,6 +8,7 @@ import {marketRequest, MarketError} from "../client";
 import {ERROR_COPY} from "../copy";
 import type {Briefing} from "./api";
 import {Inbox} from "./Inbox";
+import {showKrw, useMarketChoice} from "./MarketChoice";
 import {enablePush, localDevice, pushSupported, removeLocal} from "./push-client";
 import type {Inbox as Page, SubscriptionInfo} from "./store";
 import {defaults, validZone, viewLink, type Watch} from "./watch";
@@ -17,24 +18,48 @@ type Props = {section: "watch" | "inbox"; data?: Briefing};
 
 export function Personal({section, data}: Props) {
     const ko = useLocale().locale === "ko";
+    const {preferKrw} = useMarketChoice();
     const [draft, setDraft] = useState(() => {
         const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-        return defaults(validZone(zone) ? zone : "UTC");
+        const watch = defaults(validZone(zone) ? zone : "UTC");
+        if (showKrw(data, preferKrw)) watch.period = "close";
+        return watch;
     });
-    const guest =
-        section === "watch" ? (
-            <WatchEditor initial={draft} data={data} preview={setDraft} />
-        ) : (
-            <div className="brief-empty">
-                <BellRing size={26} aria-hidden="true" />
-                <p>{ko ? "로그인하면 개인 알림함을 열 수 있어요." : "Sign in to view your inbox."}</p>
-                <a href={viewLink("watch")}>{ko ? "관심 코인 미리 보기" : "Preview watchlist"} →</a>
-            </div>
-        );
+    const inbox = section === "inbox";
     return (
-        <Account guest={guest}>
+        <Account
+            guestIntro={
+                inbox ? (
+                    <div className="brief-inbox-intro">
+                        <BellRing aria-hidden="true" size={26} />
+                        <h2>{ko ? "내 알림 확인" : "Your notifications"}</h2>
+                        <p>
+                            {ko
+                                ? "로그인하면 가격 알림, 매일 브리핑, 도구 실행 결과를 확인할 수 있습니다."
+                                : "Sign in for price alerts, daily briefings and agent reports."}
+                        </p>
+                    </div>
+                ) : (
+                    <div className="brief-watch-intro">
+                        <p>
+                            {ko
+                                ? "관심 코인과 알림을 먼저 설정해 보세요. 저장하려면 로그인하세요."
+                                : "Try your watchlist and alerts before signing in to save."}
+                        </p>
+                    </div>
+                )
+            }
+            guest={inbox ? undefined : <WatchEditor initial={draft} data={data} preview={setDraft} />}
+        >
             {(account, refresh) => (
-                <Member key={account.owner} owner={account.owner} section={section} data={data} draft={draft} refreshAccount={refresh} />
+                <Member
+                    key={account.owner}
+                    owner={account.owner}
+                    section={section}
+                    data={data}
+                    draft={draft}
+                    refreshAccount={refresh}
+                />
             )}
         </Account>
     );
@@ -279,7 +304,9 @@ function PushSettings({profile, pending, enable, disable}: PushProps) {
                     : "Link one device at a time. Push stays active after sign-out. Use a private device."}
             </p>
             {!supported && (
-                <p className="brief-help">{ko ? "이 브라우저에서는 푸시를 지원하지 않습니다." : "Push is unavailable in this browser."}</p>
+                <p className="brief-help">
+                    {ko ? "이 브라우저에서는 푸시를 지원하지 않습니다." : "Push is unavailable in this browser."}
+                </p>
             )}
             <div className="mk-buttons">
                 {supported && !here && (

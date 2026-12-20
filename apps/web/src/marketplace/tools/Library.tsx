@@ -2,6 +2,8 @@ import {ArrowLeft, ArrowRight, ChevronDown, Clock3, Pause, Play, RefreshCw, Tras
 import {useCallback, useEffect, useRef, useState} from "react";
 import type {Address} from "viem";
 import {control, list, read, start} from "./client";
+import {isReview} from "./catalog";
+import {ReviewDialog} from "./ReviewDialog";
 import {Editor} from "./Editor";
 import {issue, failure} from "./messages";
 import {recipeOf, type Library, type Result, type Run, type SavedAgent} from "./model";
@@ -77,10 +79,13 @@ export function Agents({owner, ko, edit}: Props) {
             }
             const item = await read(owner, r.id);
             show({id: String(r.id), result: item.result, failure: item.failure ? issue(item.failure, ko) : null});
-            set((old) => (old ? {...old, runs: old.runs.map((item) => (item.id === r.id ? {...item, unread: false} : item))} : old));
+            set((old) =>
+                old ? {...old, runs: old.runs.map((item) => (item.id === r.id ? {...item, unread: false} : item))} : old,
+            );
         });
     const active = data?.agents.find((a) => a.id === edit);
-    if (edit && active) return <Editor ko={ko} agent={active} owner={owner} tool={active.plan.tool} />;
+    if (edit && active && !isReview(active.plan.tool))
+        return <Editor ko={ko} agent={active} owner={owner} tool={active.plan.tool} />;
     const retry = (
         <button
             className="kit-btn"
@@ -109,7 +114,7 @@ export function Agents({owner, ko, edit}: Props) {
         );
     return (
         <>
-            {edit && data && (
+            {edit && data && !active && (
                 <p className="mkt-error" role="alert">
                     {issue("stale", ko)}
                 </p>
@@ -127,6 +132,15 @@ export function Agents({owner, ko, edit}: Props) {
                 )
             ) : (
                 <div className="kit-library">
+                    {active && isReview(active.plan.tool) && (
+                        <ReviewDialog
+                            ko={ko}
+                            tool={active.plan.tool}
+                            agent={active}
+                            owner={owner}
+                            close={() => location.replace("#tools/agents")}
+                        />
+                    )}
                     <div className="kit-line">
                         <h1>
                             {title} <small>{data.agents.length}/12</small>
@@ -171,7 +185,13 @@ export function Agents({owner, ko, edit}: Props) {
                                                 onClick={() => act(a, "start")}
                                             >
                                                 <Play size={14} />
-                                                {busy === a.id ? (ko ? "처리 중…" : "Working…") : ko ? "실행하고 기록" : "Run and record"}
+                                                {busy === a.id
+                                                    ? ko
+                                                        ? "처리 중…"
+                                                        : "Working…"
+                                                    : ko
+                                                      ? "실행하고 기록"
+                                                      : "Run and record"}
                                             </button>
                                             <a className="kit-btn" href={"#tools/edit/" + a.id}>
                                                 {ko ? "수정" : "Edit"}
@@ -202,7 +222,11 @@ export function Agents({owner, ko, edit}: Props) {
                                                 <button type="button" className="kit-btn" onClick={() => ask("")}>
                                                     {ko ? "취소" : "Cancel"}
                                                 </button>
-                                                <button type="button" className="kit-btn kit-danger" onClick={() => act(a, "delete")}>
+                                                <button
+                                                    type="button"
+                                                    className="kit-btn kit-danger"
+                                                    onClick={() => act(a, "delete")}
+                                                >
                                                     {ko ? "모두 삭제" : "Delete permanently"}
                                                 </button>
                                             </div>

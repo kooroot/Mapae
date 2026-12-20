@@ -64,11 +64,13 @@ export async function checkBriefing(local) {
                 created,
                 content: {
                     kind: "daily",
+                    source: "Upbit",
+                    sentimentSource: "CoinMarketCap",
                     zone: "UTC",
                     date: "2026-12-13",
                     at: created,
                     news: "off",
-                    coins: [{coin: "BTC", quote: {usd: 100, day: 0.4, hour: 0.1}}],
+                    coins: [{coin: "BTC", quote: {at: created, krw: 64000000, close: 0.4}}],
                     stories: [],
                     mood: null,
                     status: null,
@@ -79,10 +81,11 @@ export async function checkBriefing(local) {
             {
                 id: 1,
                 created: created - 60000,
-                content: {kind: "swing", at: created - 60000, coin: "ETH", period: "day", usd: 100, threshold: 5, change: -5},
+                content: {kind: "swing", source: "CoinMarketCap", check: {status: "unavailable"}, at: created - 60000, coin: "ETH", period: "day", usd: 100, threshold: 5, change: -5},
             },
         ];
         let seen = 0;
+        let usdEnabled = false;
         await context.route("**/*", async (route) => {
             const request = route.request(),
                 url = new URL(request.url()),
@@ -92,7 +95,7 @@ export async function checkBriefing(local) {
             if (path === "/api/marketplace/shops") return route.fulfill({json: {shops: [], next: null}});
             if (path === "/api/marketplace/account") return route.fulfill({json: {user: {wallet: false, owner, keys: 1}}});
             if (path === "/api/marketplace/briefing")
-                return route.fulfill({json: {market: null, mood: null, en: null, ko: null, status: null, eth: null, btc: null}});
+                return route.fulfill({json: {...(usdEnabled && {market: null}), upbit: null, mood: null, en: null, ko: null, status: null, eth: null, btc: null}});
             if (path === "/api/marketplace/watch") {
                 assert.equal(request.headers()["x-mapae-wallet"], owner);
                 const {action, subscription: received, device, revision} = request.postDataJSON();
@@ -119,6 +122,23 @@ export async function checkBriefing(local) {
         });
         await page.goto(local + "/ko#briefing/watch");
         await page.getByRole("button", {name: "이 기기 푸시 켜기"}).waitFor();
+        const alerts = page.getByRole("switch", {name: "급등락 알림"});
+        const save = page.getByRole("button", {name: "관심 코인과 알림 저장"});
+        const usd = page.getByRole("radio", {name: "글로벌 USD"});
+        assert.equal(await usd.isChecked(), true);
+        assert.equal(await usd.isDisabled(), true);
+        assert.equal(await alerts.isChecked(), true);
+        assert.equal(await save.isDisabled(), true);
+        await page.getByText(/달러 시세 알림을 사용할 수 없습니다/).waitFor();
+        await alerts.uncheck();
+        assert.equal(await alerts.isDisabled(), true);
+        assert.equal(await save.isEnabled(), true);
+        usdEnabled = true;
+        await page.locator(".brief-refresh").click();
+        await page.getByText(/CoinMarketCap 달러 변동률/).waitFor();
+        assert.equal(await usd.isEnabled(), true);
+        await alerts.check();
+        assert.equal(await save.isEnabled(), true);
         assert.deepEqual(actions, []);
         const installed = context.waitForEvent("serviceworker", {timeout: 12000});
         await page.getByRole("button", {name: "이 기기 푸시 켜기"}).click();
@@ -145,24 +165,30 @@ export async function checkBriefing(local) {
             const push = (value) =>
                 dispatch("push", {data: {json: () => ({...value, tag: "a".repeat(24), url: "https://elsewhere.invalid"})}});
             await push({kind: "daily", locale: "ko"});
-            await push({kind: "swing", locale: "en", coin: "ETH", change: -5, period: "day"});
+            await push({kind: "swing", source: "CoinMarketCap", locale: "en", coin: "ETH", change: -5, period: "day"});
+            await push({kind: "swing", source: "Upbit", locale: "ko", coin: "BTC", change: 1.3, period: "close"});
+            await push({kind: "swing", source: "Upbit", locale: "ko", coin: "BTC", change: 1.3, period: "day"});
             await push({kind: "swing", locale: "ko", coin: "ETH", change: "bad", period: "day"});
             for (const item of notifications) await dispatch("notificationclick", {notification: {...item, close() {}}});
             return {notifications, windows};
         });
-        assert.equal(result.notifications.length, 2);
+        assert.equal(result.notifications.length, 3);
         assert.match(result.notifications[0].title, /브리핑/);
         assert.match(result.notifications[1].title, /ETH -5.00%/);
-        assert.deepEqual(result.windows, [local + "/ko#briefing/inbox", local + "/#briefing/inbox"]);
+        assert.match(result.notifications[1].body, /CoinMarketCap/);
+        assert.match(result.notifications[2].body, /업비트 원화 전일 대비/);
+        assert.deepEqual(result.windows, [local + "/ko#briefing/inbox", local + "/#briefing/inbox", local + "/ko#briefing/inbox"]);
         await page.getByRole("button", {name: "푸시 끄기"}).click();
         await page.getByRole("button", {name: "이 기기 푸시 켜기"}).waitFor();
         assert.deepEqual(actions, ["push-key", "enable-push", "disable-push"]);
-        await page.locator('.brief-tabs a[href="#briefing/inbox"]').click();
+        await page.locator('.mkt-header a[href="#briefing/inbox"]').click();
         const daily = page.locator(".brief-letter").first();
         await daily
             .locator("h3")
             .getByText(/2026-12-13/)
             .waitFor();
+        assert.match(await daily.innerText(), /₩64,000,000/);
+        assert.match(await daily.innerText(), /업비트 전일 대비/);
         assert.equal(await daily.locator("header time").innerText(), "22:59 · UTC");
         assert.match(await page.locator(".brief-letter").last().innerText(), /ETH.*-5\.00%/);
         assert.equal(await page.locator('.brief-letter[data-unread="true"]').count(), 2);

@@ -14,6 +14,8 @@ interface __BaseEnv_Env {
 	TURNSTILE_SITE_KEY?: string;
 	MARKETPLACE_SERVICE_TOKEN?: string;
 	MARKET_TASK_KEY?: string;
+	CMC_PRO_API_KEY?: string;
+	UPBIT_KRW_DISPLAY?: string;
 	MARKETPLACE_DEV_UPSTREAM?: string;
 }
 declare namespace Cloudflare {
@@ -49,6 +51,8 @@ declare namespace Cloudflare {
 		ARCADE_DB: D1Database;
 		MARKETPLACE_SERVICE_TOKEN?: string;
 		MARKET_TASK_KEY?: string;
+		CMC_PRO_API_KEY?: string;
+		UPBIT_KRW_DISPLAY?: string;
 		GIWA_SEPOLIA_RPC_URL?: string;
 	}
 	interface Env extends __BaseEnv_Env {}

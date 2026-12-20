@@ -1,4 +1,5 @@
 import {ArrowUpRight, Check, Copy, Download} from "lucide-react";
+import {ReviewReport} from "./ReviewReport";
 import {useState} from "react";
 import type {Result} from "./model";
 import {csv} from "./tables";
@@ -36,7 +37,9 @@ export function CopyText({value, ko, label}: {value: string; ko: boolean; label?
 }
 function download(data: string, type: "txt" | "csv") {
     const a = document.createElement("a");
-    const url = URL.createObjectURL(new Blob([data], {type: type === "csv" ? "text/csv;charset=utf-8" : "text/plain;charset=utf-8"}));
+    const url = URL.createObjectURL(
+        new Blob([data], {type: type === "csv" ? "text/csv;charset=utf-8" : "text/plain;charset=utf-8"}),
+    );
     a.href = url;
     a.download = "mapae-" + new Date().toISOString().slice(0, 10) + "." + type;
     a.click();
@@ -48,11 +51,41 @@ export function when(at: number, ko: boolean, zone?: string) {
 export function Report({result, ko}: {result: Result; ko: boolean}) {
     const text = result.outputs
         .map((o) =>
-            [o.title, o.text, o.table?.map((row) => row.join("\t")).join("\n"), o.links?.map((l) => l.title + " " + l.url).join("\n")]
+            [
+                o.title,
+                o.text,
+                o.table?.map((row) => row.join("\t")).join("\n"),
+                o.links?.map((l) => l.title + " " + l.url).join("\n"),
+            ]
                 .filter(Boolean)
                 .join("\n"),
         )
         .join("\n\n");
+    const orders = result.review === "orders";
+    const actions = (
+        <div className="kit-row">
+            <CopyText key={result.at} ko={ko} value={text} label={orders ? (ko ? "전체 복사" : "Copy all") : undefined} />
+            <button type="button" className="kit-btn" onClick={() => download(text, "txt")}>
+                <Download size={15} /> {orders ? (ko ? "전체 TXT" : "Full TXT") : "TXT"}
+            </button>
+            {result.review &&
+                result.outputs.map(
+                    ({table}, i) =>
+                        table &&
+                        table.length > 1 && (
+                            <button className="kit-btn" type="button" key={i} onClick={() => download(csv(table), "csv")}>
+                                <Download size={15} /> {orders ? (ko ? "전체 CSV 저장" : "Export all as CSV") : "CSV"}
+                            </button>
+                        ),
+                )}
+        </div>
+    );
+    if (result.review)
+        return (
+            <ReviewReport result={result} ko={ko} date={when(result.at, ko)} key={result.at}>
+                {actions}
+            </ReviewReport>
+        );
     return (
         <div className="kit-report">
             <div className="kit-row kit-muted">
@@ -93,7 +126,7 @@ export function Report({result, ko}: {result: Result; ko: boolean}) {
                             </div>
                             {o.table.length > 1 && (
                                 <button className="kit-link" type="button" onClick={() => download(csv(o.table!), "csv")}>
-                                    <Download size={15} /> CSV {ko ? "저장" : "export"}
+                                    <Download size={15} /> {ko ? "CSV 저장" : "CSV export"}
                                 </button>
                             )}
                         </>
@@ -117,12 +150,7 @@ export function Report({result, ko}: {result: Result; ko: boolean}) {
                         : "AI-generated draft. Check figures and citations against the original."}
                 </p>
             )}
-            <div className="kit-row">
-                <CopyText key={result.at} ko={ko} value={text} />
-                <button type="button" className="kit-btn" onClick={() => download(text, "txt")}>
-                    <Download size={15} /> TXT
-                </button>
-            </div>
+            {actions}
         </div>
     );
 }

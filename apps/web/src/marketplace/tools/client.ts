@@ -9,11 +9,17 @@ const page = z.strictObject({
     at: positive,
     change: z.enum(["changed", "same", "initial"]),
     ai: z.boolean(),
+    review: z.enum(["giwa", "orders"]).optional(),
     outputs: z
         .array(
             z.strictObject({
                 title: z.string(),
                 text: z.string(),
+                attentionRows: z.array(z.number().int().nonnegative().max(9)).max(10).optional(),
+                rowSummary: z.array(z.string()).max(10).optional(),
+                verdict: z.enum(["clear", "review", "unknown"]).optional(),
+                summary: z.string().optional(),
+                advice: z.string().optional(),
                 markdown: z.literal(true).optional(),
                 table: z.array(z.array(z.string())).optional(),
                 links: z.array(z.strictObject({title: z.string(), url: z.string().refine((v) => !!publicUrl(v))})).optional(),

@@ -80,6 +80,7 @@ const entry = createServerEntry({fetch: (request, options) => {
     if (path.startsWith("/api/marketplace/")) return marketplaceApi(request, {
         repo: profileRepository(env.ARCADE_DB), development: import.meta.env.DEV, cache: caches.open("mapae-marketplace"),
         db: env.ARCADE_DB, taskKey: env.MARKET_TASK_KEY, jobs: env.MARKET_JOBS, rpcUrl: env.GIWA_SEPOLIA_RPC_URL,
+        cmcKey: env.CMC_PRO_API_KEY, upbitDisplay: env.UPBIT_KRW_DISPLAY === "true",
         defer: job => waitUntil(job), ai: env.AI, serviceToken: env.MARKETPLACE_SERVICE_TOKEN, devUpstream: env.MARKETPLACE_DEV_UPSTREAM,
     });
     if (path.startsWith("/api/arcade/profile")) {
@@ -97,6 +98,8 @@ const entry = createServerEntry({fetch: (request, options) => {
 function marketJobs(context: ExecutionContext) {
     return {
         db: env.ARCADE_DB, repo: profileRepository(env.ARCADE_DB), ai: env.AI, taskKey: env.MARKET_TASK_KEY,
+        cmcKey: env.CMC_PRO_API_KEY,
+        upbitDisplay: import.meta.env.DEV || env.UPBIT_KRW_DISPLAY === "true", development: import.meta.env.DEV,
         jobs: env.MARKET_JOBS, rpcUrl: env.GIWA_SEPOLIA_RPC_URL, defer: (job: Promise<void>) => context.waitUntil(job),
     };
 }
@@ -122,7 +125,7 @@ export default {
         const message = batch.messages[0]!.body;
         if (typeof message === "string" && message.startsWith("tools:")) {
             const {consumeTools} = await import("./marketplace/tools/schedule");
-            await consumeTools(marketJobs(context),message);
+            await consumeTools({...marketJobs(context), cache:caches.open("mapae-marketplace")},message);
             return;
         }
         if (typeof message === "string" && message.startsWith("brief:")) {

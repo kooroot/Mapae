@@ -1,0 +1,43 @@
+.mk-checkout .mk-dialog-body{padding-bottom:var(--dialog-edge)}
+.mk-checkout .mk-dialog-body:has(+.mk-confirm){padding-bottom:0}
+.mk-order-title{text-align:center;padding:4px 0 22px}
+.mk-merchant{color:var(--ink-2);font-weight:550;font-size:15px;overflow-wrap:anywhere}
+.mk-merchant span{margin:0 2px;color:#88847e}
+.mk-order-title h3{font:675 42px/1.28 var(--sans);letter-spacing:-.045em;margin:6px 0 3px}
+.mk-order-title h3 span{font-size:22px;letter-spacing:-.035em}
+.mk-order-title p,.mk-confirm p{color:var(--dialog-muted);font:450 13px/1.5 var(--sans);text-align:center}
+.mk-payment-detail{border-block:1px solid var(--dialog-line)}
+.mk-payment-detail summary{display:flex;align-items:center;gap:7px;min-height:54px;color:var(--dialog-muted);list-style:none}
+.mk-payment-detail summary::-webkit-details-marker{display:none}
+.mk-payment-detail summary span{margin-left:auto;font:510 14px/1.5 var(--mono);color:var(--ink)}
+.mk-payment-detail[open] summary svg{transform:rotate(180deg)}
+.mk-payment-detail p{font-size:13px;white-space:pre-wrap;color:var(--dialog-muted);margin:12px 0}
+.mk-details{display:grid;gap:10px;background:#f7f7f5;border-radius:12px;padding:14px;margin:0 0 14px}
+.mk-details>div{display:grid;grid-template-columns:minmax(74px,24%) minmax(0,1fr);gap:12px;align-items:baseline}
+.mk-details dt{font-size:13px;color:var(--dialog-muted)}
+.mk-details dd{margin:0;text-align:right}
+.mk-details code,.mk-checkout .mk-warning code{font:500 12px/1.5 var(--mono);word-break:break-all}
+.mk-checkout .mk-warning code{display:block;margin-bottom:6px}
+.mk-totals{display:grid;gap:11px;margin-top:12px;color:var(--dialog-muted)}
+.mk-totals b,.mk-account-funds b{font-weight:570;color:var(--ink)}
+.mk-amount{display:inline-flex;gap:6px;align-items:center;color:var(--ink);font-weight:550}
+.mk-amount input{width:94px;border:1px solid #d9d7d1;border-radius:9px;text-align:right;min-height:40px;padding:7px 10px;background:#fff;line-height:1.4;font-variant-numeric:tabular-nums}
+.mk-amount input[aria-invalid=true]{border-color:var(--red-ink)}
+.mk-checkout .mk-account-funds{padding-block:12px;border-block:1px solid var(--dialog-line);flex-wrap:wrap;gap:5px 12px}
+.mk-checkout .mk-account-funds+.mk-warning{margin-top:12px}
+.mk-checkout .mk-payment-note{font-size:13px;color:var(--dialog-muted);line-height:1.5;margin-top:13px}
+.mk-checkout .mkt-error{margin-top:12px}
+.mk-checkout .mk-confirm{gap:10px}
+.mk-checkout .mk-confirm button{width:100%}
+.mk-confirm .mk-primary>span{display:inline-flex;align-items:center;gap:8px}
+.mk-checkout .mk-confirm .mk-retry{min-height:38px;font-size:14px;text-decoration:none}
+.mk-receipt-body>.mk-primary{margin-top:20px}
+.mk-receipt small{color:var(--dialog-muted);font-size:13px}
+.mk-receipt-body>.mkt-action-primary{width:100%}
+@media(max-width:365px){
+    .mk-order-title h3{font-size:36px}
+    .mk-amount input{width:78px}
+    .mk-totals{font-size:13px}
+    .mk-details>div{grid-template-columns:1fr;gap:3px}
+    .mk-details dd{text-align:left}
+}

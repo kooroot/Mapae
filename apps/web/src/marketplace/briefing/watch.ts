@@ -1,31 +1,44 @@
-/** Fixed CoinLore IDs avoid ambiguous tickers and per-user queries to the publisher. */
+/** CoinMarketCap IDs, never ticker-only lookups or per-user queries to a publisher. */
 export const COINS = {
-    BTC: "90",
-    ETH: "80",
-    XRP: "58",
-    SOL: "48543",
-    DOGE: "2",
-    BNB: "2710",
-    ADA: "257",
-    TRX: "2713",
-    LINK: "2751",
-    AVAX: "44883",
-    SUI: "93845",
-    DOT: "45219",
-    LTC: "1",
-    BCH: "2321",
-    AAVE: "46018",
-    UNI: "47305",
-    XLM: "89",
-    NEAR: "48563",
-    SHIB: "45088",
-    USDT: "518",
-};
+    BTC: 1,
+    ETH: 1027,
+    XRP: 52,
+    SOL: 5426,
+    DOGE: 74,
+    BNB: 1839,
+    ADA: 2010,
+    TRX: 1958,
+    LINK: 1975,
+    AVAX: 5805,
+    SUI: 20947,
+    DOT: 6636,
+    LTC: 2,
+    BCH: 1831,
+    AAVE: 7278,
+    UNI: 7083,
+    XLM: 512,
+    NEAR: 6535,
+    SHIB: 5994,
+    USDT: 825,
+} as const;
+// Explicit KRW listings, checked against Upbit's market directory. Do not substitute another venue.
+export const UPBIT_SOURCE = "Upbit";
+export const MARKET_SOURCE = "CoinMarketCap";
+export const QUOTE_TTL = 15 * 60_000;
+export const MAX_TIME_GAP = 5 * 60_000;
+export const MAX_PRICE_GAP = 1; // percent of the CMC quote
 export type Coin = keyof typeof COINS;
 export const symbols = Object.keys(COINS) as Coin[];
+export const krwSymbols: Coin[] = symbols.filter((symbol) => symbol !== "LTC");
 export const MAX_WATCH = 8;
-export type Period = "hour" | "day";
-export type Quote = {usd: number; hour: number; day: number};
+export type Period = "hour" | "day" | "close";
+export type KrwQuote = {at: number; krw: number; close: number};
+export type KrwMarket = {at: number; coins: Partial<Record<Coin, KrwQuote>>};
+export type PriceCheck =
+    | {status: "unavailable"}
+    | {status: "delayed"; at: number; block: number}
+    | {status: "matched" | "diverged"; at: number; block: number; gap: number};
+export type Quote = {at: number; usd: number; hour: number; day: number; check: PriceCheck};
 export type Market = {at: number; coins: Partial<Record<Coin, Quote>>};
 export type Watch = {
     coins: Coin[];
@@ -61,7 +74,8 @@ export function parseWatch(value: unknown): Watch | null {
         new Set(coins).size !== coins.length ||
         !coins.every((s) => typeof s === "string" && Object.hasOwn(COINS, s)) ||
         typeof alerts !== "boolean" ||
-        (period !== "day" && period !== "hour") ||
+        (period !== "day" && period !== "hour" && period !== "close") ||
+        (period === "close" && coins.some((s) => !krwSymbols.includes(s))) ||
         typeof threshold !== "number" ||
         !Number.isInteger(threshold * 10) ||
         threshold < 0.1 ||
@@ -76,7 +90,13 @@ export function parseWatch(value: unknown): Watch | null {
     return {coins, alerts, period, threshold, daily, time, zone, news};
 }
 
-export type Swing = {kind: "swing"; coin: Coin; at: number; usd: number; period: Period; change: number; threshold: number};
+type Movement = {kind: "swing"; coin: Coin; at: number; change: number};
+export type PriceMove = Movement &
+    (
+        | {source: typeof MARKET_SOURCE; period: "hour" | "day"; usd: number; check: PriceCheck}
+        | {source: typeof UPBIT_SOURCE; period: "close"; krw: number}
+    );
+export type Swing = PriceMove & {threshold: number};
 export type BriefView = "overview" | "watch" | "flows" | "inbox";
 
 export function briefingView(hash: string): BriefView | undefined {

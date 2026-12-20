@@ -30,7 +30,8 @@ function examples(tool: Tool, ko: boolean): string[] {
         return ["https://docs.mapae.io/tech/02-payment-flows", "https://docs.mapae.io/tech-english/02-payment-flows"];
     if (tool === "api") return ["https://mapae.io/api/arcade/engagement/health"];
     if (tool === "uptime" || tool === "changes" || tool === "latency") return ["https://docs.mapae.io/tech/02-payment-flows"];
-    if (tool === "table") return [ko ? "품목,수량,단가\n노트,3,2500\n연필,5,800" : "Item,Qty,Unit price\nNotebook,3,2.50\nPencil,5,0.80"];
+    if (tool === "table")
+        return [ko ? "품목,수량,단가\n노트,3,2500\n연필,5,800" : "Item,Qty,Unit price\nNotebook,3,2.50\nPencil,5,0.80"];
     if (tool === "receipt")
         return [
             ko
@@ -49,7 +50,15 @@ function examples(tool: Tool, ko: boolean): string[] {
         ];
     return [];
 }
-type Props = {ko: boolean; tool: Tool; seed?: Recipe; agent?: SavedAgent; owner?: Address; shared?: boolean; prepared?: Draft};
+type Props = {
+    ko: boolean;
+    tool: Tool;
+    seed?: Recipe;
+    agent?: SavedAgent;
+    owner?: Address;
+    shared?: boolean;
+    prepared?: Draft;
+};
 export function Editor({ko, tool, seed, owner, agent, shared, prepared}: Props) {
     const lang = ko ? "ko" : "en",
         t = ko ? 0 : 1;
@@ -132,7 +141,7 @@ export function Editor({ko, tool, seed, owner, agent, shared, prepared}: Props) 
                 setSaved(true);
             } else {
                 setResult(undefined);
-                const answer = await preview(parsed.data, tool === "costs" ? owner : undefined);
+                const answer = await preview(parsed.data, input === "account" ? owner : undefined);
                 setResult(answer);
                 requestAnimationFrame(() => report.current?.focus({preventScroll: false}));
             }
@@ -148,8 +157,9 @@ export function Editor({ko, tool, seed, owner, agent, shared, prepared}: Props) 
         <>
             <p className="kit-muted">
                 {ko
-                    ? "입력과 설정은 암호화해 저장하고, 결과는 30일간 보관해요. 예약 실행에도 AI 한도가 적용돼요."
-                    : "Inputs and settings are stored encrypted. Results are kept for 30 days. Scheduled runs share AI limits."}
+                    ? "입력과 설정은 암호화해 저장하고, 결과는 30일간 보관해요."
+                    : "Inputs and settings are stored encrypted. Results are kept for 30 days."}
+                {ai && (ko ? " 예약 실행에도 AI 한도가 적용돼요." : " Scheduled runs share AI limits.")}
             </p>
             {reference && (
                 <p className="kit-muted">
@@ -390,7 +400,12 @@ export function Editor({ko, tool, seed, owner, agent, shared, prepared}: Props) 
                             <fieldset disabled={!!busy}>
                                 <label className="kit-field">
                                     {ko ? "에이전트 이름" : "Agent name"}
-                                    <input type="text" maxLength={56} value={draft.name} onChange={(e) => change({name: e.target.value})} />
+                                    <input
+                                        type="text"
+                                        maxLength={56}
+                                        value={draft.name}
+                                        onChange={(e) => change({name: e.target.value})}
+                                    />
                                 </label>
                                 <Schedule
                                     ko={ko}

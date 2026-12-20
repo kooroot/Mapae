@@ -8,7 +8,7 @@ export const groups = {
 } as const;
 export type Group = keyof typeof groups;
 export type Language = "ko" | "en";
-type Input = "page" | "sources" | "document" | "pair" | "text" | "repository" | "address" | "transaction" | "account";
+type Input = "page" | "sources" | "document" | "pair" | "text" | "repository" | "address" | "transaction" | "account" | "listing";
 type Definition = {group: Group; input: Input; title: [string, string]; hint: [string, string]};
 export const catalog = {
     price: {
@@ -101,6 +101,12 @@ export const catalog = {
         title: ["다국어 문서 번역", "Document translation"],
         hint: ["원문의 항목과 숫자를 보존해 번역해요.", "Translate while retaining structure and numbers."],
     },
+    giwa: {
+        group: "developers",
+        input: "listing",
+        title: ["GIWA 운영 점검", "GIWA readiness check"],
+        hint: ["기와 공지, 서비스 상태, 상품별 x402 결제 조건", "Check GIWA notices, service status and a listing’s x402 offer."],
+    },
     api: {
         group: "developers",
         input: "page",
@@ -155,6 +161,12 @@ export const catalog = {
         title: ["이상 지출 감지", "Spending alerts"],
         hint: ["정한 금액 이상의 테스트 토큰 출금을 찾아요.", "Identify outgoing transfers at or above your threshold."],
     },
+    orders: {
+        group: "chain",
+        input: "account",
+        title: ["내 예약 주문 검수", "Review scheduled orders"],
+        hint: ["최근 7일간의 정산, 수령 내역, 결제 확인서 대조", "Check settlement, delivery and receipt details separately for the past seven days."],
+    },
     costs: {
         group: "chain",
         input: "account",
@@ -196,6 +208,7 @@ export type Tool = keyof typeof catalog;
 export const tools = Object.keys(catalog) as Tool[];
 export const isTool = (v: unknown): v is Tool => typeof v === "string" && Object.hasOwn(catalog, v);
 export const isAI = (tool: Tool) => ["research", "documents", "writing"].includes(catalog[tool].group);
+export const isReview = (tool: Tool) => tool === "giwa" || tool === "orders";
 export const label = (tool: Tool, lang: Language) => catalog[tool].title[lang === "ko" ? 0 : 1];
 export const chainSteps = ["summarize", "translate", "blog", "social", "description", "newsletter", "localize"] as const;
 export type FollowUp = (typeof chainSteps)[number];

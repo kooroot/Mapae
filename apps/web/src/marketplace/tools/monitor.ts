@@ -74,11 +74,22 @@ export async function monitor(plan: Plan, reader: PublicReader) {
     return samples;
 }
 
+export const observedTime = (at: number) => new Date(at).toISOString().slice(0, 16).replace("T", " ") + " UTC";
+
 // Compare only observations, never generated prose, timestamps or fetch durations.
 export async function compareSamples(samples: Sample[], previous: Snapshot[], ko: boolean) {
     const snapshots: Snapshot[] = [];
     let changed = false;
-    for (const {id, lines, output} of samples) {
+    for (const {output, ...observation} of samples) {
+        const {id, lines, unavailable} = observation;
+        const prior = previous.find((s) => s.id === id);
+        // A failed source must not overwrite its last successful comparison point.
+        if (unavailable) {
+            snapshots.push({...(prior ?? {id, lines: [], digest: ""}), unavailable: true});
+            if (prior?.checked) output.text += "\n" + (ko ? "마지막 확인 " : "Last confirmed ") + observedTime(prior.checked);
+            if (previous.length && !prior?.unavailable) changed = true;
+            continue;
+        }
         const digest = await tokenHash(JSON.stringify(lines));
         const current: string[] = [];
         let size = 0;
@@ -87,8 +98,14 @@ export async function compareSamples(samples: Sample[], previous: Snapshot[], ko
             if ((size += item.length) > 9000) break;
             current.push(item);
         }
-        snapshots.push({id, lines: current, digest});
-        const prior = previous.find((s) => s.id === id);
+        snapshots.push({...observation, lines: current, digest});
+        if (prior?.unavailable) {
+            changed = true;
+            output.text = (ko ? "다시 확인할 수 있어요." : "Source available again.") + "\n" + output.text;
+            if (!prior.digest) continue;
+        }
+        // The listing renders its price delta separately from the line-by-line diff.
+        if (prior && prior.listedPrice !== observation.listedPrice) changed = true;
         if (prior?.digest === digest) continue;
         if (prior) {
             changed = true;

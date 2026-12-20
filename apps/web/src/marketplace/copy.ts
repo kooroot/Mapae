@@ -15,6 +15,7 @@ const SYM = MOCK_USDC.symbol;
 
 export const ERROR_COPY: Record<MarketPageError, Record<Locale, string>> = {
     watch_changed: {en: "Your settings or linked browser changed. Reload and check the latest settings.", ko: "설정 또는 연결한 브라우저가 변경됐습니다. 새로고침한 뒤 다시 확인해 주세요."},
+    usd_alerts_unavailable: {en: "USD alerts are unavailable. Turn off price alerts to save your watchlist.", ko: "달러 시세 알림을 사용할 수 없습니다. 급등락 알림을 끄면 관심 목록을 저장할 수 있습니다."},
     invalid_request: {en: "The request couldn’t be processed. Refresh the page and try again.", ko: "요청을 처리하지 못했어요. 페이지를 새로고침한 뒤 다시 시도해 주세요."},
     invalid_slug: {en: "Use 3–40 lowercase letters, digits or hyphens, starting with a letter or digit. Some addresses are reserved.", ko: "영문 소문자·숫자·하이픈 3~40자로, 글자나 숫자로 시작해 주세요. 일부 주소는 쓸 수 없어요."},
     invalid_key: {en: "Use 1–40 lowercase letters, digits or hyphens, starting with a letter or digit.", ko: "영문 소문자·숫자·하이픈 1~40자로, 글자나 숫자로 시작해 주세요."},

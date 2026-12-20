@@ -3,6 +3,7 @@ import {body, error, json, limited} from "../../lib/siwe-session";
 import type {MarketplaceApiDependencies} from "../api";
 import {vault} from "../tasks/vault";
 import {execute} from "./execute";
+import {catalog, isReview} from "./catalog";
 import {planSchema, scheduleSchema, ToolError, uuid} from "./model";
 import {runAgent} from "./schedule";
 import {controlAgent, listAgents, readRun, saveAgent} from "./store";
@@ -25,7 +26,7 @@ export async function toolsApi(request: Request, deps: MarketplaceApiDependencie
     const input = action.safeParse(await body(request, 92 * 1024));
     if (!input.success) return error("invalid_request", 400);
     const v = input.data;
-    if (!owner && (v.action !== "preview" || v.plan.tool === "costs")) return error("login_required", 401);
+    if (!owner && (v.action !== "preview" || catalog[v.plan.tool].input === "account")) return error("login_required", 401);
     if ((v.action === "preview" || v.action === "start") && !(await allow("run:" + actor, 7))) return limited(until, now);
     try {
         if (v.action === "preview") {
@@ -37,6 +38,7 @@ export async function toolsApi(request: Request, deps: MarketplaceApiDependencie
         if (v.action === "read") return json(await readRun(store, owner, v.run, now));
         if (!(await allow("update:" + owner, 12))) return limited(until, now);
         if (v.action === "save") {
+            if (isReview(v.plan.tool) && v.schedule.notify !== "changed") return error("invalid_request", 400);
             if (v.schedule.cadence !== "manual" && !deps.jobs) throw new ToolError("no_schedule");
             return json(await saveAgent(store, owner, {plan: v.plan, schedule: v.schedule}, now, v.editing));
         }

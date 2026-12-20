@@ -1,4 +1,4 @@
-import {catalog, isAI, type Language, type Tool, type FollowUp} from "./catalog";
+import {catalog, isAI, isReview, type Language, type Tool, type FollowUp} from "./catalog";
 import {createPlan, defaults} from "./templates";
 import type {Plan, Schedule} from "./model";
 
@@ -33,6 +33,10 @@ export function fromRequest(tool: Tool, locale: Language, message: string): Draf
     const days = ["일요일", "월요일", "화요일", "수요일", "목요일", "금요일", "토요일"];
     const weekday = days.findIndex((d) => words.includes(d));
     if (weekday >= 0) schedule.day = weekday;
+    if (isReview(tool)) {
+        if (tool === "giwa" && /노드|\bnode\b/i.test(words)) plan.focus = "node";
+        return {plan, schedule};
+    }
     schedule.notify = /바뀌|변경|변동|변화|changed|changes?|only when/i.test(words) ? "changed" : "always";
     const intents: [FollowUp, RegExp][] = [
         ["summarize", /요약|보고서|정리|summari[zs]e|digest|report/i],

@@ -1,0 +1,69 @@
+.mk-overlay{position:fixed;inset:0;z-index:90;background:rgb(21 20 17 / .39);backdrop-filter:blur(5px)}
+.mk-dialog{
+    --dialog-edge:24px;--dialog-muted:#68655f;--dialog-line:#e8e6e1;
+    position:fixed;inset:50% auto auto 50%;translate:-50% -50%;z-index:100;
+    width:min(432px,100% - 32px);max-height:calc(100dvh - 48px);
+    display:flex;flex-direction:column;gap:0;
+    padding:0;margin:0;border:0;border-radius:24px;
+    background:#fff;color:#191815;box-shadow:0 14px 54px #15110b2e,0 2px 8px #15110b12;
+    font:460 14px/1.5 var(--sans);font-variant-numeric:tabular-nums;letter-spacing:-.012em;
+    word-break:keep-all;overflow-wrap:anywhere;outline:none;overflow:auto;
+    overscroll-behavior:contain;scrollbar-width:thin;
+}
+.mk-dialog>*{flex:none;min-width:0}
+.mk-dialog :where(button,input,select){font:inherit;color:inherit}
+.mk-dialog :where(button,summary,select){cursor:pointer}
+.mk-dialog :where(button:disabled,select:disabled){opacity:.56;cursor:default}
+.mk-dialog :is(a,button,input,select,textarea,summary):focus-visible{outline:2px solid var(--red-ink);outline-offset:2px}
+.mk-dialog :where(p,dl,dd,h2,h3){margin:0}
+.mk-dialog-head{position:sticky;top:0;z-index:2;background:white;display:flex;align-items:center;gap:9px;padding:15px calc(var(--dialog-edge) - 7px) 14px var(--dialog-edge);border-bottom:1px solid var(--dialog-line)}
+.mk-dialog .mk-dialog-head h2{font:635 16px/1.35 var(--sans);letter-spacing:-.025em;text-align:left;margin:0}
+.mk-dialog-head button{margin-left:auto;display:grid;place-items:center;width:36px;height:36px;background:#f5f4f2;border:none;border-radius:50%;color:#55524e}
+.mk-dialog-head button:hover{background:#eae9e5;color:var(--ink)}
+.mk-dialog-body{padding:22px var(--dialog-edge) 0}
+.mk-dialog-body:focus{outline:0}
+.mk-dialog-actions{display:grid;gap:10px;padding:20px var(--dialog-edge) calc(var(--dialog-edge) + env(safe-area-inset-bottom));background:white}
+.mk-dialog .mk-primary,.mk-dialog .mk-dialog-actions .mkt-action-primary,.mk-dialog .mk-account .mkt-action-primary{
+    display:inline-flex;align-items:center;justify-content:center;text-align:center;gap:8px;
+    width:100%;border:0;border-radius:13px;background:#1b1a18;color:white;min-height:51px;
+    font:610 16px/1.4 var(--sans);letter-spacing:-.015em;padding:12px;text-decoration:none;box-shadow:none
+}
+.mk-dialog :is(.mk-primary,.mk-dialog-actions .mkt-action-primary,.mk-account .mkt-action-primary):not(:disabled):hover{background:#373531}
+.mk-dialog :is(.mk-primary,.mk-dialog-actions .mkt-action-primary):disabled{background:#77746e;color:white;opacity:1}
+@media (max-width:520px){
+    .mk-dialog{--dialog-edge:20px;inset:auto 0 0;translate:none;width:100%;max-height:calc(100dvh - 16px);border-radius:24px 24px 0 0}
+    .mk-dialog-head{padding-block:12px}
+    .mk-dialog :is(input,select,textarea){font-size:16px}
+    .mk-dialog-actions{padding-bottom:calc(20px + env(safe-area-inset-bottom))}
+}
+@media (max-width:365px),(max-height:580px){
+    .mk-dialog{--dialog-edge:16px}
+    .mk-dialog-head{padding-block:9px}
+    .mk-dialog-body,.mk-dialog-actions{padding-top:14px}
+}
+@media (prefers-reduced-motion:no-preference){
+    .mk-overlay{transition:opacity .16s ease}
+    .mk-dialog{transition:opacity .16s ease,transform .2s ease-out}
+    .mk-overlay[data-starting-style],.mk-dialog[data-starting-style]{opacity:0}
+    .mk-dialog[data-starting-style]{transform:translateY(10px)}
+}
+
+.mk-dialog[data-nested-dialog-open]{visibility:hidden}
+.mk-dialog.mk-wallet{padding-bottom:calc(var(--dialog-edge) + env(safe-area-inset-bottom))}
+.mk-wallet>:not(.mk-dialog-head){margin-inline:var(--dialog-edge)}
+.mk-wallet>p{font-size:14px;color:var(--ink-2);line-height:1.6;margin-block:17px}
+.mk-wallet .arc-wallet-list button,.mk-wallet .mapae-action{
+    display:flex;align-items:center;gap:10px;min-height:54px;border-radius:12px;background:white;
+    border:1px solid #dad9d6;color:var(--ink);padding:12px 14px;font:570 14px/1.45 var(--sans);text-decoration:none;box-shadow:none
+}
+.mk-wallet .arc-wallet-list button:hover:not(:disabled),.mk-wallet .mapae-action:hover{border-color:#b1afaa;background:#f8f7f6;color:var(--ink)}
+.mk-wallet .arc-wallet-symbol{background:#f2f1ee;color:var(--ink)}
+.mk-wallet .arc-wallet-list small,.mk-wallet .arc-wallet-mobile-entry small,.mk-wallet .arc-wallet-mobile-entry>span{font-size:13px;color:var(--dialog-muted);font-weight:440}
+.mk-wallet .arc-wallet-list button>span:nth-child(2){gap:3px}
+.mk-wallet .arc-browser-key{gap:9px}
+.mk-wallet .arc-browser-key-warning,.mk-wallet .arc-browser-key-export{color:#86501c;font-size:13px}
+.mk-wallet .arc-browser-key-export-action{min-height:36px;padding:0;color:var(--ink-2);font-size:13px}
+.mk-wallet .arc-browser-key-export .mapae-action{min-height:42px;padding:8px 14px}
+.mk-wallet .arc-wallet-mobile-entry{gap:10px;border-top:1px solid var(--dialog-line);padding-top:15px;margin-top:14px}
+.mk-wallet .arc-wallet-error{color:var(--red-ink);font-size:13px}
+.mk-dialog.mk-wallet :is(a,button):focus-visible{outline-color:var(--red-ink)}

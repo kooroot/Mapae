@@ -1,6 +1,8 @@
 import type {Tool} from "./catalog";
 
 const choices: [Tool, RegExp][] = [
+    ["orders", /(?:예약\s*)?주문\s*(검수|대조|수령)|review (?:my )?scheduled orders|order reconciliation/i],
+    ["giwa", /(?:기와|giwa)\s*(?:(?:(?:운영|노드)\s*)?점검|(?:상태|공지|업그레이드|장애).{0,14}(?:변경|추적|알림)|readiness|(?:(?:operations|node) )?check\b|status alerts?)/i],
     ["price", /가격\s*(변화|변동|추적|감시|알림)|price (changes?|monitor|alert)/i],
     ["stock", /재고\s*(확인|알림|감시)|stock availability|back in stock/i],
     ["notices", /공지(사항)?\s*(추적|변경|감지)|track announcements/i],

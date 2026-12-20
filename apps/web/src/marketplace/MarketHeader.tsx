@@ -1,0 +1,128 @@
+import {Menu} from "@base-ui/react/menu";
+import {Bell, Check, ChevronDown, Code2, ListChecks, LogOut, ShoppingBag, Store} from "lucide-react";
+import {useAccount, useDisconnect} from "wagmi";
+import {Lockup} from "../brand/marks";
+import {WalletPicker} from "../components/WalletPicker";
+import {marketplaceUrl} from "../lib/config";
+import {shortAddress} from "../lib/dial";
+import {localizeUrl} from "../lib/i18n";
+import {LocaleSwitch, useLocale} from "../lib/locale";
+import {MARKET_COPY} from "./copy";
+import {viewLink} from "./briefing/watch";
+import "./navigation.css";
+
+const PRIMARY = ["market", "tools", "briefing"] as const;
+const MORE = ["browse", "tasks", "sell", "developers"] as const;
+const ICONS = {browse: ShoppingBag, tasks: ListChecks, sell: Store, developers: Code2};
+export const VIEWS = [...PRIMARY, ...MORE];
+export type View = (typeof VIEWS)[number];
+
+export const NAV = {
+    ko: {
+        market: "마켓",
+        tools: "도구",
+        briefing: "브리핑",
+        more: "더보기",
+        inbox: "알림함",
+        browse: "상점 목록",
+        tasks: "작업 관리",
+        sell: "판매자 센터",
+        developers: "개발자",
+        disconnect: "지갑 연결 해제",
+        active: "테스트넷 전용 · 실제 돈이 아니에요",
+        loading: "불러오는 중…",
+    },
+    en: {
+        market: "Market",
+        tools: "Tools",
+        briefing: "Briefing",
+        more: "More",
+        inbox: "Inbox",
+        browse: "Shops",
+        tasks: "Tasks",
+        sell: "Seller center",
+        developers: "Developers",
+        disconnect: "Disconnect wallet",
+        active: "Testnet only · No real money",
+        loading: "Loading…",
+    },
+};
+
+export function MarketHeader({view, fragment}: {view: View; fragment: string}) {
+    const {locale} = useLocale();
+    const nav = NAV[locale];
+    const {address, status} = useAccount();
+    const {disconnect} = useDisconnect();
+    const inbox = fragment === viewLink("inbox");
+    return (
+        <header className="mkt-header">
+            <a className="mkt-home" href={localizeUrl(marketplaceUrl, locale)} aria-label="Mapae Marketplace">
+                <Lockup />
+            </a>
+            <nav className="mk-tabs" aria-label={MARKET_COPY[locale].tabsLabel}>
+                {PRIMARY.map((name) => (
+                    <a key={name} href={"#" + name} aria-current={view === name && !inbox ? "page" : undefined}>
+                        {nav[name]}
+                    </a>
+                ))}
+                <Menu.Root modal={false}>
+                    <Menu.Trigger type="button" className="mk-menu-trigger" data-active={MORE.some((name) => name === view)}>
+                        {nav.more}
+                        <ChevronDown size={15} aria-hidden="true" />
+                    </Menu.Trigger>
+                    <Menu.Portal>
+                        <Menu.Positioner className="mk-menu-positioner" sideOffset={4} align="end" collisionPadding={12}>
+                            <Menu.Popup className="mk-menu" aria-label={nav.more}>
+                                {MORE.map((name) => {
+                                    const Icon = ICONS[name];
+                                    return (
+                                        <Menu.LinkItem
+                                            key={name}
+                                            href={"#" + name}
+                                            closeOnClick
+                                            aria-current={name === view ? "page" : undefined}
+                                        >
+                                            <Icon size={18} aria-hidden="true" />
+                                            {nav[name]}
+                                            {name === view && <Check size={16} aria-hidden="true" />}
+                                        </Menu.LinkItem>
+                                    );
+                                })}
+                            </Menu.Popup>
+                        </Menu.Positioner>
+                    </Menu.Portal>
+                </Menu.Root>
+            </nav>
+            <div className="mkt-nav">
+                <a
+                    href={viewLink("inbox")}
+                    className="mk-inbox"
+                    aria-current={inbox ? "page" : undefined}
+                    title={nav.inbox}
+                    aria-label={nav.inbox}
+                >
+                    <Bell size={20} strokeWidth={1.75} aria-hidden="true" />
+                </a>
+                <LocaleSwitch fragment={fragment} />
+                {address ? (
+                    <button
+                        className="mkt-action mkt-action-secondary mk-disconnect"
+                        type="button"
+                        title={nav.disconnect}
+                        aria-label={nav.disconnect}
+                        onClick={() => disconnect()}
+                    >
+                        <code>{shortAddress(address)}</code>
+                        <LogOut size={15} aria-hidden="true" />
+                    </button>
+                ) : (
+                    <WalletPicker
+                        context="marketplace"
+                        variant="header"
+                        reconnecting={status === "connecting" || status === "reconnecting"}
+                    />
+                )}
+            </div>
+        </header>
+    );
+}

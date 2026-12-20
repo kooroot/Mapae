@@ -132,20 +132,25 @@ async function diagnose(request: Request, service: Service): Promise<Response> {
     if (!values) return error("invalid_request", 400);
     const listing = await currentListing(service, expected).catch(() => null);
     if (!listing || !sameListing(listing, expected)) return json({ok:false, stage:"listing", code:"LISTING_CHANGED"});
+    return json(await inspectListing(service, listing, values));
+}
+
+/** Caller must resolve the listing from the registry. This path never accepts a signature. */
+export async function inspectListing(service: Service, listing: Listing, values: Values) {
     const facilitators = await readFacilitators(service).catch(() => null);
-    if (!facilitators) return json({ok:false, stage:"facilitator", code:"NO_SIGNERS"});
+    if (!facilitators) return {ok:false, stage:"facilitator", code:"NO_SIGNERS"} as const;
     const response = await relay(service, listing, null, values, "checkout").catch(() => null);
-    if (!response) return json({ok:false, stage:"resource", code:"SELLER_UNAVAILABLE"});
+    if (!response) return {ok:false, stage:"resource", code:"SELLER_UNAVAILABLE"} as const;
     const status = response.status;
     const maxAmount = parseListingPrice(listing.price)!;
     const result = await inspectDelegatedOffer(response, {
         delegationManager: deployment.environment.DelegationManager, trustedFacilitators: facilitators,
         expected: {payTo: listing.payTo, maxAmount}, maxResourceBytes: RESOURCE_BYTES,
     });
-    if (!result.ok) return json({ok:false, stage:status === 402 ? "offer" : "resource", code:result.code, status});
-    if (BigInt(result.accepted.amount) !== maxAmount) return json({ok:false, stage:"offer", code:"OFFER_MISMATCH", status});
-    return json({ok:true, stage:"offer", status, signers:facilitators.length, network:GIWA_SEPOLIA_CAIP2,
-        asset:MOCK_USDC.address, amount:result.accepted.amount, payTo:listing.payTo, scheme:result.accepted.scheme});
+    if (!result.ok) return {ok:false, stage:status === 402 ? "offer" : "resource", code:result.code, status} as const;
+    if (BigInt(result.accepted.amount) !== maxAmount) return {ok:false, stage:"offer", code:"OFFER_MISMATCH", status} as const;
+    return {ok:true, stage:"offer", status, signers:facilitators.length, network:GIWA_SEPOLIA_CAIP2,
+        asset:MOCK_USDC.address, amount:result.accepted.amount, payTo:listing.payTo, scheme:result.accepted.scheme} as const;
 }
 
 export async function marketplaceCheckout(request: Request, route: "quote" | "purchase" | "bootstrap" | "diagnose", service: Service): Promise<Response> {
