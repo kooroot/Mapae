@@ -105,7 +105,8 @@
     letter-spacing:-.035em;color:var(--ink);margin:12px 0 7px;
 }
 .brief-coin b{container-type:inline-size}
-.brief-coin b>span{display:block;font-size:min(1em,14cqw)}
+/* Match Pretendard's digit width when a system font renders the price. */
+.brief-coin b>span{display:block;font-size:min(1em,14cqw);font-size-adjust:ch-width .62}
 .brief-change{gap:7px}
 .brief-change [data-sign]{font:580 15px/1.4 var(--sans);letter-spacing:-.02em}
 .brief-mood{position:relative}
