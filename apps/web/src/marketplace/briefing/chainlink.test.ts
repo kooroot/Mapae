@@ -140,8 +140,11 @@ const indexTime = BigInt(indexAt / 1000);
 const indexBlock = 105235063 + (indexAt - 1686068903000) / 2000;
 
 type Rpc = {id: number; method: string; params: [{to: string; data: Hex}, string]};
+const currentRpc = "https://optimism.drpc.org/";
+const archiveRpc = "https://optimism.api.onfinality.io/public";
 function archive(adjust?: (rows: ReturnType<typeof result>, minutes: number) => void) {
     const calls: number[] = [];
+    const routes: string[] = [];
     const offsets: number[] = [];
     const read = ({id, method, params}: Rpc) => {
         if (method !== "eth_call" || params[0].to.toLowerCase() !== optimism.contracts.multicall3.address.toLowerCase())
@@ -169,15 +172,16 @@ function archive(adjust?: (rows: ReturnType<typeof result>, minutes: number) => 
             calls.push(0);
             return new Response(xml());
         }
-        if (url !== "https://optimism.api.onfinality.io/public") throw Error("unexpected origin");
+        if (url !== currentRpc && url !== archiveRpc) throw Error("unexpected origin");
+        routes.push(url);
         const request = JSON.parse(String(init.body));
         calls.push(1);
         return Response.json(read(request));
     }
-    return {fetcher, calls, offsets};
+    return {fetcher, calls, offsets, routes};
 }
 
-async function fill(state: ReturnType<typeof marketTestDb>, provider: ReturnType<typeof archive>, count = 23) {
+async function fill(state: ReturnType<typeof marketTestDb>, provider: ReturnType<typeof archive>, count = 42) {
     for (let i = 0; i < count; i++) await observeMarket(state.db, provider.fetcher, now);
 }
 
@@ -186,8 +190,9 @@ test("a warm window shares exact OP observations, filters spikes and performs no
     const provider = archive();
     await fill(state, provider);
     const {calls, fetcher, offsets} = provider;
+    expect(provider.routes).toEqual(offsets.map((m) => (m === 0 ? currentRpc : archiveRpc)));
     expect(offsets.slice(0, 9)).toEqual([0, 5, 10, 60, 65, 70, 1440, 1445, 1450]);
-    expect(new Set(offsets).size).toBe(23);
+    expect(new Set(offsets).size).toBe(42);
     calls.length = 0;
     const sample = await mapaeIndex(state, fetcher, now, "page");
     expect(sample?.breadth).toEqual({score: 100, up: 19, down: 0, flat: 0});
@@ -217,7 +222,15 @@ test("a warm window shares exact OP observations, filters spikes and performs no
     const updated = await mapaeIndex(state, fetcher, later, "page");
     expect(updated?.block).toBe(indexBlock + 150);
     expect(updated?.delayed).toBe(false);
+    expect(provider.routes.at(-1)).toBe(currentRpc);
     expect(calls).toEqual([0, 1]);
+    // No further archive reads are required to keep 1h and 24h returns live for the next hour.
+    for (let minute = 10; minute <= 60; minute += 5) {
+        const value = await mapaeIndex(state, fetcher, now + minute * 60_000, "alerts");
+        expect(value?.breadth).toEqual({score: 50, up: 0, flat: 19, down: 0});
+        expect(value?.coins.BTC?.hour).toBeNumber();
+    }
+    expect(provider.routes.slice(-12)).toEqual(Array(12).fill(currentRpc));
 });
 
 test("wrong OP height and time cannot seed an observation or a synthetic flat return", async () => {
@@ -307,8 +320,7 @@ test("a late block publishes the current daily report and evaluates its crossing
             now: current,
             jobs: {send: async (message: string | number) => jobs.push(message)},
             fetcher: async (url: string, init?: RequestInit) => {
-                if (minute % 5 === 0 || url !== "https://optimism.api.onfinality.io/public")
-                    return new Response(null, {status: 503});
+                if (minute % 5 === 0 || url !== currentRpc) return new Response(null, {status: 503});
                 return provider.fetcher(url, init);
             },
         };

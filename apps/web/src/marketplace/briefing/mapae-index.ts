@@ -87,7 +87,8 @@ function median(blocks: (Block | null)[], coin: Coin) {
 }
 
 const offsets = [0, 5, 10, 60, 65, 70, 1440, 1445, 1450];
-const endpoint = "https://optimism.api.onfinality.io/public";
+const currentRpc = "https://optimism.drpc.org/";
+const archiveRpc = "https://optimism.api.onfinality.io/public";
 const slot = (now: number) => now - (now % MAPAE_INTERVAL) - 15_000;
 const windowTimes = (at: number) => offsets.map((m) => at - m * MINUTE);
 const dayTimes = (midnight: number) => [7, 6, 5, 4, 3, 2, 1, 30, 90].map((d) => midnight - d * DAY - 1000);
@@ -141,11 +142,18 @@ export async function observeMarket(db: MarketDb, fetcher: Service["fetcher"], n
     const days = dayTimes(midnight);
     const keep = [...new Set([...days, ...dayTimes(midnight + DAY)])];
     const wanted = [...windowTimes(at), at - 55 * MINUTE, at - 1435 * MINUTE, ...keep];
+    // On the first day, use spare minutes to prepare the next hour of comparisons.
+    // Once the window is full these are all previously recorded observations.
+    for (let ahead = 2 * MAPAE_INTERVAL; ahead <= 60 * MINUTE; ahead += MAPAE_INTERVAL)
+        wanted.push(at - 60 * MINUTE + ahead, at - DAY + ahead);
     const windows = [at, at - MAPAE_INTERVAL, at - 2 * MAPAE_INTERVAL];
     const times = [...new Set([...wanted, ...windows.flatMap(windowTimes)])];
     const points = await pointsAt(db, times);
     const missing = wanted.find((t) => !points.has(t));
     if (missing !== undefined) {
+        // Keep the current block on the low-latency reader. Historical state is a separate
+        // workload. Both routes read the same contracts and never retry on the other route.
+        const endpoint = missing === at ? currentRpc : archiveRpc;
         const point = await chainReader(fetcher, endpoint)(missing, height(missing), keep.includes(missing)).catch(() => null);
         if (point && point.at === missing && Object.keys(point.feeds).length) {
             await db.batch([
