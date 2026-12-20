@@ -192,7 +192,13 @@ export function BriefingReply({topic, request}: {topic: Topic; request: string})
                             </p>
                         ) : index && coins.length ? (
                             <>
-                                <MarketCards mapae krw={krw} allowKrw={!!index.fx} onChange={switchMarket} />
+                                <MarketCards
+                                    mapae
+                                    delayedAt={index?.delayed ? index.at : undefined}
+                                    krw={krw}
+                                    allowKrw={!!index.fx}
+                                    onChange={switchMarket}
+                                />
                                 <QuoteTable
                                     mapae
                                     rate={krw ? wonRate(index) : undefined}

@@ -119,6 +119,12 @@ CREATE TABLE IF NOT EXISTS market_brief_sources (
     sample TEXT
 );
 
+-- Fixed OP block observations. Only the rolling windows and daily BTC/ETH samples are retained.
+CREATE TABLE IF NOT EXISTS market_brief_points (
+    at INTEGER PRIMARY KEY,
+    sample TEXT NOT NULL
+);
+
 -- MAPAE publishes derived values only. Each series has its own refresh lease.
 CREATE TABLE IF NOT EXISTS market_brief_index (
     metric TEXT PRIMARY KEY CHECK (metric IN ('reference','history','fx')),

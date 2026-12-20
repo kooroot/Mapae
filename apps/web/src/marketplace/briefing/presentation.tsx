@@ -4,7 +4,7 @@ import {useId} from "react";
 import {useLocale} from "../../lib/locale";
 import {krwSymbols, type Coin, type KrwQuote, type Quote} from "./watch";
 import {PriceEvidence} from "./PriceEvidence";
-import {Source} from "./source-link";
+import {Source, Stamp} from "./source-link";
 import {SOURCES} from "./topics";
 
 export const usd = new Intl.NumberFormat("en-US", {style: "currency", currency: "USD"});
@@ -66,12 +66,14 @@ export function MarketCards({
     allowKrw = true,
     allowUsd = true,
     mapae = false,
+    delayedAt,
 }: {
     krw: boolean;
     onChange: (krw: boolean) => void;
     disabled?: boolean;
     allowKrw?: boolean;
     allowUsd?: boolean;
+    delayedAt?: number;
     mapae?: boolean;
 }) {
     const ko = useLocale().locale === "ko";
@@ -117,6 +119,12 @@ export function MarketCards({
                     );
                 })}
             </div>
+            {delayedAt && (
+                <small role="status" className="brief-delay">
+                    {ko ? "시세 갱신 지연 · 마지막 확인 " : "Update delayed · Last observation "}
+                    <Stamp at={delayedAt} time compact />
+                </small>
+            )}
             <small>
                 {mapae
                     ? !allowKrw

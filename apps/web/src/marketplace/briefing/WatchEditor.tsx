@@ -102,7 +102,14 @@ export function WatchEditor({data, initial, pending, next, save, preview, childr
                     )}
                 </div>
                 {native && index !== undefined && (
-                    <MarketCards mapae krw={!!rate} disabled={pending} allowKrw={!!index?.fx} onChange={choose} />
+                    <MarketCards
+                        mapae
+                        delayedAt={index?.delayed ? index.at : undefined}
+                        krw={!!rate}
+                        disabled={pending}
+                        allowKrw={!!index?.fx}
+                        onChange={choose}
+                    />
                 )}
                 {index !== undefined && !native && (
                     <button

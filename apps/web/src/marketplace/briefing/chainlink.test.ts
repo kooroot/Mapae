@@ -4,6 +4,7 @@ import {optimism} from "viem/chains";
 import {marketTestDb} from "../market-test-db";
 import {breadth, ECB_RATES, euroRates, mapaeIndex, observeMarket, type IndexMarket} from "./mapae-index";
 import {briefingTopic} from "./topics";
+import {scheduleBriefings} from "./schedule";
 import {dailyReport} from "./daily";
 
 import {PROXIES} from "./proxies";
@@ -132,6 +133,10 @@ test("MAPAE Breadth excludes USDT, counts half for an unchanged asset and requir
     expect(briefingTopic("마패 상승지수 결제")).toBeUndefined();
 });
 
+const indexAt = now - 15_000;
+const indexTime = BigInt(indexAt / 1000);
+const indexBlock = 105235063 + (indexAt - 1686068903000) / 2000;
+
 type Rpc = {id: number; method: string; params: [{to: string; data: Hex}, string]};
 function archive(adjust?: (rows: ReturnType<typeof result>, minutes: number) => void) {
     const calls: number[] = [];
@@ -141,10 +146,10 @@ function archive(adjust?: (rows: ReturnType<typeof result>, minutes: number) => 
             throw Error("unexpected RPC");
         const {args, functionName} = decodeFunctionData({abi: multicall3Abi, data: params[0].data});
         if (functionName !== "aggregate3") throw Error("unexpected call");
-        const height = params[1] === "latest" ? block : Number(params[1]);
-        const minutes = (block - height) / 30;
+        const height = Number(params[1]);
+        const minutes = (indexBlock - height) / 30;
         offsets.push(minutes);
-        const at = time - BigInt(minutes * 60);
+        const at = 1686068903n + 2n * BigInt(height - 105235063);
         const price = minutes === 0 ? 800 : minutes === 5 ? 105 : minutes === 10 ? 102 : minutes >= 1440 ? 100 : 120;
         const rows = [
             uint(10n),
@@ -162,35 +167,31 @@ function archive(adjust?: (rows: ReturnType<typeof result>, minutes: number) => 
             calls.push(0);
             return new Response(xml());
         }
-        if (url !== new URL(optimism.rpcUrls.default.http[0]).href) throw Error("unexpected origin");
+        if (url !== "https://optimism.api.onfinality.io/public") throw Error("unexpected origin");
         const request = JSON.parse(String(init.body));
-        calls.push(Array.isArray(request) ? request.length : 1);
-        return Response.json(Array.isArray(request) ? request.map(read).reverse() : read(request));
+        calls.push(1);
+        return Response.json(read(request));
     }
     return {fetcher, calls, offsets};
 }
 
-test("one global snapshot filters spikes by median, reorders RPC replies and shares timed windows with watch jobs", async () => {
+async function fill(state: ReturnType<typeof marketTestDb>, provider: ReturnType<typeof archive>, count = 23) {
+    for (let i = 0; i < count; i++) await observeMarket(state.db, provider.fetcher, now);
+}
+
+test("a warm window shares exact OP observations, filters spikes and performs no repeat requests for pages or alerts", async () => {
     using state = marketTestDb();
-    const {fetcher, calls, offsets} = archive();
+    const provider = archive();
+    await fill(state, provider);
+    const {calls, fetcher, offsets} = provider;
+    expect(offsets.slice(0, 9)).toEqual([0, 5, 10, 60, 65, 70, 1440, 1445, 1450]);
+    expect(new Set(offsets).size).toBe(23);
+    calls.length = 0;
     const sample = await mapaeIndex(state, fetcher, now, "page");
     expect(sample?.breadth).toEqual({score: 100, up: 19, down: 0, flat: 0});
-    expect(sample?.coins.BTC).toEqual({at: now, usd: 105, hour: -12.5, day: 5});
+    expect(sample?.coins.BTC).toEqual({at: indexAt, usd: 105, hour: -12.5, day: 5});
     expect(sample?.periods.ETH).toEqual({line: [100, 100, 100, 100, 100, 100, 100, 105], d7: 5, d30: 5, d90: 5});
     expect(sample?.fx).toMatchObject({krw: 1560, usd: 1.2});
-    expect(calls.sort()).toEqual([0, 1, 1, 4, 4, 4, 4]);
-    expect(offsets.sort((a, b) => a - b)).toEqual([
-        0,
-        5,
-        10,
-        60,
-        65,
-        70,
-        1440,
-        1445,
-        1450,
-        ...[1, 2, 3, 4, 5, 6, 7, 30, 90].map((d) => d * 1440 + 480),
-    ]);
     const next = await mapaeIndex(state, fetcher, now + 299000, "alerts");
     expect(next).toEqual({...sample!, fx: null, periods: {}});
     const report = dailyReport(
@@ -200,38 +201,52 @@ test("one global snapshot filters spikes by median, reorders RPC replies and sha
     );
     expect(report).toMatchObject({
         source: "MAPAE",
-        block,
+        block: indexBlock,
         breadth: {score: 100},
         coins: [
             {coin: "BTC", quote: {usd: 105}},
             {coin: "ETH", quote: {usd: 105}},
         ],
     });
-    expect(calls.length).toBe(7);
+    expect(calls).toEqual([0]);
     expect(state.sqlite.query("SELECT count(*) n FROM market_brief_index").get()).toEqual({n: 3});
+    const later = now + 300000;
+    await scheduleBriefings({...state, fetcher, now: later}, later);
+    const updated = await mapaeIndex(state, fetcher, later, "page");
+    expect(updated?.block).toBe(indexBlock + 150);
+    expect(updated?.delayed).toBe(false);
+    expect(calls).toEqual([0, 1]);
 });
 
-test("a wrong historical height or timestamp suppresses only the affected comparisons, never a synthetic flat return", async () => {
-    const {fetcher} = archive((rows, m) => {
-        if (m === 65) rows[1] = uint(BigInt(block));
-        if (m === 1445) rows[2] = uint(time - BigInt(m * 60) + 2n);
-    });
-    const sample = await observeMarket(fetcher, now);
-    expect(sample?.coins.BTC).toEqual({at: now, usd: 105, hour: null, day: null});
+test("wrong OP height and time cannot seed an observation or a synthetic flat return", async () => {
+    using state = marketTestDb();
+    for (const pos of [1, 2]) {
+        const {fetcher} = archive((rows) => {
+            rows[pos] = uint(2n);
+        });
+        expect(await observeMarket(state.db, fetcher, now)).toBeNull();
+    }
+    expect(state.sqlite.query("SELECT count(*) n FROM market_brief_points").get()).toEqual({n: 0});
+    const provider = archive();
+    await fill(state, provider, 3);
+    const sample = await observeMarket(state.db, provider.fetcher, now);
+    expect(sample?.coins.BTC).toEqual({at: indexAt, usd: 105, hour: null, day: null});
     expect(breadth(sample!.coins)).toBeNull();
 });
 
 test("missing or delayed observations in any of the three price samples are excluded independently", async () => {
-    const {fetcher} = archive((rows, m) => {
+    using state = marketTestDb();
+    const provider = archive((rows, m) => {
         if (m === 10) {
-            rows[6] = round(111n, time - 1801n);
-            rows[9] = round(111n, time - 1800n);
-            rows[12] = round(111n, time - 22201n);
+            rows[6] = round(111n, indexTime - 1801n);
+            rows[9] = round(111n, indexTime - 1800n);
+            rows[12] = round(111n, indexTime - 22201n);
             rows[15] = {success: false, returnData: "0x"};
-            rows[24] = round(123n, time - 4200n);
+            rows[24] = round(123n, indexTime - 4200n);
         }
     });
-    const sample = await observeMarket(fetcher, now);
+    await fill(state, provider, 8);
+    const sample = await observeMarket(state.db, provider.fetcher, now);
     expect(sample?.coins.BTC).toBeUndefined();
     expect(sample?.coins.ETH?.usd).toBe(105);
     expect(sample?.coins.ADA?.hour).toBeNull();
@@ -241,14 +256,49 @@ test("missing or delayed observations in any of the three price samples are excl
     expect(breadth(sample!.coins)).toBeNull();
 });
 
-test("FX and history outages leave prices intact and never add requests to an alert check", async () => {
+test("a throttled slot retains a labelled result for up to 15 minutes only on screen, respecting Retry-After", async () => {
     using state = marketTestDb();
-    const {fetcher, calls} = archive();
-    const sample = await mapaeIndex(state, fetcher, now, "alerts");
+    const provider = archive();
+    await fill(state, provider, 11);
+    const sample = await mapaeIndex(state, provider.fetcher, now, "alerts");
     expect(sample?.fx).toBeNull();
-    expect(calls).toEqual([1, 4, 4]);
-    const partial = await mapaeIndex(state, async () => new Response("", {status: 503}), now + 1, "page");
+    let attempts = 0;
+    const outage = async (url: string) => {
+        if (url === ECB_RATES) return new Response("", {status: 503});
+        attempts++;
+        return new Response("", {status: 429, headers: {"Retry-After": "120"}});
+    };
+    const partial = await mapaeIndex(state, outage, now + 1, "page");
     expect(partial).toEqual(sample);
-    const failed = await mapaeIndex(state, async () => new Response("", {status: 503}), now + 300000, "page");
-    expect(failed).toBeNull();
+    const later = now + 300000;
+    expect(await mapaeIndex(state, outage, later, "page")).toEqual({...sample!, delayed: true});
+    expect(await mapaeIndex(state, outage, later + 60000, "alerts")).toBeNull();
+    expect(await mapaeIndex(state, outage, later + 60000, "report")).toBeNull();
+    expect(attempts).toBe(1);
+    expect(await mapaeIndex(state, outage, later + 120000, "page")).toMatchObject({delayed: true});
+    expect(attempts).toBe(2);
+    expect(await mapaeIndex(state, outage, now + 900000, "page")).toBeNull();
+});
+
+test("the existing cron fills an empty database across midnight, limits RPC reads and discards obsolete points", async () => {
+    using state = marketTestDb();
+    const provider = archive();
+    const start = Date.parse("2026-12-14T23:35:00Z");
+    let firstScore: number | undefined;
+    for (let minute = 0; minute < 65; minute++) {
+        const current = start + minute * 60000;
+        const before = provider.offsets.length;
+        await scheduleBriefings({...state, fetcher: provider.fetcher, now: current}, current);
+        const report = await mapaeIndex(state, provider.fetcher, current + 10, "report");
+        expect(provider.offsets.length - before).toBeLessThanOrEqual(1);
+        if (report?.breadth) firstScore ??= minute;
+    }
+    expect(firstScore).toBeLessThan(25);
+    const data = await mapaeIndex(state, provider.fetcher, start + 64 * 60000 + 20, "page");
+    expect(data?.periods.BTC?.line).toHaveLength(8);
+    expect(data?.delayed).toBe(false);
+    const old = Date.parse("2026-08-01T00:00:00Z");
+    state.sqlite.query("INSERT INTO market_brief_points(at,sample) VALUES(?,?)").run(old, "{}");
+    await mapaeIndex(state, provider.fetcher, start + 65 * 60000, "alerts");
+    expect(state.sqlite.query("SELECT at FROM market_brief_points WHERE at=?").get(old)).toBeNull();
 });

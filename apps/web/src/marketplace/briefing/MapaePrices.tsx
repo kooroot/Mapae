@@ -106,7 +106,13 @@ export function MapaePrices({index, krw, onChange}: {index: MapaeIndex | null; k
     const hasPeriods = periods.BTC || periods.ETH;
     return (
         <div className="brief-prices brief-mapae">
-            <MarketCards mapae krw={!!rate} allowKrw={!!index.fx} onChange={onChange} />
+            <MarketCards
+                mapae
+                delayedAt={index?.delayed ? index.at : undefined}
+                krw={!!rate}
+                allowKrw={!!index.fx}
+                onChange={onChange}
+            />
             <div className="brief-coins">
                 {(["BTC", "ETH"] as const).map((symbol) => {
                     const coin = index.coins[symbol],

@@ -149,7 +149,9 @@ PDF.js, Tesseract와 한영 인식 데이터는 마켓 빌드의 `document-asset
 - USDT를 제외한 19종 중 BTC와 ETH를 포함한 최소 15종이 있어야 상승지수와 순위를 낸다. 24시간 변동률을 소수 둘째 자리까지 반올림해 보합을 정한다. `round(100 × (상승 수 + 0.5 × 보합 수) / 비교 가능 수)`로 계산한다. 1시간 변동폭은 절댓값, 24시간 상승·하락은 방향별 상위 3종이다. 동률이면 종목 기호순이다.
 - BTC·ETH 기간별 비교는 7·30·90일 전 UTC 0시의 가격을 사용한다. 차트는 7일 전을 100으로 놓고 7개 일별 관측과 현재 기준가를 잇는다.
 - [유럽중앙은행 기준환율](https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml)을 출처와 발표일, EUR당 원화·달러 단위로 표시한다. [ECB 통계 재사용 정책](https://www.ecb.europa.eu/stats/ecb_statistics/governance_and_quality_framework/html/usage_policy.en.html)을 따른다. 원화 환산가는 마패가 달러 기준가에 EUR당 KRW를 곱하고 EUR당 USD로 나눠 계산한다. 발표일이 7일 이상 지났거나 값이 불완전하면 원화를 비활성화한다.
-- `schema/market.sql`의 `market_brief_index` 세 행에 5분 단위 기준가, 시간 단위 환율, UTC 날짜별 비교 자료를 공유한다. 기준가는 최대 3회 HTTP 요청으로 9개 블록을 조회한다. 페이지에서만 환율과 장기 비교 자료를 요청한다. 방문자가 없고 알림·리포트도 없으면 호출하지 않는다. 알림은 15분 이내 갱신된 연속 관측만 사용한다.
+- 기존 분 단위 작업과 웹 조회가 `market_brief_index`의 수집 권한을 공유한다. [OnFinality OP 회선](https://www.onfinality.io/en/networks/optimism)으로 1분에 최대 1개 블록을 읽는다. [OP 레지스트리](https://github.com/ethereum-optimism/superchain-registry/blob/main/superchain/configs/mainnet/op.toml)의 Bedrock 시작점에서 블록을 지정하고 시각과 높이가 모두 일치할 때만 반영한다. 매 5분 경계 15초 전을 기준으로 잡고 자정 가격은 직전 블록(23:59:59 UTC)을 사용한다.
+- `market_brief_points`는 최근 24시간 20분의 관측값과 오늘·내일의 비교에 필요한 BTC·ETH 일별 표본만 남긴다. 초기화 시 현재가와 비교 자료를 차례로 수집한다. 하루가 지나면 보통 5분마다 새 블록 1개와 날마다 추가 일별 표본 3개를 조회한다. 과거 자료가 모두 있는 경우 같은 분의 페이지와 알림은 추가 RPC 호출을 하지 않는다.
+- 화면에서는 갱신 실패 시 마지막 정상값을 관측 시각부터 최대 15분간 지연 표시와 함께 제공한다. 지연된 표본은 알림과 정기 리포트에 쓰지 않는다. 알림은 피드 갱신 후 15분 이내의 연속 관측만 사용한다. 환율은 페이지 요청 때 시간 단위로 확인한다.
 
 #### 별도 설정한 외부 시세
 

@@ -1,4 +1,5 @@
 import {z} from "zod";
+import type {MarketDb} from "../passkey-api";
 import {boundedText, type Service} from "../service";
 import {chainReader} from "./chainlink";
 import {marketReader} from "./market-cache";
@@ -68,10 +69,6 @@ function price(block: Block | null, coin: Coin) {
     return quote;
 }
 
-// OP Mainnet has two-second blocks. chainReader verifies both height and time on every historical call.
-function historical(reader: Reader, head: Pick<Block, "at" | "block">, at: number, majorsOnly = false) {
-    return reader(at, head.block - Math.ceil((head.at - at) / 2000), majorsOnly).catch(() => null);
-}
 function change(usd: number, base: number) {
     return Number((((usd - base) / base) * 100).toFixed(2));
 }
@@ -89,16 +86,36 @@ function median(blocks: (Block | null)[], coin: Coin) {
     if (values.length === 3) return {usd: values.sort((a, b) => a - b)[1]!, oldest};
 }
 
-export async function observeMarket(fetcher: Service["fetcher"], now: number): Promise<IndexMarket | null> {
-    const head = await chainReader(fetcher)(now);
+const STEP = 5 * MINUTE;
+const offsets = [0, 5, 10, 60, 65, 70, 1440, 1445, 1450];
+const endpoint = "https://optimism.api.onfinality.io/public";
+const slot = (now: number) => now - (now % STEP) - 15_000;
+const windowTimes = (at: number) => offsets.map((m) => at - m * MINUTE);
+const dayTimes = (midnight: number) => [7, 6, 5, 4, 3, 2, 1, 30, 90].map((d) => midnight - d * DAY - 1000);
+
+// The Bedrock genesis and two-second block time are defined by the OP superchain registry.
+// https://github.com/ethereum-optimism/superchain-registry/blob/main/superchain/configs/mainnet/op.toml
+// Always verify both the returned height and timestamp. No extrapolated prices.
+function height(at: number) {
+    return 105235063 + (at - 1686068903000) / 2000;
+}
+
+async function pointsAt(db: MarketDb, times: number[]) {
+    const params = times.map(() => "?").join(",");
+    const rows = await db
+        .prepare(`SELECT at,sample FROM market_brief_points WHERE at IN (${params})`)
+        .bind(...times)
+        .all<{at: number; sample: string}>();
+    return new Map(rows.results.map((row) => [row.at, JSON.parse(row.sample) as Block]));
+}
+
+function calculate(points: Map<number, Block>, at: number): IndexMarket | null {
+    const blocks = windowTimes(at).map((t) => points.get(t) ?? null);
+    const head = blocks[0];
     if (!head) return null;
-    const reader = chainReader(fetcher, true);
-    const past = await Promise.all(
-        [5, 10, 60, 65, 70, 1440, 1445, 1450].map((m) => historical(reader, head, head.at - m * MINUTE)),
-    );
-    const current = [head, ...past.slice(0, 2)],
-        hourly = past.slice(2, 5),
-        daily = past.slice(5);
+    const current = blocks.slice(0, 3),
+        hourly = blocks.slice(3, 6),
+        daily = blocks.slice(6);
     const coins: IndexMarket["coins"] = {};
     for (const coin of symbols) {
         const latest = price(head, coin);
@@ -116,13 +133,46 @@ export async function observeMarket(fetcher: Service["fetcher"], now: number): P
     return Object.keys(coins).length ? {at: head.at, block: head.block, coins} : null;
 }
 
-async function history(fetcher: Service["fetcher"], head: IndexMarket) {
-    const midnight = head.at - (head.at % DAY);
-    const reader = chainReader(fetcher, true);
-    const blocks = await Promise.all([7, 6, 5, 4, 3, 2, 1, 30, 90].map((d) => historical(reader, head, midnight - d * DAY, true)));
+// One claim and at most one OP read per minute across cron, pages and watch jobs.
+// Store checked blocks once. The next 1h and 24h windows need only one new point each
+// during warm-up. After a day both windows are local.
+export async function observeMarket(db: MarketDb, fetcher: Service["fetcher"], now: number) {
+    const at = slot(now),
+        midnight = now - (now % DAY);
+    const days = dayTimes(midnight);
+    const keep = [...new Set([...days, ...dayTimes(midnight + DAY)])];
+    const wanted = [...windowTimes(at), at - 55 * MINUTE, at - 1435 * MINUTE, ...keep];
+    const windows = [at, at - STEP, at - 2 * STEP];
+    const times = [...new Set([...wanted, ...windows.flatMap(windowTimes)])];
+    const points = await pointsAt(db, times);
+    const missing = wanted.find((t) => !points.has(t));
+    if (missing !== undefined) {
+        const point = await chainReader(fetcher, endpoint)(missing, height(missing), keep.includes(missing)).catch(() => null);
+        if (point && point.at === missing && Object.keys(point.feeds).length) {
+            await db.batch([
+                db
+                    .prepare("INSERT OR IGNORE INTO market_brief_points(at,sample) VALUES(?,?)")
+                    .bind(point.at, JSON.stringify(point)),
+                db
+                    .prepare(`DELETE FROM market_brief_points WHERE at<? AND at NOT IN (${keep.map(() => "?").join(",")})`)
+                    .bind(at - 1460 * MINUTE, ...keep),
+            ]);
+            points.set(point.at, point);
+        }
+    }
+    const historyReady = days.every((t) => points.has(t));
+    // A delayed result is labelled and is never used by an alert or a daily report.
+    const complete = windows.find((t) => now - t <= QUOTE_TTL && windowTimes(t).every((time) => points.has(time)));
+    const result = calculate(points, complete ?? at);
+    return result && {...result, historyReady};
+}
+
+async function history(db: MarketDb, midnight: number) {
+    const days = dayTimes(midnight);
+    const points = await pointsAt(db, days);
     const series: Partial<Record<Major, number[]>> = {};
     for (const coin of majors) {
-        const values = blocks.map((block) => price(block, coin)?.usd);
+        const values = days.map((t) => price(points.get(t) ?? null, coin)?.usd);
         if (values.every((v) => v !== undefined)) series[coin] = values;
     }
     return Object.keys(series).length ? {midnight, series} : null;
@@ -132,7 +182,7 @@ export async function mapaeIndex({db}: MarketAccess, fetcher: Service["fetcher"]
     if (!db) return null;
     const shared = await marketReader(db, fetcher, now, "market_brief_index");
     const [market, rates] = await Promise.all([
-        shared("reference", (request) => observeMarket(request, now)),
+        shared("reference", (request) => observeMarket(db, request, now)),
         mode === "page"
             ? shared("fx", async (request) => {
                   const r = await request(ECB_RATES, {redirect: "manual", signal: AbortSignal.timeout(4500)});
@@ -144,12 +194,14 @@ export async function mapaeIndex({db}: MarketAccess, fetcher: Service["fetcher"]
     ]);
     const head = market?.value;
     if (!head || head.at < now - QUOTE_TTL || head.at > now + MINUTE) return null;
+    const delayed = head.at < slot(now);
+    if (delayed && mode !== "page") return null;
     const fx = rates && now - Date.parse(rates.value.date) < 7 * DAY ? rates.value : null;
     const periods: Partial<Record<Major, Performance>> = {};
-    // During the first seconds of a new UTC day the RPC head can still belong to yesterday.
-    if (mode === "page" && Math.floor(head.at / DAY) === Math.floor(now / DAY)) {
-        const daily = await shared("history", (request) => history(request, head)).catch(() => null);
-        if (daily?.value.midnight === head.at - (head.at % DAY)) {
+    const midnight = now - (now % DAY);
+    if (mode === "page" && head.historyReady) {
+        const daily = await shared("history", () => history(db, midnight)).catch(() => null);
+        if (daily?.value.midnight === midnight) {
             for (const coin of majors) {
                 const p = daily.value.series[coin],
                     usd = head.coins[coin]?.usd;
@@ -163,6 +215,7 @@ export async function mapaeIndex({db}: MarketAccess, fetcher: Service["fetcher"]
             }
         }
     }
-    return {...head, breadth: breadth(head.coins), fx, periods};
+    const {at, block, coins} = head;
+    return {at, block, coins, delayed, breadth: breadth(coins), fx, periods};
 }
 export type MapaeIndex = NonNullable<Awaited<ReturnType<typeof mapaeIndex>>>;

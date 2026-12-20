@@ -1,3 +1,4 @@
+.brief-basis .brief-delay{font-weight:600;color:var(--red-ink);flex-basis:100%}
 .brief-method{grid-column:1/-1;min-width:0;color:var(--brief-text);font-size:13px;line-height:1.65}
 .brief-mapae .brief-method .brief-credits{margin-top:0}
 .brief-mapae .brief-index+.brief-method{margin-top:15px}

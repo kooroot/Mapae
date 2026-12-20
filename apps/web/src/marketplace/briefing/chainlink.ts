@@ -39,16 +39,15 @@ function round(row: unknown): row is readonly [bigint, bigint, bigint, bigint, b
 }
 
 /** One fixed read-only eth_call. Block context, sequencer status and all prices come from the same OP block. */
-export function chainReader(fetcher: Service["fetcher"], batch = false) {
+export function chainReader(fetcher: Service["fetcher"], endpoint: string = optimism.rpcUrls.default.http[0]) {
     const client = createPublicClient({
         chain: optimism,
-        transport: http(optimism.rpcUrls.default.http[0], {
+        transport: http(endpoint, {
             fetchFn: (url, init) => fetcher(String(url), init),
             fetchOptions: {redirect: "manual"},
-            batch: batch && {batchSize: 4},
-            maxResponseBodySize: batch ? 131072 : 65536,
+            maxResponseBodySize: 65536,
             retryCount: 0,
-            timeout: batch ? 3100 : 4800,
+            timeout: 4800,
         }),
     });
     return async (now: number, blockNumber?: number, majorsOnly = false) => {

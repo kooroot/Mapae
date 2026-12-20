@@ -1,6 +1,8 @@
 import type {MarketplaceApiDependencies} from "../api";
 import type {MarketDb} from "../passkey-api";
 import {vault, type Vault} from "../tasks/vault";
+import {mapaeIndex} from "./mapae-index";
+import {usesMapae} from "./metrics";
 import {recordPrices} from "./alerts";
 import {briefing, type Briefing} from "./api";
 import {dailyReport, localDay, nextDaily} from "./daily";
@@ -11,10 +13,17 @@ const BATCH = 10;
 const DUE = "next_daily IS NOT NULL AND next_daily<=?";
 const BRIEFING_URL = "https://marketplace.mapae.io/api/marketplace/briefing";
 
-/** One indexed idle check per minute using the marketplace's existing cron and queue. */
+/** Existing minute trigger. Market-wide sampling never reads a profile or requires a wallet. */
 export async function scheduleBriefings(deps: MarketplaceApiDependencies, at: number) {
     const {db, jobs} = deps;
-    if (!db || !jobs || !deps.taskKey) return;
+    if (!db) return;
+    if (usesMapae(deps)) {
+        const fetcher = deps.fetcher ?? ((url: string, init?: RequestInit) => fetch(url, init));
+        const read = mapaeIndex(deps, fetcher, deps.now ?? Date.now(), "alerts").then(() => {});
+        if (deps.defer) deps.defer(read);
+        else await read;
+    }
+    if (!jobs || !deps.taskKey) return;
     if (new Date(at).getUTCMinutes() === 27) {
         await db
             .prepare(

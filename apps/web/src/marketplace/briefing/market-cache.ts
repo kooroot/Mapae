@@ -11,7 +11,7 @@ const intervals = {
     week: DAY,
     upbitBTC: DAY,
     upbitETH: DAY,
-    reference: 5 * MINUTE,
+    reference: MINUTE,
     history: DAY,
     fx: 60 * MINUTE,
 };
