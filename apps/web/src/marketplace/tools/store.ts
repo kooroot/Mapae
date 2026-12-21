@@ -66,11 +66,26 @@ export async function saveAgent(
     }
     return {id, revision};
 }
-export async function listAgents({db, key}: Store, owner: string, now: number, before = Number.MAX_SAFE_INTEGER): Promise<Library> {
+export async function savedAgents({db, key}: Store, owner: string) {
     const agents = await db
         .prepare("SELECT " + agentFields + " FROM market_tool_agents WHERE owner=? ORDER BY updated DESC,id")
         .bind(owner)
         .all<Agent>();
+    return Promise.all(
+        agents.results.map(async (a) => ({
+            id: a.id,
+            revision: a.revision,
+            next: a.next_at,
+            last: a.last_at,
+            paused: !!a.paused,
+            issue: a.issue,
+            ...(await key.open<Settings>(configLabel(owner, a.id, a.revision), a.config)),
+        })),
+    );
+}
+
+export async function listAgents({db, key}: Store, owner: string, now: number, before = Number.MAX_SAFE_INTEGER): Promise<Library> {
+    const agents = await savedAgents({db, key}, owner);
     const runs = await db
         .prepare(
             `SELECT r.id,r.agent,r.created AS at,r.changed,r.unread,r.failure FROM market_tool_runs r WHERE r.owner=? AND r.created>=? AND r.id<? ORDER BY r.id DESC LIMIT ${limit.history + 1}`,
@@ -78,17 +93,7 @@ export async function listAgents({db, key}: Store, owner: string, now: number, b
         .bind(owner, now - ttl, before)
         .all<Run>();
     return {
-        agents: await Promise.all(
-            agents.results.map(async (a) => ({
-                id: a.id,
-                revision: a.revision,
-                next: a.next_at,
-                last: a.last_at,
-                paused: !!a.paused,
-                issue: a.issue,
-                ...(await key.open<Settings>(configLabel(owner, a.id, a.revision), a.config)),
-            })),
-        ),
+        agents,
         runs: runs.results.slice(0, limit.history).map((r) => ({...r, changed: !!r.changed, unread: !!r.unread})),
         more: runs.results.length > limit.history,
     };
@@ -171,7 +176,8 @@ export async function finish({db, key}: Store, task: Claimed, outcome: Outcome, 
     const success = "result" in outcome ? outcome : null;
     const failure = "failure" in outcome ? outcome.failure : null;
     const changed = success?.result.change === "changed";
-    const notify = !manual && (failure ? failure !== row.issue : changed || !!row.issue || schedule.notify === "always");
+    const firstMatch = success?.result.change === "initial" && success.snapshots.some((sample) => sample.matched);
+    const notify = !manual && (failure ? failure !== row.issue : changed || firstMatch || !!row.issue || schedule.notify === "always");
     const body = success ? await key.seal(reportLabel(owner, id, lease), success.result) : null;
     const observed = success ? await key.seal(observedLabel(row), success.snapshots) : row.observed;
     const statements = [
@@ -203,5 +209,6 @@ export async function finish({db, key}: Store, task: Claimed, outcome: Outcome, 
             .bind(now, next, failure, observed, id, lease, revision),
     );
     await db.batch(statements);
-    if (manual && !(await db.prepare("SELECT id FROM market_tool_runs WHERE event=?").bind(lease).first())) throw new ToolError("stale");
+    if (manual && !(await db.prepare("SELECT id FROM market_tool_runs WHERE event=?").bind(lease).first()))
+        throw new ToolError("stale");
 }

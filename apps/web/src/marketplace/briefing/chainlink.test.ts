@@ -203,8 +203,8 @@ test("a warm window shares exact OP observations, filters spikes and performs no
     expect(next).toEqual({...sample!, fx: null, periods: {}});
     const report = dailyReport(
         {...defaults("UTC"), period: "mapae24h"},
-        {mapae: next, status: null, mood: null, ko: null, en: null, btc: null, eth: null},
-        "2026-12-14",
+        {mapae: next, giwaWeek: null, status: null, mood: null, ko: null, en: null, btc: null, eth: null},
+        indexAt,
     );
     expect(report).toMatchObject({
         source: "MAPAE",

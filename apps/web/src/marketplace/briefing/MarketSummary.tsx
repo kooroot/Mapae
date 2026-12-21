@@ -1,4 +1,4 @@
-import {Activity, ArrowUpRight, ChevronRight, Gauge, ListChecks} from "lucide-react";
+import {Activity, ArrowUpRight, CalendarDays, ChevronRight, Gauge, ListChecks} from "lucide-react";
 import {useLocale} from "../../lib/locale";
 import type {Briefing} from "./api";
 import {GiwaScene} from "./GiwaScene";
@@ -173,7 +173,7 @@ export function Prices({data, krw, onChange}: {data: Briefing; krw: boolean; onC
     );
 }
 
-export function Giwa({data}: {data: Briefing}) {
+export function Giwa({data,explorer}: {data: Briefing;explorer?:boolean}) {
     const {locale} = useLocale();
     const t = copy[locale],
         ko = locale === "ko";
@@ -241,11 +241,21 @@ export function Giwa({data}: {data: Briefing}) {
                 )}
             </div>
             <div className="brief-giwa-links">
+                <a href="#briefing/daily">
+                    <CalendarDays size={18} aria-hidden="true" />
+                    {ko ? "오늘의 GIWA" : "GIWA Daily"}
+                    <ChevronRight size={16} aria-hidden="true" />
+                </a>
                 <a href="#tools/giwa">
                     <ListChecks size={18} aria-hidden="true" />
                     {ko ? "GIWA 점검" : "GIWA check"}
                     <ChevronRight size={16} aria-hidden="true" />
                 </a>
+                {!explorer && <a href={viewLink("explorer")}>
+                    <Activity size={18} aria-hidden="true" />
+                    {ko ? "GIWA 탐색기" : "GIWA Explorer"}
+                    <ChevronRight size={16} aria-hidden="true" />
+                </a>}
                 <a href={viewLink("flows")}>
                     <Activity size={18} aria-hidden="true" />
                     {ko ? "자금 흐름" : "Fund flows"}

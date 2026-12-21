@@ -1,6 +1,6 @@
 export const groups = {
     web: ["웹 모니터링", "Web monitoring"],
-    research: ["AI 리서치", "AI research"],
+    research: ["리서치·시장", "Research & markets"],
     documents: ["문서 처리", "Documents"],
     developers: ["개발자 도구", "Developer tools"],
     chain: ["GIWA 온체인", "GIWA on-chain"],
@@ -8,7 +8,7 @@ export const groups = {
 } as const;
 export type Group = keyof typeof groups;
 export type Language = "ko" | "en";
-type Input = "page" | "sources" | "document" | "pair" | "text" | "repository" | "address" | "transaction" | "account" | "listing";
+type Input = "page" | "sources" | "document" | "pair" | "text" | "repository" | "address" | "transaction" | "account" | "listing" | "market";
 type Definition = {group: Group; input: Input; title: [string, string]; hint: [string, string]};
 export const catalog = {
     price: {
@@ -40,6 +40,18 @@ export const catalog = {
         input: "page",
         title: ["채용 공고 추적", "Job tracker"],
         hint: ["원하는 직무가 포함된 새 채용 공고를 찾습니다.", "Track new vacancies by role or keyword."],
+    },
+    evidence: {
+        group: "research",
+        input: "sources",
+        title: ["출처 비교 리서치", "Research Agent"],
+        hint: ["자료 2~5개의 공통 주제와 출처별 근거를 비교합니다.", "Compare themes and trace each finding to its source across two to five pages."],
+    },
+    signals: {
+        group: "research",
+        input: "market",
+        title: ["현물·선물 차이 알림", "Spot and perpetual alerts"],
+        hint: ["BTC·ETH의 현물 대비 가격 차이와 시간당 펀딩비를 점검합니다.", "Check BTC and ETH perpetual premiums and hourly funding against your thresholds."],
     },
     company: {
         group: "research",
@@ -122,8 +134,8 @@ export const catalog = {
     releases: {
         group: "developers",
         input: "repository",
-        title: ["GitHub 릴리스 추적", "GitHub releases"],
-        hint: ["가장 최근에 나온 정식 버전과 출시일, 변경 사항을 찾습니다.", "Follow the latest stable release, date and notes."],
+        title: ["릴리스 추적", "Release Watch"],
+        hint: ["GitHub 정식 릴리스와 프로젝트 공지를 함께 추적합니다.", "Follow stable GitHub releases and project announcements together."],
     },
     latency: {
         group: "developers",
@@ -140,20 +152,26 @@ export const catalog = {
     wallet: {
         group: "chain",
         input: "address",
-        title: ["지갑 모니터링", "Wallet monitor"],
-        hint: ["공개 주소의 ETH와 테스트 토큰 잔액을 확인합니다.", "Monitor ETH and test token balances for an address."],
+        title: ["지갑 분석", "Wallet Analyst"],
+        hint: ["주소별 잔액 변화와 테스트 토큰 입출금, 주요 상대 주소를 확인합니다.", "Inspect balance changes, test token transfers and counterparties for one address."],
     },
     transaction: {
         group: "chain",
         input: "transaction",
-        title: ["거래 분석", "Transaction analysis"],
-        hint: ["거래 해시로 처리 상태, 가스 사용량, 토큰 전송을 확인합니다.", "Inspect a hash for status, gas used and token transfers."],
+        title: ["트랜잭션 분석", "Transaction analysis"],
+        hint: ["트랜잭션 해시로 처리 상태, 가스 사용량, 토큰 전송을 확인합니다.", "Inspect a hash for status, gas used and token transfers."],
     },
     assets: {
         group: "chain",
         input: "address",
         title: ["자산 변동 리포트", "Asset changes"],
         hint: ["최근 1만 블록의 구간별 입출금과 순증감을 비교합니다.", "See net flows and intervals over the last 10,000 blocks."],
+    },
+    whales: {
+        group: "chain",
+        input: "address",
+        title: ["대규모 이체 추적", "Whale Watch"],
+        hint: ["지정한 지갑에서 기준 금액 이상의 테스트 토큰 입출금을 추적합니다.", "Watch incoming and outgoing test token transfers at or above your threshold."],
     },
     outliers: {
         group: "chain",
@@ -207,7 +225,7 @@ export const catalog = {
 export type Tool = keyof typeof catalog;
 export const tools = Object.keys(catalog) as Tool[];
 export const isTool = (v: unknown): v is Tool => typeof v === "string" && Object.hasOwn(catalog, v);
-export const isAI = (tool: Tool) => ["research", "documents", "writing"].includes(catalog[tool].group);
+export const isAI = (tool: Tool) => tool !== "evidence" && tool !== "signals" && ["research", "documents", "writing"].includes(catalog[tool].group);
 export const isReview = (tool: Tool) => tool === "giwa" || tool === "orders";
 export const label = (tool: Tool, lang: Language) => catalog[tool].title[lang === "ko" ? 0 : 1];
 export const chainSteps = ["summarize", "translate", "blog", "social", "description", "newsletter", "localize"] as const;

@@ -20,6 +20,14 @@ import {dataRequest, type DataRequest} from "./data-tools";
 const transfer = getAbiItem({abi: erc20Abi, name: "Transfer"});
 const token = MOCK_USDC.address;
 
+export async function tokenLogs(client: PublicClient, address: Address, fromBlock: bigint, blockNumber: bigint) {
+    if (fromBlock < 0n || blockNumber < fromBlock || blockNumber - fromBlock >= 10000n) throw new Error("invalid_range");
+    const read = (args: {from: Address} | {to: Address}) =>
+        client.getLogs({address: token, event: transfer, args, strict: true, fromBlock, toBlock: blockNumber});
+    const [received, sent] = await Promise.all([read({to: address}), read({from: address})]);
+    return [...received, ...sent];
+}
+
 /** Bound every read to one known chain, asset and recent window, with no user-selected RPC or contract call. */
 export async function marketData(input: DataRequest, client: PublicClient = publicClient, minOut?: bigint) {
     if ((await client.getChainId()) !== giwaSepolia.id) throw new Error("wrong_chain");
@@ -75,7 +83,11 @@ export async function marketData(input: DataRequest, client: PublicClient = publ
             });
             if (!receipt) return {...base, tool: input.tool, hash, state: "unconfirmed" as const};
             if (receipt.transactionHash.toLowerCase() !== hash.toLowerCase()) throw new Error("wrong_receipt");
-            const events = parseEventLogs({abi: [transfer], logs: receipt.logs.filter((l) => isAddressEqual(l.address, token)), strict: true});
+            const events = parseEventLogs({
+                abi: [transfer],
+                logs: receipt.logs.filter((l) => isAddressEqual(l.address, token)),
+                strict: true,
+            });
             return {
                 ...base,
                 tool: input.tool,
@@ -90,10 +102,8 @@ export async function marketData(input: DataRequest, client: PublicClient = publ
         case "flows": {
             const address = input.value;
             const fromBlock = blockNumber > 9999n ? blockNumber - 9999n : 0n;
-            const read = (args: {from: Address} | {to: Address}) =>
-                client.getLogs({address: token, event: transfer, args, strict: true, fromBlock, toBlock: blockNumber});
-            const [received, sent] = await Promise.all([read({to: address}), read({from: address})]);
-            return {...base, tool: input.tool, ...flowAnalysis(address, fromBlock, blockNumber, [...received, ...sent], minOut)};
+            const logs = await tokenLogs(client, address, fromBlock, blockNumber);
+            return {...base, tool: input.tool, ...flowAnalysis(address, fromBlock, blockNumber, logs, minOut)};
         }
     }
 }

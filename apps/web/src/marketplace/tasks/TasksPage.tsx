@@ -7,7 +7,7 @@ import {TaskEditor} from "./TaskEditor";
 import {TaskHistory} from "./TaskHistory";
 import "./tasks.css";
 
-export function TasksPage({draft}: {draft?: Draft}) {
+export function TasksPage({draft, remember}: {draft?: Draft; remember: (draft?: Draft) => void}) {
     const ko = useLocale().locale === "ko";
     const [history, showHistory] = useState(false);
     const [created, saved] = useState<string>();
@@ -50,8 +50,10 @@ export function TasksPage({draft}: {draft?: Draft}) {
             <Activity mode={history ? "hidden" : "visible"} key={created}>
                 <TaskEditor
                     draft={created ? undefined : draft}
+                    remember={remember}
                     setBusy={setBusy}
                     saved={(id) => {
+                        remember();
                         saved(id);
                         showNotice(true);
                         showHistory(true);

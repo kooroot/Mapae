@@ -1,9 +1,11 @@
 import {symbols, type Coin} from "./watch";
 
+export const GIWA_NODE = "giwa-io/node";
 export const SOURCES = {
     btc: "https://bitcoincore.org",
     eth: "https://blog.ethereum.org",
     status: "https://status.giwa.io",
+    explorer: "https://sepolia-explorer.giwa.io",
     ko: "https://docs.giwa.io/notices",
     en: "https://docs.giwa.io/notices/en",
     upbit: "https://upbit.com/exchange?code=CRIX.UPBIT.KRW-",
@@ -127,7 +129,9 @@ export function personalTopic(request: string) {
         )
     )
         return;
-    if (/알림함|(?:crypto|briefing|my) inbox/.test(text)) return "inbox";
+    if (/알림함|내\s*대시보드|(?:crypto|briefing|my) inbox|my dashboard/.test(text)) return "inbox";
+    if (/(?:기와|giwa)\s*(?:탐색기|네트워크\s*동향|생태계|explorer)/.test(text)) return "explorer";
+    if (/(?:마켓|시장|코인)\s*레이더|전\s*종목\s*(?:등락|변동)|\b(?:market|coin|crypto) radar\b/.test(text)) return "radar";
     if (
         /관심\s*(?:코인|종목|목록)|(?:급등락|급등|급락|시세|가격|변동률|코인|크립토|푸시)\s*알림|(?:매일|아침|모닝|개인|맞춤)\s*(?:크립토\s*)?브리핑|watch\s*list|(?:price|crypto|push|coin) alerts?|(?:morning|daily|custom) (?:crypto )?(?:digest|brief)/.test(
             text,

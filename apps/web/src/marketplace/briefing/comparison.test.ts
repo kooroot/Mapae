@@ -84,6 +84,11 @@ test("the USD board uses common 24h returns, median before rounding, determinist
             ],
         },
     ]);
+    expect(d.matrix).toHaveLength(19);
+    expect(d.matrix.find(r=>r.symbol==="LTC")).toMatchObject({value:-4,usdt:-70});
+    expect(d.matrix.find(r=>r.symbol==="BTC")?.evidence).toHaveLength(3);
+    const unaligned=compareMarkets([...venues],[a,b,c,sample("binance",70,now-MAPAE_INTERVAL-1)]);
+    expect(unaligned.matrix.every(r=>r.usdt===null)).toBeTrue();
     expect(d.btc.day).toBe(0);
     expect(d.eth.day).toBe(2);
     b.coins.BTC!.usd = 100.0002;
@@ -110,11 +115,17 @@ test("a single feed, 14 common assets, missing ETH and observations over five mi
 
     const only = compareMarkets(["coingecko", "bitstamp"], [a, null]);
     expect(only.agreement).toBeNull();
-    expect(only.btc).toEqual({day: null, range: null});
-    expect(only.unavailable).toEqual(["bitstamp"]);
+    const paired = compareMarkets(["bitstamp", "binance"], [sample("bitstamp", 2), sample("binance", -1)]);
+    expect(paired.agreement).toBeNull();
+    expect(paired.matrix).toHaveLength(19);
+    expect(paired.matrix[0]).toMatchObject({value: null, evidence: [{venue: "bitstamp", day: 2}], usdt: -1});
+    const delayed = sample("binance", -1, now - MAPAE_INTERVAL - 1);
+    expect(compareMarkets(["bitstamp", "binance"], [sample("bitstamp", 2), delayed]).matrix).toHaveLength(0);
+    expect(only.btc).toMatchObject({day: null, range: null, median:null});
+    expect(only.unavailable).toEqual([{venue: "bitstamp", limited: false}]);
     b.coins.ETH!.at = now - MAPAE_INTERVAL - 1;
     expect(analyze().agreement?.board).toBeNull();
-    expect(analyze().eth).toEqual({day: null, range: null});
+    expect(analyze().eth).toMatchObject({day: null, range: null, median:null});
     b.coins.ETH!.at = now - MAPAE_INTERVAL;
     expect(analyze().agreement?.total).toBe(19);
     for (const coin of assets.slice(15)) delete b.coins[coin];
@@ -158,7 +169,7 @@ test("six fixed reads share a lease, keep venue units separate and expose derive
     }
     const result = compareMarkets([...venues], samples);
     expect(result.sources).toEqual([...venues]);
-    expect(result.btc).toEqual({day: 2, range: {gap: 3, low: "kraken", high: "bitstamp", count: 4}});
+    expect(result.btc).toMatchObject({day: 2, range: {gap: 3, low: "kraken", high: "bitstamp", count: 4}});
     expect(result.changes.map((s) => s.BTC)).toEqual([1, 2, 3, -9]);
     expect(result.perps[0]).toMatchObject({coin: "BTC", funding: -0.00125, interest: 3257.25});
     expect(result.perps[0]!.basis).toBeCloseTo(1);
@@ -311,10 +322,12 @@ test("a cached coin expires independently and stale response dates, redirects an
             true,
         );
     const first = await read(now);
-    expect(Object.keys(first[0]!.coins)).toEqual(["BTC", "ETH"]);
+    expect(first[0]).toHaveProperty("coins.BTC");
+    expect(first[0]).toHaveProperty("coins.ETH");
     expect(first.slice(1)).toEqual([null, null, null]);
     const next = await read(now + 180000);
-    expect(Object.keys(next[0]!.coins)).toEqual(["ETH"]);
+    expect(next[0]).not.toHaveProperty("coins.BTC");
+    expect(next[0]).toHaveProperty("coins.ETH");
     expect(calls).toBe(4);
 });
 
@@ -341,13 +354,18 @@ test("concurrent reads share one request per source and a throttled source rejoi
         );
     const batch = await Promise.all([read(now), read(now), read(now)]);
     for (const results of batch) {
-        expect(results[0]).toBeNull();
-        expect(results[1]?.coins.BTC?.perp?.funding).toBeCloseTo(-0.00125);
+        const snapshot = compareMarkets(["coingecko", "hyperliquid"], results);
+        expect(snapshot.unavailable).toEqual([{venue: "coingecko", limited: true}]);
+        expect(snapshot.sources).toEqual(["hyperliquid"]);
+        expect(snapshot.btc.median).toBeNull();
+        expect(snapshot.perps[0]?.funding).toBeCloseTo(-0.00125);
     }
     expect(perpCalls).toBe(1);
-    expect((await read(now + 2 * MAPAE_INTERVAL))[0]).toBeNull();
+    expect((await read(now + 2 * MAPAE_INTERVAL))[0]).toEqual({venue: "coingecko", limited: true});
     expect(geckoCalls).toBe(1);
-    expect((await read(now + 620000))[0]?.coins.BTC?.day).toBe(2);
+    const restored = await read(now + 620000);
+    expect(restored[0]).toHaveProperty("coins.BTC.day", 2);
+    expect(compareMarkets(["coingecko", "hyperliquid"], restored).unavailable).toEqual([]);
     expect(geckoCalls).toBe(2);
     expect(perpCalls).toBe(2);
     let noHeaderCalls = 0;

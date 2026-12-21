@@ -1,4 +1,4 @@
-import {toolIntent} from "./tools/intent";
+import {toolIntent, walletIn} from "./tools/intent";
 import {label as toolLabel,type Tool as KitTool} from "./tools/catalog";
 import {ArrowRight, ArrowUp, ArrowUpRight, CircleDollarSign, LoaderCircle, PencilLine, Square, Trash2, X} from "lucide-react";
 import {useHydrated} from "@tanstack/react-router";
@@ -13,6 +13,7 @@ import {detectDataTool, isDataTool, type DataTool} from "./data-tools";
 import type {TextTool} from "./agent";
 import {MARKET_COPY} from "./copy";
 import {draftFromSearch, type Draft} from "./tasks/draft";
+import {dailyRequest, type DailyRequest} from "./briefing/daily-request";
 import {viewLink, type BriefView} from "./briefing/watch";
 import {briefingTopic, personalTopic, type Topic} from "./briefing/topics";
 import {MarketLandscape} from "./MarketplaceArt";
@@ -23,7 +24,7 @@ const NetworkReport = lazy(() => import("./NetworkReport").then(module => ({defa
 type Reply =
     | {action:"tool";name:KitTool}
     | {action: "briefing"; topic: Topic}
-    | {action: "open-briefing"; section: Exclude<BriefView,"overview">}
+    | {action: "open-briefing"; section: Exclude<BriefView,"overview"|"daily">}
     | {action: TextTool; answer: string}
     | {action:"data"; name: DataTool; value?: string}
     | {action: "help"} | {action: "network"}
@@ -31,7 +32,7 @@ type Reply =
     | {action: "error"; message: string};
 interface Turn {id: number; request: string; tool: Tool; reply: Reply}
 
-type Configure = (tool: KitTool, message: string) => void;
+export type Configure = (tool: KitTool, message: string) => void;
 function ResponseBody({turn, select, task,configure}: {turn: Turn;configure:Configure; select: (product: Product) => void; task: (draft: Draft) => void}) {
     const {locale} = useLocale(), t = ASSISTANT_COPY[locale];
     const {reply} = turn;
@@ -39,8 +40,8 @@ function ResponseBody({turn, select, task,configure}: {turn: Turn;configure:Conf
     if (reply.action === "error") return <p role="alert" className="mkt-error">{reply.message}</p>;
     if (reply.action === "open-briefing") {
         const label = locale === "ko"
-            ? {watch:"관심 코인과 급등락 알림, 매일 브리핑 설정하기", flows:"GIWA 자금 흐름 분석하기", inbox:"내 알림함 열기"}
-            : {watch:"Set up your watchlist, price alerts and daily briefing", flows:"Analyze GIWA token flows", inbox:"Open your inbox"};
+            ? {explorer:"GIWA 탐색기 열기", radar:"마켓 레이더에서 전 종목 비교하기", watch:"관심 코인과 급등락 알림, 매일 브리핑 설정하기", flows:"GIWA 자금 흐름 분석하기", inbox:"내 알림함 열기"}
+            : {explorer:"Open GIWA Explorer", radar:"Compare all coins in Market Radar", watch:"Set up your watchlist, price alerts and daily briefing", flows:"Analyze GIWA token flows", inbox:"Open your inbox"};
         return <a className="mkt-action mkt-action-secondary" href={viewLink(reply.section)}>{label[reply.section]} ↗</a>;
     }
     if (reply.action === "briefing") return <Suspense fallback={<p role="status">{t.busy}</p>}><BriefingReply topic={reply.topic} request={turn.request} /></Suspense>;
@@ -75,7 +76,7 @@ function ResponseBody({turn, select, task,configure}: {turn: Turn;configure:Conf
     </>;
 }
 
-export function AgentDesk({visible, select, task, budget, setBudget, spent,configure}: {configure:Configure;visible: boolean; task: (draft: Draft) => void; select: (product: Product) => void; budget: string; setBudget: (amount: string) => void; spent: bigint}) {
+export function AgentDesk({visible, select, task, budget, setBudget, spent,configure,openDaily}: {openDaily: (request?: DailyRequest) => void;configure:Configure;visible: boolean; task: (draft: Draft) => void; select: (product: Product) => void; budget: string; setBudget: (amount: string) => void; spent: bigint}) {
     const {locale} = useLocale(), t = ASSISTANT_COPY[locale];
     const hydrated = useHydrated();
     const data = useCatalog(visible);
@@ -119,6 +120,11 @@ export function AgentDesk({visible, select, task, budget, setBudget, spent,confi
     function choose(choice: FreeService | "ask") {
         if (inFlight.current) return;
         setError("");
+        if (choice === "daily") {openDaily(); return;}
+        if (choice === "radar" || choice === "explorer") {location.hash = viewLink(choice); return;}
+        if (choice === "wallet" || choice === "whales" || choice === "releases" || choice === "evidence") {
+            location.hash = "tools/" + choice; return;
+        }
         if (choice === "briefing") {location.hash = "briefing"; return;}
         if (isDataTool(choice)) append(SERVICES[locale][choice].name, "ask", {action:"data",name:choice});
         else {
@@ -139,6 +145,18 @@ export function AgentDesk({visible, select, task, budget, setBudget, spent,confi
         if (inFlight.current || !prompt.trim() || prompt.length > PROMPT_LIMIT) return;
         const message = prompt.trim();
         const kit=tool==="ask"&&toolIntent(message);
+        if (kit === "whales" || kit === "wallet" || kit === "releases" || kit === "signals" || kit === "evidence") {
+            const address = (kit === "wallet" || kit === "whales") && walletIn(message);
+            if (sensitiveInput(address ? message.replace(address," ") : message)) {setError(t.invalid); return;}
+            setPrompt(""); setError(""); append(message,"ask",{action:"tool",name:kit});
+            return;
+        }
+        const daily = tool === "ask" && dailyRequest(message);
+        if (daily) {
+            if (sensitiveInput(message)) {setError(t.invalid); return;}
+            setError(""); setPrompt(""); openDaily(daily);
+            return;
+        }
         const section = tool === "ask" && kit !== "giwa" && personalTopic(message);
         if (section) {
             if (sensitiveInput(message)) {setError(t.invalid); return;}

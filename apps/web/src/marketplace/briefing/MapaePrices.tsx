@@ -1,4 +1,5 @@
-import {ChartNoAxesCombined} from "lucide-react";
+import {ArrowRight, ChartNoAxesCombined} from "lucide-react";
+import {assetNames, mixed} from "./radar";
 import {useLocale} from "../../lib/locale";
 import type {MapaeIndex} from "./mapae-index";
 import {MarketComparison} from "./MarketComparison";
@@ -6,8 +7,8 @@ import type {Comparison} from "./comparison";
 import {Change, CoinMark, convertedPrice, MarketCards} from "./presentation";
 import {Source, Stamp} from "./source-link";
 import {SOURCES} from "./topics";
-import {Breadth, feedUrl, Periods, PriceLine, Rankings, TrendPanel} from "./TrendPanel";
-import {symbols} from "./watch";
+import {Breadth, feedUrl, Periods, PriceLine, Rankings, TrendPanel, WatchCoinLink} from "./TrendPanel";
+import {symbols, viewLink} from "./watch";
 import "./mapae-index.css";
 
 export function wonRate(index?: MapaeIndex | null) {
@@ -60,8 +61,8 @@ export function IndexMethod({index}: {index: MapaeIndex}) {
                 </p>
                 <p>
                     {ko
-                        ? "USDT를 제외한 19종 중 BTC·ETH를 포함한 15종 이상을 비교할 수 있을 때만 지수와 순위를 표시합니다. 24시간 등락률을 소수 둘째 자리까지 반올림해 0.00%면 보합으로 봅니다. 지수는 정수로 반올림합니다."
-                        : "The index and rankings require at least 15 of 19 assets, including BTC and ETH. USDT is excluded. A 24h change of 0.00% after rounding to two decimals counts as flat. The score rounds to a whole number."}
+                        ? "USDT를 제외한 19종 중 BTC·ETH를 포함한 15종 이상을 비교할 수 있을 때만 지수와 시장 동향 순위를 표시합니다. 24시간 등락률을 소수 둘째 자리까지 반올림해 0.00%면 보합으로 봅니다. 지수는 정수로 반올림합니다."
+                        : "The index and market trends rankings require at least 15 of 19 assets, including BTC and ETH. USDT is excluded. A 24h change of 0.00% after rounding to two decimals counts as flat. The score rounds to a whole number."}
                 </p>
                 <p>
                     {ko
@@ -96,7 +97,8 @@ function MarketTrends({index, comparison}: TrendsProps) {
     const distribution = board ?? index?.breadth;
     const periods = index?.periods;
     const hasPeriods = periods?.BTC || periods?.ETH;
-    if (!distribution && !hasPeriods && !comparison) return null;
+    if (!index && !comparison) return null;
+    const opposite = index && !index.delayed ? symbols.filter((coin) => mixed(index.coins[coin])) : [];
     const count = comparison?.agreement?.count;
     const basis = board
         ? ko
@@ -123,6 +125,20 @@ function MarketTrends({index, comparison}: TrendsProps) {
         >
             {comparison && <MarketComparison data={comparison} />}
             {distribution && <Rankings trends={rankings(index)} board={board} />}
+            {index && (
+                <a className="radar-entry" href={viewLink("radar")}>
+                    <strong>{ko ? "마켓 레이더" : "Market Radar"}</strong>
+                    <span>{ko ? "전 종목 비교" : "Compare all coins"}</span>
+                    {opposite.length > 0 && (
+                        <small>
+                            {ko
+                                ? `1시간·24시간 방향이 다른 종목 ${opposite.length}개`
+                                : `${opposite.length} with opposite 1h and 24h moves`}
+                        </small>
+                    )}
+                    <ArrowRight size={16} aria-hidden="true" />
+                </a>
+            )}
             {hasPeriods && <Periods periods={periods} />}
             {(distribution || hasPeriods) && (
                 <p className="brief-trend-note">
@@ -159,7 +175,6 @@ export function MapaePrices({index, krw, onChange, comparison}: TrendsProps & {k
         );
     const {breadth, periods} = index;
     const count = members(index).length;
-    const names = ko ? {BTC: "비트코인", ETH: "이더리움"} : {BTC: "Bitcoin", ETH: "Ethereum"};
     const rate = krw ? wonRate(index) : undefined;
     return (
         <div className="brief-prices brief-mapae">
@@ -179,9 +194,10 @@ export function MapaePrices({index, krw, onChange, comparison}: TrendsProps & {k
                             <div className="brief-label">
                                 <CoinMark symbol={symbol} />
                                 <strong>
-                                    <Source href={feedUrl(symbol)}>{names[symbol]}</Source>
+                                    <Source href={feedUrl(symbol)}>{assetNames[symbol][ko ? 0 : 1]}</Source>
                                 </strong>
                                 <small>{symbol}</small>
+                                <WatchCoinLink coin={symbol} />
                             </div>
                             {coin ? (
                                 <>

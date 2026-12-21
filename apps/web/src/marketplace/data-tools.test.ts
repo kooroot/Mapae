@@ -16,9 +16,9 @@ const chain = {
     getBlock: async () => ({number: 20_000n, timestamp: 100n, gasLimit: 100n, gasUsed: 15n, transactions: [{}], baseFeePerGas: 1n}),
 };
 
-test("eleven tools have distinct Korean and English listings", () => {
-    const keys = ["briefing", ...TEXT_TOOLS, ...DATA_TOOLS].sort();
-    expect(keys.length).toBe(11);
+test("seven official agents and eleven other services have distinct Korean and English listings", () => {
+    const keys = ["daily", "radar", "whales", "explorer", "wallet", "releases", "evidence", "briefing", ...TEXT_TOOLS, ...DATA_TOOLS].sort();
+    expect(keys.length).toBe(18);
     for (const locale of ["ko", "en"] as const) {
         expect(Object.keys(SERVICES[locale]).sort()).toEqual(keys);
         expect(new Set(Object.values(SERVICES[locale]).map((v) => v.name)).size).toBe(keys.length);

@@ -5,7 +5,6 @@ import {PROBE_TARGETS, runProbes, type Fetcher, type MetricsKeys} from "../../ap
 export async function check(fetcher: Fetcher = fetch, metricsKeys?: MetricsKeys) {
     const checks = await runProbes(fetcher, metricsKeys, [
         ...PROBE_TARGETS,
-        {name: "market-scheduler", url: "https://marketplace.mapae.io/api/marketplace/health", kind: "health"},
         {name: "monitor-clock", url: "https://mapae-ops-monitor.kooroot.workers.dev/health", kind: "health"},
     ]);
     const disk = statfsSync(process.cwd()), free = disk.bavail * disk.bsize;

@@ -10,10 +10,11 @@ import type {Venue, VenueAccess} from "./venue-settings";
 export const majors = ["BTC", "ETH"] as const;
 export type Major = (typeof majors)[number];
 export const assets = symbols.filter((s) => s !== "USDT");
-export type Perp = {funding: number; interest: number; basis: number};
-export type Reading = {at: number; day?: number; usd?: number; perp?: Perp};
+export type Perp = {mark: number; funding: number; interest: number; basis: number};
+export type Reading = {at: number; day?: number; usd?: number; usdt?: number; perp?: Perp};
 export type Readings = Partial<Record<Coin, Reading>>;
 export type Observation = {venue: Venue; checked: number; coins: Readings};
+export type VenueResult = Observation | {venue: Venue; limited: true} | null;
 
 const geckoIds = {
     BTC: "bitcoin",
@@ -100,7 +101,7 @@ function decode(venue: Venue, body: unknown, now: number, served: number): Readi
             if (rows.length !== 1) continue;
             const {data} = binance.safeParse(rows[0]);
             if (data && Math.abs(data.closeTime - data.openTime - 86_400_000) <= 60_000)
-                result[coin] = {at: data.closeTime, day: change(data.lastPrice, data.openPrice)};
+                result[coin] = {at: data.closeTime, usdt: data.lastPrice, day: change(data.lastPrice, data.openPrice)};
         }
     } else if (venue === "kraken" && object(body) && Array.isArray(body.error) && !body.error.length && object(body.result)) {
         // Kraken's "o" is the UTC daily open. It is not a rolling 24-hour comparison.
@@ -127,6 +128,7 @@ function decode(venue: Venue, body: unknown, now: number, served: number): Readi
                 result[coin] = {
                     at: served,
                     perp: {
+                        mark: data.markPx,
                         funding: data.funding * 100,
                         interest: data.openInterest * data.markPx,
                         basis: change(data.markPx, data.oraclePx),
@@ -181,14 +183,14 @@ function fresh(coins: Readings, now: number) {
     return Object.keys(coins).length > 0;
 }
 
-// Only the briefing page requests these comparisons. A failed venue is isolated and has no vote.
+// Radar and its scheduled checks share the same observations. A failed venue is isolated and has no vote.
 export async function readVenues(db: MarketDb, fetcher: Service["fetcher"], now: number, access: VenueAccess, local: boolean) {
     const shared = await marketReader(db, fetcher, now, "market_brief_venues");
     return Promise.all(
-        access.sources.map(async (venue): Promise<Observation | null> => {
+        access.sources.map(async (venue): Promise<VenueResult> => {
             const req = endpoint(venue, access, local);
             if (!req) return null;
-            const sample = await shared(venue, async (read) => {
+            const sample = await shared<Readings | "limited">(venue, async (read) => {
                 const r = await read(req.url, {...req.init, redirect: "manual", signal: AbortSignal.timeout(3500)});
                 const served = Date.parse(r.headers.get("date") ?? "");
                 if (
@@ -197,11 +199,13 @@ export async function readVenues(db: MarketDb, fetcher: Service["fetcher"], now:
                     (Number.isFinite(served) && (served < now - MAPAE_INTERVAL || served > now + 60_000))
                 ) {
                     await r.body?.cancel();
-                    return null;
+                    // Share the reason across page loads for the full Retry-After interval.
+                    return r.status === 429 ? "limited" : null;
                 }
                 const coins = decode(venue, await boundedJson(r, 256 * 1024), now, Number.isFinite(served) ? served : now);
                 return fresh(coins, now) ? coins : null;
             }).catch(() => null);
+            if (sample?.value === "limited") return {venue, limited: true};
             if (!sample || sample.checked > now + 60_000 || now - sample.checked > MAPAE_INTERVAL || !fresh(sample.value, now))
                 return null;
             return {venue, checked: sample.checked, coins: sample.value};

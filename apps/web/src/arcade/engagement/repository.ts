@@ -9,7 +9,7 @@ export type CohortRow = {day: string; visitors: number; returned_d1: number; ret
 export type FunnelRow = {source: TrafficSource | 'unknown'; landing: number; arcade: number; practiced: number; connected: number; mint_started: number; outing_started: number;
     faucet_opened: number; faucet_musdc: number; faucet_eth: number};
 // Deliberate interaction: anything a browser reports except arriving at a page.
-const deliberate = (table = '') => `${table}trust='client_reported' AND ${table}event NOT IN (${PASSIVE_EVENTS.map(e => `'${e}'`).join(',')})`;
+const deliberate = (table = '') => `${table}trust='client_reported' AND ${table}event NOT GLOB 'market_*' AND ${table}event NOT IN (${PASSIVE_EVENTS.map(e => `'${e}'`).join(',')})`;
 export function engagementRepository(db: EngagementDatabase) {
     return {
         async limit(bucket: string, expires: number, maximum: number) {
@@ -68,7 +68,7 @@ export function engagementRepository(db: EngagementDatabase) {
                 SUM(event='practice_opened') AS practice_opened,
                 SUM(event='practice_finished' AND result='completed') AS practice_completed,
                 COUNT(DISTINCT CASE WHEN event='profile_authenticated' THEN owner END) AS profile_authenticated
-                FROM arcade_engagement_events WHERE day>=? GROUP BY day ORDER BY day`).bind(since).all<DailyActivity>()).results;
+                FROM arcade_engagement_events WHERE day>=? AND event NOT GLOB 'market_*' GROUP BY day ORDER BY day`).bind(since).all<DailyActivity>()).results;
         },
         async cohorts(since: string) {
             // A browser joins the cohort of its first day of deliberate interaction; arriving earlier without playing moves nothing.
@@ -93,7 +93,7 @@ export function engagementRepository(db: EngagementDatabase) {
                 ${stage("e.event='mint_started'")} AS mint_started, ${stage("e.event='outing_started'")} AS outing_started,
                 ${stage("e.event='faucet_opened'")} AS faucet_opened, ${stage("e.event='faucet_musdc_claimed'")} AS faucet_musdc, ${stage("e.event='faucet_eth_claimed'")} AS faucet_eth
                 FROM arcade_engagement_events e LEFT JOIN arcade_engagement_sources s ON s.visitor=e.visitor
-                WHERE e.day>=? GROUP BY 1 ORDER BY 1`).bind(since).all<FunnelRow>()).results;
+                WHERE e.day>=? AND e.event NOT GLOB 'market_*' GROUP BY 1 ORDER BY 1`).bind(since).all<FunnelRow>()).results;
         },
         /** Ordered browser stages. No grant, wallet or receipt ids are stored. */
         async studio(since: string) {
@@ -109,7 +109,7 @@ export function engagementRepository(db: EngagementDatabase) {
                 FROM paid`).bind(since).first<{granted: number; payment_seen: number; revoked: number}>())!;
         },
         async totals(since: string) {
-            return (await db.prepare('SELECT day,event,trust,count FROM arcade_engagement_daily WHERE day>=? ORDER BY day,event').bind(since).all<{day: string; event: string; trust: string; count: number}>()).results;
+            return (await db.prepare("SELECT day,event,trust,count FROM arcade_engagement_daily WHERE day>=? AND event NOT GLOB 'market_*' ORDER BY day,event").bind(since).all<{day: string; event: string; trust: string; count: number}>()).results;
         },
     };
 }

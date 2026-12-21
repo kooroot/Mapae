@@ -1,5 +1,5 @@
 import {Fingerprint, KeyRound, LoaderCircle, LogOut, Wallet} from "lucide-react";
-import {useCallback, useEffect, useState, type ReactNode} from "react";
+import {createContext, useCallback, useContext, useEffect, useState, type ReactNode} from "react";
 import {useAccount, useSignMessage} from "wagmi";
 import {getAddress, type Address} from "viem";
 import type {PublicKeyCredentialCreationOptionsJSON, PublicKeyCredentialRequestOptionsJSON} from "@simplewebauthn/browser";
@@ -20,6 +20,8 @@ async function confirmCredential(owner?: Address) {
         await post("authenticate", await startAuthentication({optionsJSON}));
     }
 }
+
+export const OnMarketLogout = createContext<(() => void) | null>(null);
 
 type Children = (account: AccountInfo, refresh: () => void) => ReactNode;
 
@@ -52,6 +54,7 @@ function Session({
 }: AccountProps & {address?: Address; connecting: boolean}) {
     const ko = useLocale().locale === "ko";
     const {signMessageAsync} = useSignMessage();
+    const onLogout = useContext(OnMarketLogout);
     const [user, setUser] = useState<AccountInfo | null>();
     const [busy, setBusy] = useState(false);
     const [failure, setFailure] = useState(false);
@@ -173,7 +176,10 @@ function Session({
                             type="button"
                             className="mkt-text-button"
                             disabled={busy}
-                            onClick={() => void run(() => logoutMarket(user.owner))}
+                            onClick={() => void run(async () => {
+                                await logoutMarket(user.owner);
+                                onLogout?.();
+                            })}
                         >
                             <LogOut size={15} /> {ko ? "로그아웃" : "Sign out"}
                         </button>

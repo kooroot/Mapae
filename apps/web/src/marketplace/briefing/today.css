@@ -1,0 +1,36 @@
+.today-layout {display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,32%);align-items:start;gap:clamp(24px,4cqw,54px)}
+.today-issue {border-top:2px solid var(--ink);container-type:inline-size}
+.today-issue .brief-report {margin-top:22px}
+.today-issue .brief-report-sources {margin:22px 0;gap:11px;line-height:1.6;color:var(--brief-text);overflow-wrap:anywhere}
+.today-issue .brief-report-sources small {font-size:12px;margin-bottom:1px}
+.today-delivery {background:var(--brief-panel);border:1px solid var(--brief-line);border-radius:16px;padding:clamp(18px,2.4cqw,30px);display:grid;gap:14px;min-width:0;overflow-wrap:anywhere}
+.today-delivery h2 {display:flex;align-items:center;gap:8px;font-size:19px;font-weight:640;letter-spacing:-.025em}
+.today-delivery p {color:var(--brief-text);font-size:14px;line-height:1.55;text-wrap:pretty}
+.today-delivery p[role=alert] {color:var(--red-ink)}
+.today-delivery a {text-decoration:underline;text-underline-offset:3px}
+.today-delivery fieldset {min-width:0;padding:0;margin:0;border:0}
+.today-time, .today-coins summary {font-size:14px;font-weight:590;display:flex;justify-content:space-between;gap:7px;align-items:center;border-top:1px solid var(--hair);padding:14px 0}
+.today-coins summary span {font-size:13px;font-weight:500;color:var(--brief-text)}
+.today-time small {display:block;margin-top:2px}
+.today-time input {font:550 16px var(--sans);font-variant-numeric:tabular-nums;min-width:105px;max-width:60%;padding:8px 7px;background:var(--brief-panel);color:var(--ink);border-radius:8px;border:1px solid var(--hair-strong)}
+.today-coins summary {justify-content:start;cursor:pointer}
+.today-coins summary span {margin-left:auto;text-align:right;max-width:66%}
+.today-coins summary::after {content:"";display:inline-block;width:6px;height:6px;border:solid currentColor;border-width:0 1.6px 1.6px 0;transform:rotate(45deg);margin:0 3px 4px}
+.today-coins[open] summary::after {transform:rotate(225deg);margin-top:6px}
+.today-coins>div {display:grid;grid-template-columns:repeat(auto-fit,minmax(58px,1fr));gap:5px}
+.today-coins button {background:transparent;color:var(--ink);font:550 13px var(--sans);padding:0 4px;border:1px solid var(--brief-line);min-height:38px;border-radius:6px;cursor:pointer}
+.today-coins button[aria-pressed=true] {background:var(--ink);color:var(--brief-panel)}
+.today-coins button:disabled:not([aria-pressed=true]) {opacity:.6;cursor:default}
+.today-delivery .mkt-action {justify-content:center;min-height:44px;width:100%;white-space:normal}
+.today-delivery .mk-account {display:grid;gap:14px;margin:0;padding:0 0 14px}
+.today-delivery .mk-buttons {display:grid;gap:6px}
+.today-delivery p.today-disclosure {font-size:13px}
+.today-delivery .brief-zone {display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:14px;font-weight:590;margin:0 0 14px}
+.today-delivery .brief-zone select {background:transparent;color:var(--ink);max-width:68%;min-width:0;font:500 14px var(--sans);border:1px solid var(--hair-strong);border-radius:8px;min-height:41px;padding:0 8px}
+.today-delivery h2 {scroll-margin-top:100px}
+.brief-top .today-jump {display:none}
+@container(max-width:800px) {
+    .brief-top .today-jump {display:inline-flex;align-items:center;color:var(--ink);cursor:pointer}
+    .today-layout {grid-template-columns:minmax(0,1fr);gap:16px}
+    .today-issue .brief-report-sources {gap:7px;margin-bottom:6px;font-size:13px}
+}

@@ -99,6 +99,11 @@ export async function compareSamples(samples: Sample[], previous: Snapshot[], ko
             current.push(item);
         }
         snapshots.push({...observation, lines: current, digest});
+        // Cursor windows are disjoint. Only a new matching transfer merits an alert.
+        if (observation.throughBlock !== undefined) {
+            if (prior && lines.length) changed = true;
+            continue;
+        }
         if (prior?.unavailable) {
             changed = true;
             output.text = (ko ? "다시 확인할 수 있어요." : "Source available again.") + "\n" + output.text;

@@ -36,6 +36,8 @@ CREATE TABLE IF NOT EXISTS market_sales (
 );
 CREATE INDEX IF NOT EXISTS market_sales_shop ON market_sales(slug, created DESC);
 CREATE INDEX IF NOT EXISTS market_sales_expiry ON market_sales(created);
+CREATE INDEX IF NOT EXISTS market_sales_payer ON market_sales(payer, created)
+    WHERE tx IS NOT NULL AND confirmed IS NOT NULL;
 
 -- Each task is a bounded, signed plan. One encrypted, one-use permission per slot.
 -- due and claimed_until are indexed so an idle minute does not scan past jobs.
@@ -78,6 +80,7 @@ CREATE TABLE IF NOT EXISTS market_steps (
 );
 CREATE INDEX IF NOT EXISTS market_steps_pending ON market_steps(state, checked);
 CREATE INDEX IF NOT EXISTS market_steps_sent ON market_steps(task) WHERE state = 'sent';
+CREATE INDEX IF NOT EXISTS market_steps_paid ON market_steps(task) WHERE state = 'paid' AND tx IS NOT NULL;
 CREATE INDEX IF NOT EXISTS market_steps_due ON market_steps(state, expires);
 
 -- Update a single heartbeat. No per-minute event log or wallet details.

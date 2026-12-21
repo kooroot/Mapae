@@ -116,7 +116,7 @@ export async function checkTools(local) {
         await go("");
         await page.locator(".kit-items").waitFor();
         await page.getByRole("searchbox").clear();
-        assert.equal(await page.locator(".kit-items a").count(), 32);
+        assert.equal(await page.locator(".kit-items a").count(), 35);
         await page.getByRole("searchbox").fill("영수증");
         assert.equal(await page.locator(".kit-items a").count(), 1);
         await page.locator('.kit-items a[href="#tools/receipt"]').click();

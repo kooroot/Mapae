@@ -10,11 +10,21 @@ import {shelfProducts, type Product} from "./agent";
 import {productArtwork, ServiceArt} from "./MarketplaceArt";
 import {MARKET_COPY} from "./copy";
 
+const OFFICIAL = ["daily", "whales", "radar", "explorer", "wallet", "releases", "evidence"] as const;
 const FREE = ["briefing", "translate", "summarize", "network", "actions", "email", "extract", "account", "receipt", "flows", "fees"] as const;
-export type FreeService = (typeof FREE)[number];
+type Official = (typeof OFFICIAL)[number];
+export type FreeService = (typeof FREE)[number] | Official;
+const official = (name: FreeService): name is Official => OFFICIAL.some(key => key === name);
 
 export const SERVICES = {
     ko: {
+        daily: {name: "모닝 브리핑", description: "오늘의 GIWA와 관심 코인 시세, 주요 소식을 매일 정한 시간에 받으세요."},
+        whales: {name: "대규모 이체 추적", description: "지정한 GIWA 주소에서 기준 금액 이상 오간 테스트 토큰을 추적합니다."},
+        radar: {name: "마켓 레이더", description: "코인별 등락과 현물·선물 가격 차이, 시간당 펀딩비를 확인하세요."},
+        explorer: {name: "GIWA 탐색기", description: "테스트넷의 주간 활동, 자금 이동과 프로젝트 소식을 살펴보세요."},
+        wallet: {name: "지갑 분석", description: "GIWA 잔액이 얼마나 바뀌었는지, 어느 주소와 주고받았는지 확인하세요."},
+        releases: {name: "릴리스 추적", description: "GitHub 정식 버전과 프로젝트 공지에 새 내용이 생기면 알려드립니다."},
+        evidence: {name: "출처 비교 리서치", description: "공개 자료 2~5개에서 주제에 맞는 대목을 뽑아 출처별로 비교합니다."},
         briefing: {name: "크립토 브리핑", description: "시세, 기와 소식, 관심 코인 가격 알림"},
         translate: {name: "한영 번역", description: "한국어는 영어로, 영어는 한국어로 번역합니다."},
         summarize: {name: "핵심 요약", description: "긴 글에서 핵심 내용만 추려 읽어보세요."},
@@ -22,12 +32,19 @@ export const SERVICES = {
         email: {name:"이메일 초안", description:"받는 사람과 용건을 적으면 제목과 본문을 작성합니다."},
         extract: {name:"문서 속 주요 정보", description:"공고나 견적서에서 날짜, 금액, 수량, 기관명을 추립니다."},
         account: {name:"결제 계정 조회", description:"지갑에 연결된 결제 주소와 테스트 토큰 잔액"},
-        receipt: {name:"결제 영수증 조회", description:"거래 해시로 결제 상태와 테스트 토큰 전송 내역을 확인하세요."},
+        receipt: {name:"결제 영수증 조회", description:"트랜잭션 해시로 결제 상태와 테스트 토큰 전송 내역을 확인하세요."},
         flows: {name:"입출금 분석", description:"최근 1만 블록의 테스트 토큰 입금액, 출금액, 순증감"},
         fees: {name:"가스 비용 계산", description:"현재 가스 가격으로 실행 비용을 미리 계산합니다."},
-        network: {name: "GIWA 네트워크 현황", description: "최신 블록 번호, 거래 건수, 가스 사용량"},
+        network: {name: "GIWA 네트워크 현황", description: "최신 블록 번호, 트랜잭션 수, 가스 사용량"},
     },
     en: {
+        daily: {name: "Morning Brief", description: "Get GIWA Daily, watchlist prices and headlines at your chosen time."},
+        whales: {name: "Whale Watch", description: "Track test token transfers at or above your threshold for a GIWA address."},
+        radar: {name: "Market Radar", description: "Compare returns, spot and perpetual prices, and hourly funding."},
+        explorer: {name: "GIWA Explorer", description: "Explore weekly activity, fund movements and GIWA project updates."},
+        wallet: {name: "Wallet Analyst", description: "Review changes in GIWA balances, transfers and top counterparties."},
+        releases: {name: "Release Watch", description: "Follow GitHub releases and project announcements in one place."},
+        evidence: {name: "Research Agent", description: "Compare evidence from two to five public sources with direct citations."},
         briefing: {name: "Crypto briefing", description: "Follow prices, GIWA updates and blockchain news. Set alerts and daily briefings."},
         translate: {name: "Korean ↔ English", description: "Translate a message or a passage between Korean and English."},
         summarize: {name: "Text summary", description: "Get the key points from a long article, email or note."},
@@ -41,17 +58,17 @@ export const SERVICES = {
         network: {name: "GIWA network report", description: "Check the latest block, transaction count and gas usage."},
     },
 };
-const FILTERS = ["all", "free", "hosted", "external"] as const;
+const FILTERS = ["all", "official", "free", "hosted", "external"] as const;
 const COPY = {
     ko: {
         title: "마켓 둘러보기", search: "목록 검색", reset: "검색어 지우기", sort: "정렬", order: ["기본순", "낮은 가격순", "높은 가격순"],
-        filters: {all: "전체", free: "무료 도구", hosted: "상점 상품", external: "외부 API"}, free: "무료", filter: "서비스 종류",
+        filters: {all: "전체", official: "공식 에이전트", free: "무료 도구", hosted: "상점", external: "API"}, free: "무료", filter: "서비스 종류",
         empty: "조건에 맞는 상품이나 도구가 없습니다.", retry: "다시 불러오기",
         error: "일부 상점을 불러오지 못했습니다.", more: "상점 더 불러오기", loading: "상점 상품을 불러오는 중", demo: "데모", official: "공식",
     },
     en: {
         title: "Browse the market", search: "Search", reset: "Clear search", sort: "Sort services", order: ["Default", "Price, low to high", "Price, high to low"],
-        filters: {all: "All", free: "Free", hosted: "Shop items", external: "APIs"}, free: "Free", filter: "Service type",
+        filters: {all: "All", official: "Official agents", free: "Free tools", hosted: "Shops", external: "APIs"}, free: "Free", filter: "Service type",
         empty: "No matching products or tools.", retry: "Reload shops",
         error: "Some shop listings could not be loaded.", more: "Load more shops", loading: "Loading shop items", demo: "Demo", official: "Official",
     },
@@ -93,10 +110,12 @@ export function Catalog({data, choose, select}: {data: CatalogData; choose: (ser
     const [text, setText] = useState("");
     const [sort, setSort] = useState(0);
     const query = text.trim().normalize("NFKC").toLowerCase();
-    const rows: Entry[] = [...FREE.slice(0, 3).map(free => ({free})), ...data.products.map(product => ({product})), ...FREE.slice(3).map(free => ({free}))];
+    const includeShops = filter !== "official" && filter !== "free";
+    const rows: Entry[] = [...OFFICIAL.map(free => ({free})), ...data.products.map(product => ({product})), ...FREE.map(free => ({free}))];
     const visible = rows.filter(row => {
-        if (filter !== "all" && filter !== ("free" in row ? "free" : row.product.shop.kind)) return false;
-        const words = "free" in row ? [row.free, ...Object.values(SERVICES.ko[row.free]), ...Object.values(SERVICES.en[row.free])]
+        const key = "free" in row ? (official(row.free) ? "official" : "free") : row.product.shop.kind;
+        if (filter !== "all" && filter !== key) return false;
+        const words = "free" in row ? [row.free, key === "official" ? "MAPAE 공식 에이전트 official" : "", ...Object.values(SERVICES.ko[row.free]), ...Object.values(SERVICES.en[row.free])]
             : [row.product.shop.slug, row.product.shop.name, row.product.item.name, row.product.item.key, row.product.item.description];
         return words.join(" ").normalize("NFKC").toLowerCase().includes(query);
     });
@@ -128,6 +147,10 @@ export function Catalog({data, choose, select}: {data: CatalogData; choose: (ser
                             {product?.shop.official && product.shop.slug.startsWith("demo-") && <span className="mk-demo">{t.demo}</span>}
                         </span>
                         <span className="mk-product-info">
+                            {"free" in row && official(row.free) && <span className="mk-provider">
+                                MAPAE <BadgeCheck size={15} aria-label={t.official} />
+                                {locale === "ko" && <bdi>· {SERVICES.en[row.free].name}</bdi>}
+                            </span>}
                             {product && <span className="mk-provider">
                                 <bdi>{product.shop.name}</bdi>
                                 {product.shop.official && <BadgeCheck size={15} aria-label={t.official} />}
@@ -140,9 +163,9 @@ export function Catalog({data, choose, select}: {data: CatalogData; choose: (ser
                     </button>;
                 })}
             </div>
-            {data.loading && <p role="status" className="mkt-quiet">{t.loading}…</p>}
-            {data.failed && <p role="alert" className="mkt-error">{t.error} <button className="mk-retry" type="button" onClick={data.retry}>{t.retry}</button></p>}
-            {!visible.length && !data.loading && !data.failed && (
+            {includeShops && data.loading && <p role="status" className="mkt-quiet">{t.loading}…</p>}
+            {includeShops && data.failed && <p role="alert" className="mkt-error">{t.error} <button className="mk-retry" type="button" onClick={data.retry}>{t.retry}</button></p>}
+            {!visible.length && (!includeShops || (!data.loading && !data.failed)) && (
                 <div className="mk-no-matches">
                     <p role="status">{t.empty}</p>
                     <button type="button" className="mkt-text-button" onClick={() => {setText(""); setFilter("all");}}>
@@ -150,7 +173,7 @@ export function Catalog({data, choose, select}: {data: CatalogData; choose: (ser
                     </button>
                 </div>
             )}
-            {data.more && <button className="mkt-action mkt-action-secondary mk-more" type="button" disabled={data.loading} onClick={data.loadMore}>{t.more}</button>}
+            {includeShops && data.more && <button className="mkt-action mkt-action-secondary mk-more" type="button" disabled={data.loading} onClick={data.loadMore}>{t.more}</button>}
         </section>
     );
 }

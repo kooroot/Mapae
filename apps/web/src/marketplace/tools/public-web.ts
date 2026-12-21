@@ -95,7 +95,7 @@ export function publicReader(deps: MarketplaceApiDependencies, now: number) {
                     Accept:
                         mode === "api"
                             ? "application/json"
-                            : "text/html, text/plain, application/json, application/xml, application/rss+xml",
+                            : "text/html, text/plain, text/markdown, application/json, application/xml, application/rss+xml",
                 },
             });
             const type = response.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() ?? "";
@@ -105,12 +105,12 @@ export function publicReader(deps: MarketplaceApiDependencies, now: number) {
                 if (mode === "page") throw new ToolError(response.status >= 300 && response.status < 400 ? "redirect" : "fetch");
                 return page;
             }
-            if (!/^(?:text\/(?:plain|html|xml|csv)|application\/(?:json|xml|[a-z\d.-]+\+(?:json|xml)))$/.test(type)) {
+            if (!/^(?:text\/(?:plain|markdown|html|xml|csv)|application\/(?:json|xml|[a-z\d.-]+\+(?:json|xml)))$/.test(type)) {
                 await response.body?.cancel();
                 if (mode === "api") return page;
                 throw new ToolError("unsupported");
             }
-            page.text = await read(response, mode === "api" ? 128 * 1024 : 768 * 1024);
+            page.text = await read(response, mode === "api" || type === "text/markdown" ? 128 * 1024 : 768 * 1024);
             return page;
         } catch (e) {
             if (e instanceof ToolError) throw e;

@@ -6,6 +6,9 @@ import {validZone} from "../briefing/watch";
 import {productRef} from "../checkout";
 import {catalog, chainSteps, isAI, isReview, isTool, languages, limit, type Tool} from "./catalog";
 
+// Browser validation runs under a nonce-only CSP. Skip Zod's dynamic code generation probe.
+if (typeof window !== "undefined") z.config({jitless: true});
+
 const clean = (max: number) =>
     z
         .string()
@@ -62,15 +65,11 @@ export const planSchema = recipeSchema
         const min =
             type === "account" || type === "listing"
                 ? 0
-                : type === "pair" || ["competitors", "products", "trends"].includes(v.tool)
+                : type === "pair" || type === "market" || ["evidence", "competitors", "products", "trends"].includes(v.tool)
                   ? 2
                   : 1;
         const max =
-            type === "listing"
-                ? 1
-                : type === "sources" || (type === "page" && catalog[v.tool].group === "web")
-                  ? limit.sources
-                  : min;
+            type === "listing" ? 1 : type === "sources" || (type === "page" && catalog[v.tool].group === "web") ? limit.sources : min;
         if (n < min || n > max) problem("count");
         if (type === "listing" && ((n && !listingRef(first)) || !["app", "node"].includes(v.focus))) problem("invalid_request");
         if (v.tool === "orders" && v.focus) problem("invalid_request");
@@ -79,10 +78,23 @@ export const planSchema = recipeSchema
             if (all.includes(null) || new Set(all).size !== n) problem("url");
         }
         if (type === "repository" && !/^[a-z0-9][a-z0-9-]{0,38}\/[a-z0-9_.-]{1,100}$/i.test(first)) problem("repository");
+        if (v.tool === "releases" && v.focus && !publicUrl(v.focus)) problem("url");
+        if (
+            type === "market" &&
+            (v.focus ||
+                v.inputs.some((n) => !/^(?:0|[1-9]\d{0,2})(?:\.\d{1,6})?$/.test(n) || Number(n) <= 0) ||
+                Number(first) > 100 ||
+                Number(v.inputs[1]) > 0.5)
+        )
+            problem("signal_threshold");
         if (type === "repository" && /^.+\/\.+$/.test(first)) problem("repository");
         if (type === "address" && (!isAddress(first) || first.toLowerCase() === zeroAddress)) problem("address");
         if (type === "transaction" && !isHash(first)) problem("hash");
-        if (v.tool === "outliers" && (!/^(?:0|[1-9]\d{0,11})(?:\.\d{1,6})?$/.test(v.focus) || Number(v.focus) <= 0)) problem("threshold");
+        if (
+            (v.tool === "outliers" || v.tool === "whales") &&
+            (!/^(?:0|[1-9]\d{0,11})(?:\.\d{1,6})?$/.test(v.focus) || Number(v.focus) <= 0)
+        )
+            problem("threshold");
         if (v.inputs.join("").length > limit.text) problem("length");
         if (v.instruction && !isAI(v.tool) && !v.steps.length) problem("add_ai");
     });
@@ -99,6 +111,7 @@ export const errors = [
     "no_release",
     "offline",
     "ai_offline",
+    "citation",
     "rate_limited",
     "agent_limit",
     "stale",
@@ -148,7 +161,15 @@ export type SavedAgent = {
 };
 export type Run = {id: number; agent: string; at: number; changed: boolean; unread: boolean; failure: Failure | null};
 export type Library = {agents: SavedAgent[]; runs: Run[]; more: boolean};
-type Observation = {id: string; lines: string[]; checked?: number; unavailable?: true; listedPrice?: string};
+type Observation = {
+    id: string;
+    lines: string[];
+    checked?: number;
+    unavailable?: true;
+    listedPrice?: string;
+    throughBlock?: string;
+    matched?: true;
+};
 export type Snapshot = Observation & {digest: string};
 export type Sample = Observation & {output: Output};
 
@@ -164,7 +185,9 @@ export function publicUrl(value: string) {
             u.username ||
             u.password ||
             u.href.length > 1400 ||
-            /(?:^|\.)(?:localdomain|invalid|home\.arpa|onion|nip\.io|sslip\.io|localtest\.me|lvh\.me|localhost\.direct)$/i.test(u.hostname)
+            /(?:^|\.)(?:localdomain|invalid|home\.arpa|onion|nip\.io|sslip\.io|localtest\.me|lvh\.me|localhost\.direct)$/i.test(
+                u.hostname,
+            )
         )
             return null;
         // Only public filtering parameters. Never pass credentials or signed download URLs.

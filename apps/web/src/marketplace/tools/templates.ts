@@ -1,3 +1,4 @@
+import {signalDefaults} from "../briefing/signals";
 import {recipeSchema, type Plan, type Recipe, type Schedule} from "./model";
 import {label, type Tool, type Language} from "./catalog";
 
@@ -10,8 +11,8 @@ export function createPlan(tool: Tool, locale: Language): Plan {
         target,
         steps: [],
         instruction: "",
-        inputs: [],
-        focus: tool === "outliers" ? "10" : tool === "giwa" ? "app" : "",
+        inputs: tool === "signals" ? signalDefaults.map(String) : [],
+        focus: tool === "outliers" ? "10" : tool === "whales" ? "100" : tool === "giwa" ? "app" : "",
     };
 }
 export function defaults(): Schedule {

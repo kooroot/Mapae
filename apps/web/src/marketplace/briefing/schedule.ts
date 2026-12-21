@@ -69,7 +69,7 @@ async function publishDaily(db: MarketDb, key: Vault, profiles: Profile[], data:
         const lastDay = send ? date : row.last_day;
         const next = nextDaily(watch, now, lastDay);
         if (send) {
-            const content = dailyReport(watch, data, date);
+            const content = dailyReport(watch, data, now);
             statements.push(
                 db
                     .prepare(
@@ -129,7 +129,9 @@ export async function runBriefing(deps: MarketplaceApiDependencies, message: str
         due.length ? "report" : "alerts",
     );
     if (alerts) await recordPrices(db, data.market?.value, now, data.upbit?.value, data.mapae);
-    if (due.length && Object.values(data).some(Boolean)) {
+    // Old notices and headlines can remain online through a full data outage.
+    // Keep the delivery due until at least one network or price source is back.
+    if (due.length && (data.giwaWeek || data.status || data.mapae || data.market || data.upbit)) {
         await publishDaily(db, key, due.slice(0, BATCH), data, now);
         // Immediately drain a busy morning in bounded batches without sampling prices again.
         if (due.length > BATCH) await deps.jobs?.send("brief:daily:" + at);

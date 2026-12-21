@@ -6,9 +6,12 @@ export const MAX_EVENT_BYTES = 2048;
 export const ENGAGEMENT_LIMITS = {visitorDay: 200, ipMinute: 120, globalDay: 100_000} as const;
 export type PracticeEvent = {event: 'practice_opened'; game: GameId; runId: string} | {event: 'practice_finished'; game: GameId; runId: string; result: 'completed' | 'ended_early' | 'abandoned'};
 /** Arriving at a page is a funnel stage, never deliberate interaction: DAU and retention leave these out. */
-export const PASSIVE_EVENTS = ['landing_viewed', 'arcade_entered', 'faucet_opened', 'studio_payment_seen'] as const;
+export const PASSIVE_EVENTS = ['landing_viewed', 'arcade_entered', 'faucet_opened', 'studio_payment_seen', 'market_arrived'] as const;
 /** Events that carry nothing beyond who sent them: no game, run or result. */
-const BARE_EVENTS = ['landing_viewed', 'faucet_opened', 'operator_action', 'mint_started', 'outing_started', 'studio_granted', 'studio_payment_seen', 'studio_revoked'] as const;
+export const MARKET_EVENTS = ['market_arrived', 'market_daily_preview', 'market_daily_setup', 'market_daily_saved', 'market_daily_opened', 'market_tool_preview', 'market_tool_saved',
+    'market_radar_view', 'market_radar_review', 'market_radar_saved'] as const;
+export type MarketEvent = typeof MARKET_EVENTS[number];
+const BARE_EVENTS = [...MARKET_EVENTS, 'landing_viewed', 'faucet_opened', 'operator_action', 'mint_started', 'outing_started', 'studio_granted', 'studio_payment_seen', 'studio_revoked'] as const;
 export type ClientEvent = PracticeEvent | {event: 'arcade_entered' | 'guardian_cta'; game?: GameId} | {event: typeof BARE_EVENTS[number]; game?: never};
 /** Recorded by the server after it verified the wallet, never accepted from a browser. */
 export type ServerEvent = 'profile_authenticated' | 'faucet_musdc_claimed' | 'faucet_eth_claimed';

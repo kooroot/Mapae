@@ -13,7 +13,8 @@ export function createEngagementClient(send: typeof fetch = fetch, source: Traff
                 const event = queue.shift()!;
                 for (let attempt = 0; attempt < 2; attempt++) {
                     try {
-                        const response = await send('/api/arcade/engagement', {method: 'POST', headers: {'Content-Type': 'application/json'}, credentials: 'same-origin', body: JSON.stringify(event), keepalive: true, signal: AbortSignal.timeout(5000)});
+                        const endpoint = event.event.startsWith('market_') ? '/api/marketplace/engagement' : '/api/arcade/engagement';
+                        const response = await send(endpoint, {referrerPolicy: 'origin', method: 'POST', headers: {'Content-Type': 'application/json'}, credentials: 'same-origin', body: JSON.stringify(event), keepalive: true, signal: AbortSignal.timeout(5000)});
                         if (response.status === 429) {queue.length = 0; return;}
                         if (response.status < 500) break;
                     } catch { /* Telemetry failures do not affect the game. Retry once with the same id. */ }
@@ -32,6 +33,8 @@ export function createEngagementClient(send: typeof fetch = fetch, source: Traff
 let client: ReturnType<typeof createEngagementClient> | undefined;
 export function trackEngagement(event: ClientEvent & {locale: 'ko' | 'en'}) {
     if (typeof window === 'undefined' || !globalThis.crypto?.randomUUID) return;
+    if (event.event.startsWith('market_') && (navigator.webdriver || navigator.doNotTrack === '1' ||
+        ('globalPrivacyControl' in navigator && navigator.globalPrivacyControl === true))) return;
     // Read once, from the address the page loaded with: the source travels with every event, and the server keeps the first.
     client ??= createEngagementClient(fetch, trafficSource(window.location.search, document.referrer));
     client(event);

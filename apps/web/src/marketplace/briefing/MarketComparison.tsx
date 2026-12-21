@@ -30,6 +30,26 @@ export function VenueLink({venue}: {venue: Venue}) {
     return <Source href={links[venue]}>{names[venue]}</Source>;
 }
 
+export function VenueCredit({data}: {data: Comparison}) {
+    return data.sources.includes("coingecko") ? <Source href={links.coingecko}>Powered by CoinGecko API</Source> : null;
+}
+
+export function MissingVenues({data, ko}: {data: Comparison; ko: boolean}) {
+    if (!data.unavailable.length) return null;
+    return (
+        <p className="brief-venue-missing">
+            {ko ? "집계 제외" : "Excluded"}{" "}
+            {data.unavailable.map(({venue, limited}, i) => (
+                <span key={venue}>
+                    {i > 0 && " · "}
+                    <VenueLink venue={venue} />{" "}
+                    ({limited ? (ko ? "요청 한도 초과" : "rate limited") : ko ? "조회 불가" : "unavailable"})
+                </span>
+            ))}
+        </p>
+    );
+}
+
 function spread(gap: number) {
     return gap > 0 && gap < 0.001 ? "<0.001%" : gap.toFixed(3) + "%";
 }
@@ -249,8 +269,8 @@ function Details({data, ko}: {data: Comparison; ko: boolean}) {
             )}
             <p>
                 {ko
-                    ? "시각은 가장 먼저 확인한 출처 기준입니다. 이 비교는 MAPAE 상승지수와 알림에 반영하지 않습니다."
-                    : "Time shows the earliest source check. Comparisons do not affect MAPAE Breadth or alerts."}
+                    ? "시각은 가장 먼저 확인한 출처 기준입니다. 이 비교는 MAPAE 상승지수와 관심 코인 등락 알림에 반영하지 않습니다."
+                    : "Time shows the earliest source check. Comparisons do not affect MAPAE Breadth or watchlist return alerts."}
             </p>
         </details>
     );
@@ -281,15 +301,11 @@ export function MarketComparison({data}: {data: Comparison}) {
                     ))}
                 </div>
             )}
-            {data.unavailable.length > 0 && (
-                <p className="brief-venue-missing">
-                    {ko ? "자료 미확인" : "Unavailable"} · {data.unavailable.map((v) => names[v]).join(", ")}
-                </p>
-            )}
+            <MissingVenues data={data} ko={ko} />
             {data.checked && (
                 <div className="brief-venue-more">
                     <Details data={data} ko={ko} />
-                    {data.sources.includes("coingecko") && <Source href={links.coingecko}>Powered by CoinGecko API</Source>}
+                    <VenueCredit data={data} />
                 </div>
             )}
         </div>

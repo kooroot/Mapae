@@ -123,13 +123,14 @@ test("reports honor coin selection, source gaps, security filters and headline o
     const data = {
         market: {checked: now, value: prices(now, 2)},
         mood: null,
+        giwaWeek: null,
         status: null,
         ko: null,
         en: null,
         btc: {checked: now, value: [item]},
         eth: {checked: now, value: [{...item, kind: "security" as const}]},
     };
-    const report = (news: Watch["news"]) => dailyReport({...watch, coins: ["BTC", "SOL"], news}, data, "2026-12-14");
+    const report = (news: Watch["news"]) => dailyReport({...watch, coins: ["BTC", "SOL"], news}, data, now);
     expect(report("all").coins[1]).toEqual({coin: "SOL", quote: null});
     expect(report("all").stories.map((x) => x.key)).toEqual(["btc"]);
     expect(report("security").stories.map((x) => x.key)).toEqual(["eth"]);
@@ -246,17 +247,19 @@ test("identical symbols in KRW and USD have independent prices, rules, reporting
         market: {checked: at, value: prices(at, 2)},
         upbit: {checked: at, value: upbit(at, -5)},
         mood: null,
+        giwaWeek: null,
         status: null,
         ko: null,
         en: null,
         btc: null,
         eth: null,
     };
-    const report = dailyReport(krw, data, "2026-12-14");
+    expect(dailyReport(krw, data, now).coins[0]?.quote).toBeNull(); // The observation is still in the future.
+    const report = dailyReport(krw, data, at);
     expect(report.source).toBe("Upbit");
     expect(report.coins[0]?.quote).toEqual({at, krw: 60_000_000, close: -5});
-    expect(dailyReport(krw, {...data, upbit: null}, "2026-12-14").coins[0]?.quote).toBeNull();
-    expect(dailyReport(watch, data, "2026-12-14").coins[0]?.quote).toMatchObject({day: 2, usd: 100});
+    expect(dailyReport(krw, {...data, upbit: null}, at).coins[0]?.quote).toBeNull();
+    expect(dailyReport(watch, data, at).coins[0]?.quote).toMatchObject({day: 2, usd: 100});
 });
 
 test("a short gap in either feed preserves its own baseline without comparing across a long outage", async () => {
@@ -544,13 +547,14 @@ test("duplicate queue messages publish one local day, advance the schedule and s
     const job = String(jobs.shift());
     await runBriefing(deps, job);
     await runBriefing(deps, job);
-    expect(urls).toHaveLength(9);
+    expect(urls).toHaveLength(12);
     const page = await list(state);
     expect(page.messages).toHaveLength(1);
     expect(page.messages[0]?.content).toMatchObject({
         kind: "daily",
         date: "2026-12-14",
         coins: [{coin: "BTC", quote: {day: 2}}],
+        giwaWeek: null,
         status: null,
     });
     expect(page.profile!.next).toBe(now + 86400000);
@@ -562,7 +566,7 @@ test("duplicate queue messages publish one local day, advance the schedule and s
     await deleteWatch(state.db, owner, next.revision);
     deps.now = next.next!;
     await runBriefing(deps, String(jobs.shift()));
-    expect(urls).toHaveLength(9);
+    expect(urls).toHaveLength(12);
     expect((await list(state)).messages).toEqual([]);
 });
 
@@ -575,6 +579,10 @@ test("a missed day is skipped before today's delivery time, and a full source ou
     expect(await list(state)).toMatchObject({profile: {next: now}, messages: []});
     deps.now = now;
     await runBriefing({...deps, fetcher: async () => new Response(null, {status: 500})}, "brief:publish:" + now);
+    expect(await list(state)).toMatchObject({profile: {next: now}, messages: []});
+    await runBriefing({...deps, fetcher: async url => url.includes("docs.giwa.io")
+        ? new Response("# Chain upgrade\n\n> Notice date: December 12, 2026\n\n")
+        : new Response(null, {status: 503})}, "brief:publish:" + now);
     expect(await list(state)).toMatchObject({profile: {next: now}, messages: []});
     await runBriefing(deps, "brief:publish:" + now);
     expect((await list(state)).messages).toEqual([]);

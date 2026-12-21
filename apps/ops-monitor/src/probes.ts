@@ -11,7 +11,7 @@ import {MOCK_USDC} from "../../../packages/shared/src/token";
 import {GIWA_SEPOLIA_CAIP2} from "../../../packages/shared/src/chain";
 import {parseFaucetStatus} from "../../../packages/delegation/src/faucet-policy";
 
-export type ProbeKind = "health" | "shops" | "profile" | "ticket" | "faucet" | "page" | "robots" | "sitemap";
+export type ProbeKind = "briefing" | "health" | "shops" | "profile" | "ticket" | "faucet" | "page" | "robots" | "sitemap";
 interface ProbeTarget {name: string; url: string; kind: ProbeKind; marker?: string}
 const sites = ["landing", "app", "marketplace", "faucet", "docs"];
 const searchFiles = sites.flatMap((site): ProbeTarget[] => {
@@ -28,6 +28,8 @@ export const PROBE_TARGETS: readonly ProbeTarget[] = [
     {name: "landing", url: "https://mapae.io/ko", kind: "page", marker: "home-hero"},
     {name: "studio", url: "https://app.mapae.io/ko", kind: "page", marker: "studio-shell"},
     {name: "marketplace", url: "https://marketplace.mapae.io/ko", kind: "page", marker: "mkt-workspace"},
+    {name: "market-scheduler", url: "https://marketplace.mapae.io/api/marketplace/health", kind: "health"},
+    {name: "market-briefing", url: "https://marketplace.mapae.io/api/marketplace/briefing", kind: "briefing"},
     {name: "public-shops", url: "https://marketplace.mapae.io/api/marketplace/shops", kind: "shops"},
     // The web directory filters fixtures itself, so it cannot verify the seller's own list.
     {name: "seller-shops", url: "https://seller.mapae.io/marketplace/shops", kind: "shops"},
@@ -84,12 +86,45 @@ export function validProbe(kind: ProbeKind, response: Response, value: unknown, 
     // The profile endpoint must refuse an anonymous caller; a 200 here means private data is public.
     if (kind === "profile") return response.status === 401 && isRecord(value) && JSON.stringify(value.error) === '{"code":"login_required"}';
     if (!isRecord(value)) return false;
+    if (kind === "briefing") return response.status === 200 && briefingHealthy(value, Date.now());
     if (kind === "shops") return response.status === 200 && Array.isArray(value.shops) && value.shops.length > 0
         && value.shops.every(shop => isRecord(shop) && typeof shop.slug === "string" && !!shop.slug && !isReleaseCheckShop(shop.slug));
     if (kind === "health") return response.status === 200 && value.ok === true;
     if (response.status !== 402 || !Array.isArray(value.accepts)) return false;
     return value.accepts.some(v => isRecord(v) && v.network === GIWA_SEPOLIA_CAIP2 && v.amount === "1000000"
         && typeof v.asset === "string" && v.asset.toLowerCase() === MOCK_USDC.address.toLowerCase());
+}
+
+/** Check the deployed MAPAE + Hyperliquid feed, including valid zero scores and zero funding. */
+export function briefingHealthy(value: Record<string, unknown>, now: number): boolean {
+    const minute = 60_000, day = 1440 * minute;
+    const fresh = (at: unknown, minutes: number) =>
+        typeof at === "number" && at >= now - minutes * minute && at <= now + minute;
+    const {mapae, comparison, giwaWeek, status} = value;
+    if (!isRecord(mapae) || !fresh(mapae.at, 15) || !isRecord(mapae.coins)
+        || !isRecord(mapae.breadth) || !Number.isFinite(mapae.breadth.score)) return false;
+    if (!isRecord(comparison) || !fresh(comparison.checked, 15) || !Array.isArray(comparison.sources)
+        || !comparison.sources.includes("hyperliquid") || !Array.isArray(comparison.unavailable)
+        || comparison.unavailable.length || !Array.isArray(comparison.perps)) return false;
+    for (const symbol of ["BTC", "ETH"]) {
+        const price = mapae.coins[symbol];
+        const perp: unknown = comparison.perps.find((v: unknown) => isRecord(v) && v.coin === symbol);
+        if (!isRecord(price) || typeof price.usd !== "number" || !Number.isFinite(price.usd) || price.usd <= 0
+            || !fresh(price.at, 21) || !Number.isFinite(price.day) || !isRecord(perp)
+            || !Number.isFinite(perp.funding) || !Number.isFinite(perp.interest) || !Number.isFinite(perp.basis)) return false;
+    }
+    if (!isRecord(status) || !fresh(status.checked, 10) || !isRecord(status.value) || !status.value.network) return false;
+    // Blockscout closes yesterday's bucket after 00:00 UTC. Do not page during the first hour.
+    const closing = now % day < 60 * minute;
+    if (closing && giwaWeek === null) return true;
+    if (!isRecord(giwaWeek) || !fresh(giwaWeek.checked, 70) || !isRecord(giwaWeek.value)) return false;
+    const {days} = giwaWeek.value;
+    return Array.isArray(days) && days.length === 14 && days.every((d: unknown, i) =>
+        isRecord(d) && d.day === new Date(now - (14 - i) * day).toISOString().slice(0, 10)
+        && count(d.payments)
+        && (count(d.count) || (closing && d.count === null))
+        && (count(d.system) && count(d.count) && d.system <= d.count || (closing && d.system === null))
+        && (count(d.active) && (!count(d.count) || d.active <= d.count) || (closing && d.active === null)));
 }
 
 const DECIMAL = /^\d{1,78}$/;

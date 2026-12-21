@@ -324,7 +324,7 @@
     .brief-page .brief-prices .brief-mood{column-gap:6px}
     .brief-news li time{margin-left:0}
 }
-.brief-page:is([data-section=flows],[data-section=inbox]){max-width:880px}
+.brief-page[data-section=flows]{max-width:880px}
 .brief-flows{padding:4px 0 24px}
 .brief-flows .mk-stats{border:1px solid var(--brief-line);border-radius:16px}
 .brief-flows .mk-stats>div{border:0;border-radius:0;background:var(--brief-panel)}
@@ -448,4 +448,18 @@ button.brief-list-row:focus-visible{outline-offset:-2px}
     .brief-activity .mk-flow-row{font-size:clamp(11px,3vw,12px)}
     .brief-activity .brief-heading{gap:6px}
     .brief-activity .brief-heading h2,.brief-flows>h2{font-size:19px}
+}
+
+.brief .inbox-overview {display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:16px;margin:0 0 24px;padding:19px 0;border-block:1px solid var(--brief-line)}
+.brief .inbox-overview :is(a,button) {display:grid;color:inherit;font:inherit;text-align:left;cursor:pointer;gap:5px;text-decoration:none;align-content:start;min-width:0}
+.inbox-overview a+:is(a,button) {padding-left:18px;border-left:1px solid var(--hair)}
+.inbox-overview :is(span,small) {color:var(--brief-text);font-size:13px}
+.inbox-overview strong {font-size:17px;font-variant-numeric:tabular-nums;letter-spacing:-.02em;overflow-wrap:anywhere}
+.inbox-overview :is(a,button):is(:hover,:focus-visible) strong {text-decoration:underline;text-underline-offset:4px}
+@container(max-width:670px) {
+    .brief .inbox-overview {grid-template-columns:1fr;gap:0;padding:0}
+    .brief .inbox-overview :is(a,button) {grid-template-columns:auto minmax(0,1fr);gap:1px 12px;align-items:baseline;padding:11px 0}
+    .inbox-overview a+:is(a,button) {border-left:none;border-top:1px solid var(--hair)}
+    .inbox-overview strong {font-size:15px;text-align:right}
+    .inbox-overview small {grid-column:1/-1;text-align:right;font-size:12px}
 }

@@ -1,0 +1,27 @@
+.giwa-explorer {font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.explorer-overview,.explorer-flows {display:grid;grid-template-columns:minmax(0,1.85fr) minmax(0,1fr);gap:28px clamp(20px,3cqw,40px);align-items:start}
+.giwa-explorer .brief-giwa {margin:0}
+.explorer-overview>aside {border-left:1px solid var(--hair);padding-left:clamp(20px,3cqw,36px)}
+.explorer-mix {border-top:1px solid var(--hair);padding-top:18px}
+.explorer-mix header,.explorer-counts,.explorer-node p,.explorer-actions {display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;justify-content:space-between}
+.giwa-explorer :is(.explorer-mix,.explorer-node,.explorer-flows) h2 {font:640 18px/1.45 var(--sans);letter-spacing:-.025em;margin:0}
+.explorer-mix :is(p,small),.explorer-node p {margin:0;color:var(--brief-text);font-size:13px;line-height:1.65}
+.explorer-mix b {color:var(--ink);font-size:15px;margin-left:4px}
+.explorer-counts {margin:6px 0}
+.explorer-share {display:block;width:100%;margin-top:13px;height:9px;background:#dbd6ca;overflow:hidden;border-radius:4px}
+.explorer-share rect {fill:#2b6b59}
+.explorer-counts p:before {content:"";display:inline-block;background:#dbd6ca;width:9px;height:9px;border-radius:50%;margin-right:6px}
+.explorer-counts p:first-child:before {background:#2b6b59}
+.explorer-node {padding-top:20px;border-top:1px solid var(--hair);margin-top:22px}
+.explorer-node p {margin-block:9px}
+.explorer-actions {justify-content:flex-start;gap:4px 26px}
+.explorer-actions button {background:none;border:0;padding:0;font:inherit;cursor:pointer}
+.explorer-node>a,.explorer-actions button {display:inline-flex;align-items:center;color:var(--red-ink);gap:7px;min-height:40px;font-weight:560;font-size:14px}
+.explorer-live {border-block:1px solid var(--hair);margin:24px 0}
+.explorer-live summary {cursor:pointer;list-style:revert;padding:17px 0;font-weight:570;font-size:15px}
+.explorer-flows {grid-template-columns:repeat(2,minmax(0,1fr))}
+.explorer-flows>* {min-width:0}
+@container (max-width:870px){
+    .explorer-overview,.explorer-flows {grid-template-columns:minmax(0,1fr)}
+    .explorer-overview>aside {border:0;padding-left:0}
+}

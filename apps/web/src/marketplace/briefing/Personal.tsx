@@ -4,29 +4,80 @@ import {useEffect, useState} from "react";
 import type {Address} from "viem";
 import {useLocale} from "../../lib/locale";
 import {Account} from "../Account";
-import {marketRequest, MarketError} from "../client";
+import {marketRequest, MarketError, type AccountInfo} from "../client";
 import {ERROR_COPY} from "../copy";
 import type {Briefing} from "./api";
 import {Inbox} from "./Inbox";
-import {showKrw, useMarketChoice} from "./MarketChoice";
+import {InboxOverview} from "./InboxOverview";
+import type {Overview} from "./overview";
+import {useMarketChoice} from "./MarketChoice";
 import {enablePush, localDevice, pushSupported, removeLocal} from "./push-client";
 import type {Inbox as Page, SubscriptionInfo} from "./store";
-import {defaults, validZone, viewLink, type Watch} from "./watch";
+import {trackEngagement} from "../../arcade/engagement/client";
+import {newWatch} from "./daily-request";
+import {addCoins, viewLink, type Coin, type Watch} from "./watch";
 import {WatchEditor} from "./WatchEditor";
+import {RadarReview} from "./RadarReview";
+import type {AlertRequest} from "./radar";
 
-type Props = {section: "watch" | "inbox"; data?: Briefing};
+type Props = {
+    section: "watch" | "inbox" | "daily" | "radar";
+    radar?: {request: AlertRequest; onPending: (value: boolean) => void};
+    data?: Briefing;
+    coin?: Coin;
+    subscription?: {watch: Watch; picked: boolean; back: () => void};
+};
 
-export function Personal({section, data}: Props) {
+export function Personal({section, data, coin, subscription, radar}: Props) {
     const ko = useLocale().locale === "ko";
     const {preferKrw} = useMarketChoice();
     const [draft, setDraft] = useState(() => {
-        const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-        const watch = defaults(validZone(zone) ? zone : "UTC");
-        if (data?.mapae !== undefined) watch.period = "mapae24h";
-        else if (showKrw(data, preferKrw)) watch.period = "close";
-        return watch;
+        const watch = newWatch(data, preferKrw);
+        return coin ? {...watch, coins: [coin]} : watch;
     });
     const inbox = section === "inbox";
+    const member = (account: AccountInfo, refresh: () => void) => (
+        <Member
+            key={account.owner}
+            owner={account.owner}
+            section={section}
+            coin={coin}
+            subscription={subscription}
+            radar={radar}
+            data={data}
+            draft={draft}
+            refreshAccount={refresh}
+        />
+    );
+    if (radar)
+        return (
+            <Account
+                prompt={
+                    ko
+                        ? "알림을 저장하려면 로그인하세요. 결제는 발생하지 않습니다."
+                        : "Sign in to save this alert. There is no charge."
+                }
+            >
+                {member}
+            </Account>
+        );
+    if (subscription)
+        return (
+            <>
+                <Account
+                    prompt={
+                        ko
+                            ? "알림함에 받으려면 로그인하세요. 결제는 발생하지 않아요."
+                            : "Sign in to receive reports. There is no payment."
+                    }
+                >
+                    {member}
+                </Account>
+                <button type="button" className="mkt-text-button" onClick={subscription.back}>
+                    {ko ? "시간과 종목 다시 선택" : "Edit time and coins"}
+                </button>
+            </>
+        );
     return (
         <Account
             guestIntro={
@@ -50,35 +101,33 @@ export function Personal({section, data}: Props) {
             }
             guest={inbox ? undefined : <WatchEditor initial={draft} data={data} preview={setDraft} />}
         >
-            {(account, refresh) => (
-                <Member
-                    key={account.owner}
-                    owner={account.owner}
-                    section={section}
-                    data={data}
-                    draft={draft}
-                    refreshAccount={refresh}
-                />
-            )}
+            {member}
         </Account>
     );
 }
 
 type MemberProps = Props & {owner: Address; draft: Watch; refreshAccount: () => void};
-function Member({section, owner, draft, data, refreshAccount}: MemberProps) {
+function Member({section, owner, draft, data, refreshAccount, coin, subscription, radar}: MemberProps) {
     const {locale} = useLocale(),
         ko = locale === "ko";
     const client = useQueryClient();
-    const queryKey = ["market-watch", owner];
+    const {preferKrw}=useMarketChoice();
+    const queryKey = ["market-watch", owner, section];
     const [message, setMessage] = useState(""),
         [failure, setFailure] = useState("");
     const [pending, setPending] = useState(false),
         [confirm, setConfirm] = useState(false);
     const post = (body: unknown) => marketRequest("/watch", {method: "POST", owner, body});
+    const load = async (before?: number) =>
+        (await post({
+            action: "list",
+            before,
+            overview: section === "inbox" && before === undefined,
+        })) as Page & {overview?: Overview | null};
     const query = useInfiniteQuery({
         queryKey,
         initialPageParam: undefined as number | undefined,
-        queryFn: async ({pageParam}) => (await post({action: "list", before: pageParam})) as Page,
+        queryFn: ({pageParam}) => load(pageParam),
         getNextPageParam: (page) => (page.more ? page.messages.at(-1)?.id : undefined),
         refetchInterval: section === "inbox" ? 60_000 : false,
         refetchOnWindowFocus: section === "inbox",
@@ -100,12 +149,13 @@ function Member({section, owner, draft, data, refreshAccount}: MemberProps) {
     async function run(action: () => Promise<Page | void>, success: string) {
         if (pending) return;
         setPending(true);
+        radar?.onPending(true);
         setFailure("");
         setMessage("");
         setConfirm(false);
         try {
             const result = await action();
-            const latest = result ?? ((await post({action: "list"})) as Page);
+            const latest = result ?? (await load());
             await client.cancelQueries({queryKey});
             client.setQueryData(queryKey, {pages: [latest], pageParams: [undefined]});
             setMessage(success);
@@ -120,6 +170,7 @@ function Member({section, owner, draft, data, refreshAccount}: MemberProps) {
             );
         } finally {
             setPending(false);
+            radar?.onPending(false);
         }
     }
     if (query.isError && !query.isFetchNextPageError)
@@ -156,6 +207,99 @@ function Member({section, owner, draft, data, refreshAccount}: MemberProps) {
             )}
         </>
     );
+    function save(watch: Watch) {
+        void run(
+            async () => {
+                const latest = (await post({action: "save", revision, watch})) as Page;
+                if (radar && latest.profile?.watch.alerts) trackEngagement({event: "market_radar_saved", locale});
+                if (!profile?.watch.daily && latest.profile?.watch.daily) trackEngagement({event: "market_daily_saved", locale});
+                return section === "inbox" ? undefined : latest;
+            },
+            ko ? "관심 코인과 알림을 저장했습니다." : "Watchlist and alerts saved.",
+        );
+    }
+    if (radar)
+        return (
+            <>
+                {feedback}
+                <RadarReview
+                    request={radar.request}
+                    draft={draft}
+                    existing={profile?.watch}
+                    save={save}
+                    pending={pending || query.isFetching}
+                    saved={!!message}
+                />
+            </>
+        );
+    if (subscription) {
+        const {watch, picked} = subscription;
+        const existing = profile?.watch;
+        const combined = existing ? addCoins(existing, picked ? watch.coins : []) : watch;
+        const enabled =
+            existing?.daily &&
+            existing.time === watch.time &&
+            existing.zone === watch.zone &&
+            combined?.coins.length === existing.coins.length;
+        return (
+            <>
+                {feedback}
+                {!combined ? (
+                    <p role="alert">
+                        {ko
+                            ? "현재 관심 목록에 모두 담을 수 없어요. 관심 코인에서 종목과 시세 기준을 확인하세요."
+                            : "Check the coin limit and price source in Watchlist."}
+                    </p>
+                ) : enabled ? (
+                    <>
+                        <p>
+                            {ko ? "수신 중" : "Subscribed"} · {combined.coins.join(" · ")}
+                        </p>
+                        {profile?.next && (
+                            <p>
+                                {ko ? "다음 발행" : "Next issue"} ·{" "}
+                                {new Date(profile.next).toLocaleString(ko ? "ko-KR" : "en-GB", {
+                                    dateStyle: "medium",
+                                    timeStyle: "short",
+                                    timeZone: combined.zone,
+                                })}{" "}
+                                ({combined.zone})
+                            </p>
+                        )}
+                        <a href={viewLink("inbox")}>{ko ? "알림함 열기" : "Open inbox"} →</a>
+                    </>
+                ) : (
+                    <>
+                        {existing && (
+                            <p>
+                                {ko ? "저장 후 관심 코인" : "Watchlist after saving"} · {combined.coins.join(" · ")}
+                            </p>
+                        )}
+                        {existing?.alerts && combined.coins.length > existing.coins.length && (
+                            <p>
+                                {ko
+                                    ? "추가할 종목에도 기존 가격 알림이 적용됩니다."
+                                    : "Existing price alerts will also apply to added coins."}
+                            </p>
+                        )}
+                        {existing?.daily && (
+                            <p>
+                                {ko ? "기존 수신 시간" : "Current delivery"} · {existing.time} ({existing.zone})
+                            </p>
+                        )}
+                        <button
+                            className="mkt-action mkt-action-primary"
+                            type="button"
+                            disabled={pending}
+                            onClick={() => save({...combined, daily: true, time: watch.time, zone: watch.zone})}
+                        >
+                            {ko ? `매일 ${watch.time}에 받기` : `Deliver daily at ${watch.time}`}
+                        </button>
+                    </>
+                )}
+            </>
+        );
+    }
     if (section === "inbox") {
         const pages = query.data!.pages;
         return (
@@ -166,6 +310,9 @@ function Member({section, owner, draft, data, refreshAccount}: MemberProps) {
                         {errorText(query.error)}
                     </p>
                 )}
+                <InboxOverview key={owner} profile={profile ?? null} overview={page.overview} data={data} draft={newWatch(data,preferKrw)}
+                    pending={pending || query.isFetching} save={save} owner={owner} unread={page.unread}
+                    refresh={async () => {await query.refetch({throwOnError:true});}} />
                 <Inbox
                     page={{...page, messages: pages.flatMap((p) => p.messages), more: !!query.hasNextPage}}
                     pending={pending || query.isFetching}
@@ -183,20 +330,23 @@ function Member({section, owner, draft, data, refreshAccount}: MemberProps) {
             </>
         );
     }
+    const chosen = profile && coin ? addCoins(profile.watch, [coin]) : undefined;
     return (
         <WatchEditor
             key={revision ?? "create"}
-            initial={profile?.watch ?? draft}
+            initial={chosen ?? profile?.watch ?? draft}
             data={data}
             next={profile?.next}
             pending={pending}
-            save={(watch) =>
-                void run(
-                    async () => (await post({action: "save", revision, watch})) as Page,
-                    ko ? "관심 코인과 알림을 저장했습니다." : "Watchlist and alerts saved.",
-                )
-            }
+            save={save}
         >
+            {chosen === null && (
+                <p role="alert">
+                    {ko
+                        ? `${coin}을 추가하려면 관심 목록이나 시세 기준을 변경하세요.`
+                        : `Adjust the coin list or price source to add ${coin}.`}
+                </p>
+            )}
             {feedback}
             {profile && (
                 <>

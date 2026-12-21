@@ -11,21 +11,26 @@
 [![Network: GIWA Sepolia](https://img.shields.io/badge/network-GIWA%20Sepolia-111827)](https://docs.giwa.io/giwa-chain/en/get-started/connect-to-giwa)
 ![x402 v2](https://img.shields.io/badge/x402-v2-635BFF)
 ![ERC-7710](https://img.shields.io/badge/delegation-ERC--7710-3C3C3D)
-![Tests](https://img.shields.io/badge/tests-2912%20TS%20%2B%2079%20Foundry-16A34A)
+![Tests](https://img.shields.io/badge/tests-2956%20TS%20%2B%2079%20Foundry-16A34A)
 
 **마패는 특권의 증표가 아니라 한계의 증표다.**
 
 ## 써 보기
 
-아래는 모두 GIWA Sepolia에서 테스트넷 USDC(tUSDC)로 동작합니다.
+아래는 모두 GIWA Sepolia에서 테스트넷 USDC(tUSDC)로 동작합니다. 지갑과 결제 화면에 표시되는 토큰 심볼은 `mUSDC`입니다.
 
 | | |
 |---|---|
 | [Studio](https://app.mapae.io) | 금액·주기·만료를 정해 한 번 서명합니다. 마패가 지불 계정을 만들고 가스를 냅니다. 내 에이전트에서 여러 권한의 한도와 결제 내역을 보고 한 번에 회수 절차를 시작할 수 있습니다. |
 | Claude Desktop 확장 | Studio에서 `mapae.mcpb`를 받아 설치한 뒤 Claude에게 *"마패로 아메리카노 사 줘"*라고 말합니다. 설치: [MCP 가이드](docs/mcp-guide.md) |
 | [마패 오락실](https://mapae.io/arcade) | 마패가 운영하는 첫 상점. 서명한 용돈 한도 안에서 에이전트가 입장권을 결제합니다. |
-| [마켓](https://marketplace.mapae.io/ko) | 대화로 상품을 비교하거나 마패 상승지수와 원화 기준가를 보여주는 [크립토 브리핑](https://marketplace.mapae.io/ko#briefing)을 비롯한 무료 도구 11종을 이용합니다. [작업 관리](https://marketplace.mapae.io/ko#tasks)에서 여러 상품을 한 예산에 담고, 매시간·매일·매주 또는 지정한 시각에 실행합니다. |
-| [도구함](https://marketplace.mapae.io/ko#tools) | 웹 모니터링, 리서치, 문서, 개발자, GIWA, 글쓰기 32종을 제공합니다. [템플릿](https://marketplace.mapae.io/ko#tools/templates)을 조합하고 [내 에이전트](https://marketplace.mapae.io/ko#tools/agents)에서 예약, 기록, 공유를 관리합니다. |
+| [마켓](https://marketplace.mapae.io/ko) | 대화로 상품을 비교하거나 마패 상승지수와 원화 기준가를 보여주는 [크립토 브리핑](https://marketplace.mapae.io/ko#briefing)을 비롯한 무료 도구 11종과 공식 에이전트 7종을 이용합니다. [작업 관리](https://marketplace.mapae.io/ko#tasks)에서 여러 상품을 한 예산에 담고, 매시간·매일·매주 또는 지정한 시각에 실행합니다. |
+| [도구함](https://marketplace.mapae.io/ko#tools) | 웹 모니터링, 리서치, 문서, 개발자, GIWA, 글쓰기 35종을 제공합니다. [템플릿](https://marketplace.mapae.io/ko#tools/templates)을 조합하고 [내 에이전트](https://marketplace.mapae.io/ko#tools/agents)에서 예약, 기록, 공유를 관리합니다. |
+| [공식 에이전트](docs/marketplace-priorities.ko.md) | 모닝 브리핑, 대규모 이체 추적, 마켓 레이더, GIWA 탐색기, 지갑 분석, 릴리스 추적, 출처 비교 리서치를 마켓에서 검색합니다. 설정을 저장하면 내 에이전트에서 실행하거나 예약할 수 있습니다. |
+| [GIWA 탐색기](https://marketplace.mapae.io/ko#briefing/explorer) | L1 기록의 주간 비중을 확인하고, GIWA 공지와 정식 노드 버전을 추적합니다. 지정한 주소의 테스트 토큰 입출금과 주요 상대 주소도 확인합니다. |
+| [내 대시보드](https://marketplace.mapae.io/ko#briefing/inbox) | 관심 종목과 알림을 수정하고 에이전트를 일시정지하거나 다시 시작합니다. 실행 결과와 최근 30일의 직접·예약 지출을 확인합니다. |
+| [오늘의 GIWA](https://marketplace.mapae.io/ko#briefing/daily) | 지갑 없이 GIWA 테스트넷의 전체 트랜잭션, L1 정보 기록, 활성 주소, MAPAE에서 확인한 x402 결제를 14일 차트로 봅니다. 활성 주소는 일평균으로 주간 비교합니다. “매일 오전 8시에 BTC, ETH 브리핑”을 입력하면 시간과 종목이 채워집니다. 직접 저장하면 알림함에 도착합니다. |
+| [마켓 레이더](https://marketplace.mapae.io/ko#briefing/radar) | 20개 종목에서 1시간과 24시간 등락 방향이 다르거나 변동폭이 큰 코인을 찾습니다. 종목 옆 종을 누르면 현재 조건과 적용할 관심 코인을 확인한 뒤 알림을 저장할 수 있습니다. 출처별 현물 등락률을 비교하고 BTC·ETH의 현물과 선물 가격 차이 및 시간당 펀딩비에 조건을 걸 수 있습니다. |
 | [관심 코인](https://marketplace.mapae.io/ko#briefing/watch) | 20종 중 최대 8개를 고르고 급등락 알림과 매일 브리핑을 [알림함](https://marketplace.mapae.io/ko#briefing/inbox)에서 받습니다. [GIWA 자금 흐름](https://marketplace.mapae.io/ko#briefing/flows)은 지갑 없이 확인할 수 있습니다. |
 | [판매자 센터](https://marketplace.mapae.io/ko#sell) | 가게를 열거나 `@mapae/seller` API에 입력 필드를 연결합니다. 패스키로 작업 결과와 판매 통계를 다시 볼 수 있습니다. |
 | [개발자 도구](https://marketplace.mapae.io/ko#developers) | 서명 없이 HTTP 402 응답과 매니페스트를 검사합니다. [Python](https://marketplace.mapae.io/sdk/mapae.py)과 [JavaScript](https://marketplace.mapae.io/sdk/mapae.mjs)로 조회하고 구매자에게 결제 링크를 전달합니다. |
@@ -130,7 +135,7 @@ bun run check
 의존성 권고·테스트 수 검사, 모든 TypeScript 스위트, 웹과 문서 빌드, Foundry 스위트를
 실행합니다. GitHub Actions가 모든 PR과 `main` 푸시에서 이를 돌립니다.
 
-- 회귀 검증: **2912 TypeScript tests (핵심 패키지·서비스 1771 + MCP 51 + 웹 1055 + 문서 35)
+- 회귀 검증: **2956 TypeScript tests (핵심 패키지·서비스 1772 + MCP 51 + 웹 1098 + 문서 35)
   + 79 Foundry tests**, `check:counts`가 실제 스위트와 대조합니다.
 
 운영 빌드를 확인할 때는 Chromium을 한 번 설치한 뒤 다음 명령을 실행합니다.

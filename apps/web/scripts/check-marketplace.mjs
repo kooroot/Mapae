@@ -118,6 +118,45 @@ async function checkConditionalOrder(context,ko) {
     await page.close();
 }
 
+async function checkOfficial(context, ko) {
+    const page = await context.newPage();
+    const at = Date.now();
+    const days = Array.from({length: 14}, (_, i) => ({
+        day: new Date(at - (14 - i) * 86400000).toISOString().slice(0, 10),
+        count: 100 + i, system: 9, active: 20, payments: 1,
+    }));
+    await page.route("**/api/marketplace/briefing", r => r.fulfill({json: {
+        giwaWeek: {checked: at, value: {days}}, ko: null, en: null, status: null, btc: null, eth: null,
+        nodeRelease: {checked: at, value: {tag: "v1.2.3", published: new Date(at).toISOString(), url: "https://github.com/giwa-io/node/releases/tag/v1.2.3"}},
+    }}));
+    await page.route("**/api/marketplace/activity", r => r.fulfill({status: 503, json: {}}));
+    const path = market + (ko ? "/ko" : "/");
+    await page.goto(path + "#market");
+    await page.locator('.mk-product[data-art="explorer"]').click();
+    const editor = page.locator(".kit-editor .kit-paper").first();
+    const explorer = page.locator(".giwa-explorer");
+    for (const [i, name] of ["wallet", "whales"].entries()) {
+        await explorer.locator(".explorer-mix").waitFor();
+        assert.match(await explorer.locator(".explorer-node").innerText(), /v1\.2\.3/);
+        await explorer.locator(".mk-chain-form input").fill(receiptAddress);
+        await explorer.locator(".explorer-actions button").nth(i).click();
+        await editor.waitFor();
+        assert.equal(page.url(), path + "#tools/" + name);
+        assert.equal(await editor.locator("input").first().inputValue(), receiptAddress);
+        await page.goBack();
+    }
+    await explorer.locator('a[href="#tools/releases/giwa"]').click();
+    await editor.waitFor();
+    assert.equal(await editor.locator("input").first().inputValue(), "giwa-io/node");
+    assert.match(await editor.locator("input").nth(1).inputValue(), /^https:\/\/docs\.giwa\.io\/notices/);
+    await page.goto(path + "#tools/evidence");
+    await editor.locator(".kit-link").first().click();
+    assert.equal((await editor.locator("textarea").first().inputValue()).split("\n").length, 2);
+    assert.equal(await editor.locator("input").first().inputValue(), "Sepolia");
+    await page.close();
+    console.log("OFFICIAL_AGENT_HANDOFF_OK", ko ? "ko" : "en");
+}
+
 async function checkMapaeIndex(page, ko) {
     const at = Date.now();
     const symbols = ["BTC","ETH","SOL","XRP","DOGE","BNB","ADA","TRX","LINK","AVAX","SUI","DOT","LTC","BCH","AAVE","UNI","XLM","NEAR","SHIB","USDT"];
@@ -149,21 +188,93 @@ async function checkMapaeIndex(page, ko) {
     assert.doesNotMatch(await prices.innerText(),/CoinMarketCap|Upbit|업비트|USDT|공포/);
     assert.equal(await prices.locator(".brief-trend-head").getAttribute("aria-expanded"),"true");
     assert.match(await prices.locator(".brief-rankings a").first().innerText(),/BTC/);
-    assert.match(await prices.locator(".brief-rankings a").first().getAttribute("href"),/^https:\/\/optimistic\.etherscan\.io\/address\/0x/);
+    assert.equal(await prices.locator(".brief-rankings .brief-follow").first().getAttribute("href"),"#briefing/watch/BTC");
+    assert.match(await prices.locator('.brief-rankings a[target="_blank"]').first().getAttribute("href"),/^https:\/\/optimistic\.etherscan\.io\/address\/0x/);
     const layout=await prices.evaluate(el=>[...el.querySelectorAll(".brief-coin b span,.brief-price-line,.brief-rankings td")].every(node=>node.scrollWidth<=node.clientWidth+1));
     assert.ok(layout);
     await usd.check();
     assert.equal(await prices.locator(".brief-coin b").first().innerText(),"$95,000.00");
     await prices.locator(".brief-method summary").click();
     assert.match(await prices.locator(".brief-method").innerText(),/USDT/);
+    await prices.locator(".radar-entry").click();
+    const radar = page.locator(".market-radar");
+    await radar.waitFor();
+    const rows = radar.locator("tbody tr");
+    assert.equal(await rows.count(), 20);
+    assert.equal(await rows.locator("time:visible").count(), 20);
+    assert.ok(await page.locator("#brief-title").evaluate(t => t.clientHeight <= parseFloat(getComputedStyle(t).lineHeight) + 1));
+    assert.equal(await rows.first().locator("th a").innerText(), "USDT");
+    await radar.locator(".radar-pick button").first().click();
+    await radar.locator(".radar-directions button").last().click();
+    await radar.locator(".radar-threshold button").nth(1).click();
+    assert.equal(await rows.count(), 1);
+    assert.equal(await rows.first().locator("th a").innerText(), "BTC");
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    await rows.first().getByRole("button").click();
+    const alert = page.getByRole("dialog");
+    assert.equal(await alert.getByRole("spinbutton").inputValue(), "3");
+    await alert.getByRole("spinbutton").fill("0.03");
+    assert.ok(await alert.locator(".mk-primary").isDisabled());
+    await alert.getByRole("spinbutton").fill("1.5");
+    await alert.locator(".mk-primary").click();
+    await alert.locator(".mk-account").waitFor();
+    assert.match(await alert.locator(".radar-recap").innerText(), /BTC.*1\.5%/);
+    await alert.locator(".radar-recap button").click();
+    assert.equal(await alert.getByRole("spinbutton").inputValue(), "1.5");
+    await page.keyboard.press("Escape");
+    await alert.waitFor({state: "hidden"});
+    assert.equal(await rows.count(), 1);
+    await radar.locator(".radar-clear").click();
+    await radar.getByRole("searchbox").fill(ko ? "이더리움" : "ethereum");
+    assert.equal(await rows.count(), 1);
+    assert.equal(await rows.first().locator("th a").innerText(), "ETH");
+    await refresh({...index, delayed:true, fx:null, breadth:null, coins:{ETH:{...coins.ETH, hour:null}}});
+    await radar.locator(".brief-delay").waitFor();
+    assert.ok(await radar.getByRole("radio", {name:/KRW/}).isDisabled());
+    assert.ok(await radar.getByRole("radio", {name:/USD/}).isChecked());
+    assert.match(await rows.first().innerText(), /—/);
+    await rows.first().getByRole("button").click();
+    await alert.locator(".radar-pick button").last().click();
+    assert.match(await alert.locator(".radar-status").innerText(), /15분|15 minutes/);
+    await page.keyboard.press("Escape");
+    await alert.waitFor({state:"hidden"});
+    const emptySpot = {prices:[], median:null, day:null, range:null};
+    const perpetualOnly = {
+        checked:at, sources:["hyperliquid"], unavailable:[], changes:[], matrix:[], agreement:null,
+        btc:emptySpot, eth:emptySpot,
+        perps:[{coin:"BTC", at, mark:95000, funding:-0.00125, interest:1234567890, basis:-0.01, pair:null}],
+    };
+    await refresh(null, perpetualOnly);
+    await page.locator('.brief-page[data-section="radar"] .brief-unavailable').waitFor();
+    assert.equal(await radar.count(), 0);
+    const fundingOnly = page.locator(".radar-signals");
+    assert.match(await fundingOnly.innerText(), /-0\.00125%/);
+    assert.match(await fundingOnly.locator(".signals-quotes").first().innerText(), /—/);
+    await fundingOnly.locator("summary").click();
+    assert.equal(await fundingOnly.locator(".signals-source").count(), 1);
+    assert.match(await fundingOnly.locator(".signals-source").innerText(), /Hyperliquid/);
+    assert.equal(await fundingOnly.locator(".signals-returns").count(), 0);
+    await refresh(index);
+    await radar.waitFor();
+    await page.locator(".brief-back").click();
+    await prices.waitFor();
+    console.log("MARKET_RADAR_FILTER_AND_ALERT_REVIEW_OK", ko ? "ko" : "en");
     const sources=["coinmarketcap","coingecko","bitstamp","binance","kraken","hyperliquid"];
     const evidence=sources.slice(0,3).map((venue,i)=>({venue,day:5+i}));
     const board={up:1,flat:0,down:18,differences:[{symbol:"SOL",mapae:7,spot:-0.11}],gainers:[{symbol:"LTC",value:6,evidence}],losers:[{symbol:"ETH",value:-2,evidence:evidence.map(({venue})=>({venue,day:-2}))}]};
     const range={low:"kraken",high:"bitstamp",gap:0.08,count:4};
+    const spot = (usd, day) => ({
+        day, range, median: usd, prices: sources.slice(0, 3).map(venue => ({venue, usd, at})),
+    });
+    const returns = symbols.slice(0, 19).map(symbol => ({
+        symbol, usdt: -2, value: symbol === "LTC" ? 6 : -2,
+        evidence: symbol === "LTC" ? evidence : board.losers[0].evidence,
+    }));
     await refresh(index,{
-        checked:at,sources,unavailable:[],agreement:{count:3,total:19,mixed:[],board},
+        checked:at,sources,unavailable:[],matrix:returns,agreement:{count:3,total:19,mixed:[],board},
         changes:sources.slice(0,4).map(venue=>({venue,up:1,count:19,BTC:-1,ETH:-2})),
-        btc:{day:-1,range},eth:{day:-2,range},perps:[{coin:"BTC",funding:-0.00125,interest:1234567890,basis:-0.01}],
+        btc: spot(95000, -1), eth: spot(1500, -2),
+        perps: [{coin:"BTC", at, mark:95950, pair:{price:95000, at, premium:1}, funding:-0.00125, interest:1234567890, basis:-0.01}],
     });
     const comparison=prices.locator(".brief-comparison");
     await comparison.waitFor();
@@ -176,7 +287,8 @@ async function checkMapaeIndex(page, ko) {
     assert.match(await rank.innerText(),/LTC/);
     await rank.click();
     assert.equal(await rank.getAttribute("aria-expanded"),"true");
-    assert.equal(await prices.locator(".brief-rank-details a").count(),3);
+    assert.equal(await prices.locator('.brief-rank-details a[target="_blank"]').count(),3);
+    assert.equal(await prices.locator(".brief-rank-details .brief-follow").getAttribute("href"),"#briefing/watch/LTC");
     await comparison.locator("summary").click();
     assert.equal(await comparison.locator(".brief-venue-table tbody tr").count(),4);
     assert.match(await comparison.innerText(),/Binance/);
@@ -187,10 +299,20 @@ async function checkMapaeIndex(page, ko) {
     await usd.check();
     await rank.press("Enter");
     assert.equal(await prices.locator(".brief-rank-details").count(),0);
-    await refresh(index,{
-        checked:at,sources:["hyperliquid"],unavailable:[],changes:[],agreement:null,
-        btc:{day:null,range:null},eth:{day:null,range:null},perps:[{coin:"BTC",funding:-0.00125,interest:1234567890,basis:-0.01}],
-    });
+    await prices.locator(".radar-entry").click();
+    const signal = page.locator(".radar-signals");
+    await signal.locator(".signals-values").first().waitFor();
+    assert.match(await signal.innerText(), /\+1%/);
+    assert.match(await signal.innerText(), /-0\.00125%/);
+    assert.equal(await signal.locator("a").first().getAttribute("href"), "#tools/signals");
+    await signal.locator("summary").click();
+    assert.equal(await signal.locator(".signals-returns tbody tr").count(), 19);
+    assert.match(await signal.locator(".signals-returns").innerText(), /CoinGecko/);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await page.locator(".brief-back").click();
+    await prices.waitFor();
+    console.log("MARKET_SOURCES_AND_FUNDING_OK", ko ? "ko" : "en");
+    await refresh(index, perpetualOnly);
     await comparison.locator("summary").getByText(ko ? "출처 및 산출 기준" : "Source and method").waitFor();
     assert.equal(await comparison.locator(".brief-venue-table,.brief-venue-missing").count(),0);
     assert.equal(await prices.locator(".brief-rankings button").count(),0);
@@ -261,7 +383,7 @@ export async function checkMarketplace(marketplace, faucet) {
         const initial = await initialContext.newPage();
         await initial.route("**/*", route => route.request().resourceType() === "document" ? route.continue() : route.abort());
         await initial.goto(marketplace + "/");
-        assert.equal(await initial.locator(".mk-product").count(), 11);
+        assert.equal(await initial.locator(".mk-product").count(), 18);
         assert.equal(await initial.locator(".mkt-workspace :is(input, textarea, select, button):enabled").count(), 0);
         await initialContext.close();
         console.log("MARKETPLACE_SSR_CONTROLS_OK");
@@ -359,6 +481,7 @@ export async function checkMarketplace(marketplace, faucet) {
                 return route.fulfill({response: await context.request.get(base + path + url.search, {maxRedirects: 0})});
             });
             await checkSalesReport(context, ko);
+            await checkOfficial(context, ko);
             const page = await context.newPage();
             await page.goto(market + (ko ? "/ko" : "/"));
             const cards = page.locator(".mk-product");
@@ -384,9 +507,15 @@ export async function checkMarketplace(marketplace, faucet) {
             await page.getByRole("menu").waitFor({state: "hidden"});
             assert.ok(await more.evaluate(button => button === document.activeElement));
             assert.ok(await more.evaluate(button => button.offsetHeight <= 48));
-            assert.equal(await cards.count(), 13);
+            assert.equal(await cards.count(), 20);
             assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
             await page.locator(".mk-filter button").nth(1).click();
+            assert.equal(await cards.count(), 7);
+            assert.deepEqual(await cards.evaluateAll(nodes=>nodes.map(node=>node.dataset.art)),["daily","whales","radar","explorer","wallet","releases","evidence"]);
+            await page.locator(".mk-search input").fill("Whale Watch");
+            assert.equal(await cards.count(), 1);
+            await page.locator(".mk-search button").click();
+            await page.locator(".mk-filter button").nth(2).click();
             assert.equal(await cards.count(), 11);
             await page.locator(".mk-filter button").first().click();
             await page.locator(".mk-search input").fill("oolong");
@@ -396,6 +525,32 @@ export async function checkMarketplace(marketplace, faucet) {
             assert.match(await cards.first().innerText(), /Bread/);
 
             const input = page.locator(".mk-composer textarea"), submit = page.locator(".mk-send");
+            await input.fill(ko ? "마켓 레이더 열어줘" : "Open Market Radar");
+            await submit.click();
+            await page.locator('.mkt-workspace a[href="#briefing/radar"]').waitFor();
+            await input.fill(ko ? "매일 한국 시간 오후 8시 30분에 SOL 브리핑" : "Daily SOL briefing at 8:30 pm KST");
+            await submit.click();
+            await page.waitForURL(url => url.hash === "#briefing/daily");
+            const delivery = page.locator(".today-delivery");
+            await delivery.waitFor();
+            assert.equal(await delivery.locator('input[type="time"]').inputValue(), "20:30");
+            assert.equal(await delivery.locator("select").inputValue(), "Asia/Seoul");
+            assert.match(await delivery.locator("summary").innerText(), /SOL/);
+            await delivery.locator("summary").click();
+            const toggleDailyCoin = (coin) => delivery.getByRole("button", {name: coin, exact: true}).click();
+            await toggleDailyCoin("SOL");
+            assert.equal(await delivery.locator(".mkt-action-primary").isDisabled(), true);
+            await toggleDailyCoin("ETH");
+            await toggleDailyCoin("SOL");
+            assert.match(await delivery.locator("summary").innerText(), /ETH · SOL/);
+            await delivery.locator("summary").click();
+            assert.equal(await delivery.locator(".mk-account").count(), 0);
+            assert.equal(requests.length, 0);
+            await delivery.getByRole("button", {name:ko ? "수신 설정 확인" : "Review delivery"}).click();
+            await delivery.locator(".mk-account").waitFor();
+            assert.deepEqual(requests, []);
+            await page.goBack();
+            await input.waitFor();
             await page.locator('.mk-product[data-art="translate"]').click();
             await input.fill("Hello");
             await submit.click();
@@ -468,6 +623,11 @@ export async function checkMarketplace(marketplace, faucet) {
             await page.getByRole("button", {name: /Oolong.*Tea House.*0\.75/}).click();
             const taskName = page.locator('#mk-task-form input[type="text"]');
             await taskName.fill("Morning tea");
+            await page.locator('.mkt-header a[href="#tools"]').click();
+            await page.locator("#mk-task-form").waitFor({state: "detached"});
+            await openSection("tasks");
+            await taskName.waitFor();
+            assert.equal(await taskName.inputValue(), "Morning tea");
             await page.getByRole("button", {name: ko ? "실행 내역" : "Activity", exact: true}).click();
             await page.locator(".mk-task-history .mk-account").waitFor();
             await page.getByRole("button", {name: ko ? "새 작업" : "New task", exact: true}).click();

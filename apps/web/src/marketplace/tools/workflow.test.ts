@@ -52,6 +52,7 @@ test("chat recognizes workflows without intercepting checkouts, direct GIWA IDs 
     expect(toolIntent("Track an API status")).toBe("api");
     expect(toolIntent("PDF 분석 API 구매")).toBeUndefined();
     expect(toolIntent("pay for a blog post")).toBeUndefined();
+    expect(toolIntent("트랜잭션 분석")).toBe("transaction");
     expect(toolIntent("거래 분석 0x123456")).toBeUndefined();
     const draft = fromRequest("changes", "ko", "매주 월요일 오후 3시에 웹페이지 변경 시 요약 후 일본어 번역하고 뉴스레터 작성");
     expect(draft.plan.steps).toEqual(["summarize", "translate", "newsletter"]);

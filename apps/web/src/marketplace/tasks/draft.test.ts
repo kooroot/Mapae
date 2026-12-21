@@ -20,7 +20,7 @@ test("a draft does not raise the buyer's cap or silently accept excess payments"
     const oversized = draftFromSearch("매일 30회", [product], 2_000_000n, now);
     expect(oversized.runs).toBe(30);
     expect(oversized.budget).toBe("2");
-    expect(draftFromSearch("weekly at 1 mUSDC", [product], 1_000_000n, now).when).toBe("");
+    expect(draftFromSearch("weekly at 1 mUSDC", [product], 1_000_000n, now).when).toBeUndefined();
     expect(draftFromSearch("매시간 1회", [product], 1_000_000n, now).every).toBe(0);
     expect(draftFromSearch("매일 " + "9".repeat(400) + "회", [product], 1_000_000n, now).runs).toBeGreaterThan(24);
 });

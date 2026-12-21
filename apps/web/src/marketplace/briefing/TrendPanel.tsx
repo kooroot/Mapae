@@ -1,5 +1,5 @@
 import {Collapsible} from "@base-ui/react/collapsible";
-import {ChevronDown} from "lucide-react";
+import {ChevronDown, Star} from "lucide-react";
 import {Fragment, useState, type ReactNode} from "react";
 import type {SpotBoard} from "./comparison";
 import {VenueLink} from "./MarketComparison";
@@ -92,6 +92,14 @@ export function Breadth({trends}: {trends: Pick<Trends, "up" | "flat" | "down">}
 }
 
 export const feedUrl = (coin: Coin) => "https://optimistic.etherscan.io/address/" + PROXIES[coin] + "#readContract";
+export function WatchCoinLink({coin, label=false}: {coin: Coin; label?: boolean}) {
+    const ko = useLocale().locale === "ko";
+    const title = ko ? coin + " 관심 코인 설정" : "Add " + coin + " to watchlist";
+    return <a className="brief-follow" href={"#briefing/watch/" + coin} aria-label={title} title={title}>
+        {label && coin}<Star size={14} aria-hidden="true" />
+    </a>;
+}
+
 type Movers = Pick<Trends, "gainers" | "losers"> & {movers: Trends["gainers"]};
 export function Rankings({trends, board}: {trends: Trends | Movers; board?: SpotBoard | null}) {
     const [expanded, setExpanded] = useState<string>();
@@ -164,12 +172,18 @@ export function Rankings({trends, board}: {trends: Trends | Movers; board?: Spot
                                                     <Change value={median.value} />
                                                     <ChevronDown size={14} aria-hidden="true" />
                                                 </button>
+                                            ) : entry && mapae ? (
+                                                <div className="brief-rank-pair">
+                                                    <WatchCoinLink coin={entry.symbol as Coin} label />
+                                                    <Source href={feedUrl(entry.symbol as Coin)}>
+                                                        <span className="sr-only">{entry.symbol} · </span>
+                                                        <Change value={entry.value} />
+                                                    </Source>
+                                                </div>
                                             ) : entry ? (
-                                                <Source
-                                                    href={mapae ? feedUrl(entry.symbol as Coin) : SOURCES.upbit + entry.symbol}
-                                                >
+                                                <Source href={SOURCES.upbit + entry.symbol}>
                                                     <span>{entry.symbol}</span>
-                                                    {!mapae && j === 0 ? (
+                                                    {j === 0 ? (
                                                         <span title={krwPrice(entry.value)}>{turnover(entry.value, ko)}</span>
                                                     ) : (
                                                         <Change value={entry.value} />
@@ -191,6 +205,7 @@ export function Rankings({trends, board}: {trends: Trends | Movers; board?: Spot
                                             <strong>
                                                 {detail.symbol} · 24{ko ? "시간" : "h"}
                                             </strong>
+                                            <WatchCoinLink coin={detail.symbol} />
                                             {detail.evidence.map(({venue, day}) => (
                                                 <span key={venue}>
                                                     <VenueLink venue={venue} /> <Change value={day} />

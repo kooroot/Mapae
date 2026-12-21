@@ -1,3 +1,6 @@
+import {trackEngagement} from "../../arcade/engagement/client";
+import {useMarketChoice} from "./MarketChoice";
+import {GiwaWeekChart} from "./GiwaWeek";
 import {copy} from "./labels";
 import {Bell, Newspaper, RefreshCw} from "lucide-react";
 import {useLocale} from "../../lib/locale";
@@ -13,7 +16,10 @@ export function Daily({report}: {report: DailyReport}) {
     const {locale} = useLocale(),
         ko = locale === "ko",
         t = copy[locale];
-    const {coins, mood, status, stories} = report;
+    const {coins, mood, status, stories, fx} = report;
+    const {preferKrw} = useMarketChoice();
+    const rate = fx && preferKrw ? fx.krw / fx.usd : undefined;
+    const hasQuotes = coins.some(({quote}) => !!quote);
     const notice = report[locale];
     const krw = report.source === UPBIT_SOURCE;
     const native = report.source === MAPAE_SOURCE;
@@ -27,21 +33,30 @@ export function Daily({report}: {report: DailyReport}) {
     const leader = changes.sort((a, b) => Math.abs(b.day) - Math.abs(a.day))[0];
     return (
         <div className="brief-report">
+            <GiwaWeekChart sample={report.giwaWeek} />
             {leader && (
                 <p className="brief-insight">
                     {krw ? (ko ? "업비트 전일 대비" : "Upbit vs close") : ko ? "24시간" : "24h"}
+                    {rate && (ko ? " · 달러 기준" : " · USD")}
                     {ko ? ` · 상승 ${up}개, 하락 ${down}개 · 최대 변동 ` : ` · ${up} up, ${down} down · Biggest move `}
                     <strong>
                         {leader.coin} <Change value={leader.day} />
                     </strong>
                 </p>
             )}
-            <QuoteTable coins={coins} krw={krw} mapae={native} />
+            {hasQuotes ? (
+                <QuoteTable coins={coins} krw={krw} mapae={native} rate={rate} />
+            ) : coins.length > 0 && (
+                <p className="brief-help">
+                    {coins.map(({coin})=>coin).join(" · ")} — {ko ? "확인된 시세가 없습니다." : "No verified quotes available."}
+                </p>
+            )}
             <div className="brief-report-sources">
-                {native ? (
+                {native ? hasQuotes && (
                     <p>
                         {ko ? "MAPAE 상승지수" : "MAPAE Breadth"} · {report.breadth ? <b>{report.breadth.score}/100</b> : t.missing}{" "}
-                        {report.block && <Source href={SOURCES.blocks + report.block}>Chainlink · OP #{report.block}</Source>}
+                        {fx && rate && <> · <Source href={SOURCES.ecb}>{ko ? "원화 기준환율" : "KRW reference"} · ECB {fx.date}</Source></>}
+                        {report.block && <> · <Source href={SOURCES.blocks + report.block}>Chainlink · OP #{report.block}</Source></>}
                         {report.at && (
                             <>
                                 {" "}
@@ -67,7 +82,7 @@ export function Daily({report}: {report: DailyReport}) {
                     </p>
                 )}
                 <p>
-                    GIWA ·{" "}
+                    {ko ? "GIWA 네트워크" : "GIWA network"} ·{" "}
                     {status ? (
                         <b>
                             {status.value.level === "none" && status.value.network && status.value.network !== "operational"
@@ -77,7 +92,7 @@ export function Daily({report}: {report: DailyReport}) {
                     ) : (
                         t.missing
                     )}{" "}
-                    <Source href={SOURCES.status}>GIWA Status</Source>
+                    · <Source href={SOURCES.status}>GIWA Status</Source>
                     {status && (
                         <>
                             {" "}
@@ -103,7 +118,11 @@ export function Daily({report}: {report: DailyReport}) {
                         </Source>
                     </p>
                 ))}
-                {report.news !== "off" && !stories.length && <p className="mkt-quiet">{t.noMatches}</p>}
+                {report.news !== "off" && !stories.length && report.giwaWeek && (
+                    <a className="brief-archive" href={viewLink("overview")}>
+                        {ko ? "시세와 이전 소식 보기" : "View prices and earlier news"} →
+                    </a>
+                )}
             </div>
         </div>
     );
@@ -208,7 +227,12 @@ export function Inbox({page, pending, read, more, refresh}: Props) {
                     {item.kind === "tools" ? (
                         <a href="#tools/agents">{ko ? "내 실행 기록 열기" : "Open run history"}</a>
                     ) : item.kind === "daily" ? (
-                        <Daily report={item} />
+                        <details className="brief-delivered" onToggle={(event) => {
+                            if (event.currentTarget.open) trackEngagement({event: "market_daily_opened", locale});
+                        }}>
+                            <summary>{ko ? "브리핑 펼쳐 보기" : "View briefing"}</summary>
+                            <Daily report={item} />
+                        </details>
                     ) : (
                         <div>
                             <p>

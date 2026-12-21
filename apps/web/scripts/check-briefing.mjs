@@ -190,6 +190,7 @@ export async function checkBriefing(local) {
             .locator("h3")
             .getByText(/2026-12-13/)
             .waitFor();
+        await daily.locator(".brief-delivered > summary").click();
         assert.match(await daily.innerText(), /₩64,000,000/);
         assert.match(await daily.innerText(), /업비트 전일 대비/);
         assert.equal(await daily.locator("header time").innerText(), "22:59 · UTC");

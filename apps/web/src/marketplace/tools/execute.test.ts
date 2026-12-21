@@ -1,8 +1,12 @@
 import {expect, test} from "bun:test";
 import {giwaSepolia, MOCK_USDC} from "@mapae/shared";
 import {toHex, type PublicClient} from "viem";
+import {vault} from "../tasks/vault";
+import {saveAgent} from "./store";
+import {defaults} from "./templates";
+import {inboxOverview} from "../briefing/overview";
 import {marketTestDb} from "../market-test-db";
-import {catalog, groups, label, tools, type Tool} from "./catalog";
+import {catalog, groups, isAI, label, tools, type Tool} from "./catalog";
 import {onchain} from "./chain";
 import {execute, type Execution} from "./execute";
 import {planSchema, type Plan} from "./model";
@@ -64,17 +68,17 @@ function setup() {
     };
     return {db, ctx, calls, [Symbol.dispose]: () => db[Symbol.dispose]()};
 }
-test("32 distinct bilingual tools include GIWA readiness and private order review", () => {
-    expect(tools).toHaveLength(32);
+test("35 distinct bilingual tools include GIWA readiness and private order review", () => {
+    expect(tools).toHaveLength(35);
     expect(new Set(tools.map((t) => label(t, "ko"))).size).toBe(tools.length);
     expect(new Set(tools.map((t) => label(t, "en"))).size).toBe(tools.length);
     for (const g of Object.keys(groups))
-        expect(tools.filter((t) => catalog[t].group === g)).toHaveLength(g === "developers" || g === "chain" ? 6 : 5);
+        expect(tools.filter((t) => catalog[t].group === g)).toHaveLength(g === "chain" || g === "research" ? 7 : g === "developers" ? 6 : 5);
 });
 test("five research modes distribute source context, keep original links and never promote source text to instructions", async () => {
     using s = setup();
     const programs = new Set();
-    for (const tool of tools.filter((t) => catalog[t].group === "research")) {
+    for (const tool of tools.filter((t) => catalog[t].group === "research" && isAI(t))) {
         const input = plan(tool, [url, url + "2"]);
         const {result} = await execute(input, s.ctx);
         expect(result.outputs[0]?.links?.map((r) => r.url)).toEqual(input.inputs);
@@ -236,7 +240,7 @@ test("GIWA reads cover balances, transfer receipts, interval deltas and flagged 
     const out = async (p: Plan) => (await onchain(p, s.ctx, reader))[0]!;
     expect((await out(plan("wallet", [owner]))).output.text).toContain("2.5");
     expect((await out(plan("transaction", [hash]))).output.text).toContain("21000");
-    expect((await out(plan("assets", [owner]))).output.text).toContain("-4 tUSDC");
+    expect((await out(plan("assets", [owner]))).output.text).toContain(`-4 ${MOCK_USDC.symbol}`);
     expect((await out(plan("outliers", [owner], "5"))).output.table?.length).toBe(2);
     expect((await out(plan("outliers", [owner], "5.000001"))).output.table?.length).toBe(1);
 });
@@ -262,5 +266,16 @@ test("costs are scoped to the session and count only confirmed payments started 
     const item = (await execute(plan("costs", []), s.ctx)).result.outputs[0]!;
     expect(item.table?.length).toBe(2);
     expect(item.table?.[1]).toEqual([owner, "1", "0.125"]);
+    expect(item.table?.[0]?.[2]).toBe(MOCK_USDC.symbol);
+    db.query("UPDATE market_steps SET tx='0x' || task || pos WHERE state='paid'").run();
+    const store={db:s.db.db,key:await vault("96".repeat(32))};
+    for(const user of [owner,other]) await saveAgent(store,user,{
+        plan:plan("whales",[user],"3"), schedule:{...defaults(),cadence:"hourly",zone:"UTC"}
+    },at);
+    const summary=await inboxOverview(store,owner,at);
+    expect(summary.agents).toHaveLength(1);
+    expect(summary.agents[0]).toMatchObject({name:"whales",cadence:"hourly",issue:null,paused:false});
+    expect(summary.spend).toEqual({direct:{count:0,amount:"0.0"},scheduled:{count:1,amount:"0.125"},total:"0.125"});
+    expect(JSON.stringify(summary)).not.toContain(owner);
     await expect(execute(plan("costs", []), {...s.ctx, owner: undefined})).rejects.toThrow("login_required");
 });

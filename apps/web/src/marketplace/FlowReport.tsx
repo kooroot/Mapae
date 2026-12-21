@@ -1,3 +1,4 @@
+import {MOCK_USDC} from "@mapae/shared";
 import {zeroAddress, type Address} from "viem";
 import {explorerAddressUrl, explorerTxUrl} from "../lib/config";
 import {shortAddress} from "../lib/dial";
@@ -56,7 +57,7 @@ export function FlowReport({data}: {data: Flows}) {
     return (
         <div className="mk-flow">
             <p>
-                <AccountLink address={data.address} /> · tUSDC · #{data.fromBlock} – #{data.block}
+                <AccountLink address={data.address} /> · {MOCK_USDC.symbol} · #{data.fromBlock} – #{data.block}
             </p>
             <dl className="mk-stats">
                 <div>
@@ -72,6 +73,15 @@ export function FlowReport({data}: {data: Flows}) {
                     <dd>{data.net}</dd>
                 </div>
             </dl>
+            {data.periods && largest && <div className="mk-flow-compare">
+                <h3>{ko ? "순유입 비교" : "Net flows"} · {data.periods.blocks.toLocaleString("en-US")}{ko?"블록씩":" blocks each"}</h3>
+                <dl>
+                    <div><dt>{ko?"직전 구간":"Previous"}</dt><dd>{data.periods.prior.net}</dd></div>
+                    <div><dt>{ko?"최근 구간":"Latest"}</dt><dd>{data.periods.current.net}</dd></div>
+                    <div><dt>{ko?"변화":"Change"}</dt><dd>{data.periods.delta}</dd></div>
+                </dl>
+                <p>{ko?`입출금 합계의 ${data.topShare}%가 아래 첫 번째 상대 주소와 오간 금액입니다.`:`The top counterparty accounts for ${data.topShare}% of gross transfers.`}</p>
+            </div>}
             {!largest ? (
                 <p>{ko ? "이 구간에 다른 주소와 주고받은 토큰이 없습니다." : "No transfers with other addresses in this range."}</p>
             ) : (
@@ -82,7 +92,7 @@ export function FlowReport({data}: {data: Flows}) {
                             : `${count} ${count===1?"transfer":"transfers"} · ${parties} ${parties===1?"counterparty":"counterparties"} · Largest transfer `}
                         <a href={explorerTxUrl(largest.hash)} target="_blank" rel="noreferrer">
                             {largest.received ? "+" : "−"}
-                            {largest.amount} tUSDC ↗
+                            {largest.amount} {MOCK_USDC.symbol} ↗
                         </a>
                     </p>
                     <Activity intervals={data.intervals} />

@@ -257,3 +257,65 @@ test("Studio stages count browsers in order, never storing an owner's identity o
     expect(parseEngagement(input({event: 'studio_granted', signature: 'private'}))).toBeNull();
     db.close();
 });
+
+describe('marketplace measurement', () => {
+    const origin = 'https://marketplace.mapae.io';
+    const path = '/api/marketplace/engagement';
+    const post = (value: unknown, cookie = '', host = origin) => new Request(host + path, {
+        method: 'POST', headers: {Origin: host, Cookie: cookie, 'Content-Type': 'application/json'}, body: JSON.stringify(value),
+    });
+    test('keeps origin, visitor cookie, wallet and arcade activity separate', async () => {
+        const {db,repo} = fixture();
+        const data = input({event: 'market_arrived'});
+        expect((await engagementApi(request(data), repo)).status).toBe(400);
+        expect((await engagementApi(post(data, '', 'https://mapae.io'), repo)).status).toBe(403);
+        for (const invalid of [input(), {...data, owner}, {...data, game: 'stamp'}, {...data, prompt:'test'}, {...data, coin:'ETH'}]) {
+            expect((await engagementApi(post(invalid), repo)).status).toBe(400);
+        }
+        for (const flag of ['DNT', 'Sec-GPC']) {
+            const blocked = post(data);
+            blocked.headers.set(flag, '1');
+            const result = await engagementApi(blocked, repo, {now: NOW});
+            expect(await result.json()).toEqual({accepted: false});
+            expect(result.headers.has('Set-Cookie')).toBe(false);
+            expect(count(db)).toBe(0);
+        }
+        const response = await engagementApi(post(data), repo, {now: NOW, resolveOwner: async () => {throw Error('private')}});
+        expect(response.status).toBe(202);
+        const cookie = cookieOf(response);
+        expect(cookie.startsWith('__Host-mapae-market-visitor=')).toBe(true);
+        await engagementApi(post(data,cookie),repo,{now:NOW});
+        expect(count(db)).toBe(1);
+        expect(db.query('SELECT owner FROM arcade_engagement_events').get()).toEqual({owner:null});
+        const report = await engagementReport(repo,NOW);
+        expect([report.daily,report.cohorts,report.funnel.bySource,report.totals]).toEqual([[],[],[],[]]);
+        expect((await engagementApi(request(input(),cookie),repo,{now:NOW})).headers.has('Set-Cookie')).toBe(true);
+    });
+
+    test('private report counts ordered browsers, full KST days, and only mature returns', async () => {
+        const {db,repo} = fixture();
+        const sql = readFileSync(new URL('../../../../../scripts/ops/marketplace-usage.sql',import.meta.url),'utf8')
+            .replaceAll("'now'", "'2026-10-10 03:00:00'");
+        const record = async (days: number, events: string[], cookie='') => {
+            let now = NOW - days*DAY_MS;
+            for(const name of events) {
+                const r = await engagementApi(post(input({event:'market_'+name}),cookie),repo,{now: now++});
+                expect(r.status).toBe(202);
+                cookie ||= cookieOf(r);
+            }
+            return cookie;
+        };
+        const all = ['arrived','daily_preview','daily_setup','daily_saved'];
+        const a = await record(8,[...all,'daily_saved','tool_preview','tool_saved',
+            'radar_view','radar_review','radar_review','radar_saved','radar_saved']);
+        await record(1,['daily_opened','daily_opened'],a);
+        await record(7,[...all,'radar_view','radar_saved','radar_review']); // saved before review
+        await record(15,[...all,'daily_opened','radar_review','radar_view','radar_saved']); // review before view
+        await record(12,['arrived','daily_setup','daily_preview','daily_saved','tool_saved','tool_preview']);
+        await record(0,all); // today
+        await record(29,all); // too early
+        expect(db.query(sql).get()).toEqual({first_kst:'2026-09-12',last_kst:'2026-10-09',arrivals:4,
+            daily_preview:4,daily_setup:3,daily_saved:3,eligible_7d:2,opened_days_1_to_7:1,tool_preview:2,tool_saved:1,
+            radar_view:3,radar_review:2,radar_saved:1});
+    });
+});

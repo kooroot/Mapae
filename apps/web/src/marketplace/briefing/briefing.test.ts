@@ -237,12 +237,14 @@ test("public briefing is a fixed GET, with no arbitrary target, credentials, pro
     expect(data.market?.value.coins.ETH?.usd).toBe(1234.5678);
     expect(data.status).toBeNull();
     expect(calls.map((c) => new URL(c.target).hostname).sort()).toEqual([
+        "api.github.com",
         "bitcoincore.org",
         "blog.ethereum.org",
         "docs.giwa.io",
         "docs.giwa.io",
         "mainnet.optimism.io",
         ...Array(3).fill("pro-api.coinmarketcap.com"),
+        ...Array(3).fill("sepolia-explorer.giwa.io"),
         "status.giwa.io",
     ]);
     for (const {target, init} of calls) {
@@ -276,6 +278,13 @@ test("status and market quotes refresh separately from slow-moving announcements
         if (url.includes("status.giwa.io")) return Response.json(summary);
         if (url.includes("fear-and-greed/latest")) return Response.json(index);
         if (url.includes("fear-and-greed/historical")) return Response.json({status, data: days});
+        if (url.includes("/stats-service/api/v1/lines/")) {
+            const id = new URL(url).pathname.split("/").at(-1);
+            return Response.json({info: {id}, chart: Array.from({length: 14}, (_, i) => {
+                const date = utc(now - (i + 1) * day).slice(0, 10);
+                return {date, date_to: date, value: "42"};
+            })});
+        }
         if (url.includes("docs.giwa.io")) return new Response(notice);
         if (url.includes("bitcoincore.org")) return new Response(btc);
         return new Response(eth);
@@ -283,9 +292,10 @@ test("status and market quotes refresh separately from slow-moving announcements
     const first = await briefing(url, fetcher, now, access, cache);
     expect(Object.values(first).every(Boolean)).toBe(true);
     expect(await briefing(url, fetcher, now + 60_000, access, cache)).toEqual(first);
-    expect(calls.length).toBe(9);
+    expect(calls.length).toBe(12);
     const refreshed = await briefing(url, fetcher, now + 120_000, access, cache);
-    expect(calls.length).toBe(10);
+    expect(calls.length).toBe(13);
+    expect(refreshed.giwaWeek?.checked).toBe(now);
     expect(refreshed.status?.checked).toBe(now + 120_000);
     expect(refreshed.ko?.checked).toBe(now);
     expect(refreshed.market?.checked).toBe(now);

@@ -1,8 +1,13 @@
+import {GIWA_NODE, SOURCES} from "../briefing/topics";
+import {MOCK_USDC} from "@mapae/shared";
+import {ARCADE_PAY_TO} from "@mapae/arcade/tickets";
+import {trackEngagement} from "../../arcade/engagement/client";
 import {DocumentDiff} from "./DocumentDiff";
 import type {Draft} from "./draft";
 import {ArrowLeft, Check, ChevronRight, Clock3, LoaderCircle, Play, Save} from "lucide-react";
 import {useState, useRef} from "react";
 import type {Address} from "viem";
+import {useAccount} from "wagmi";
 import {Account} from "../Account";
 import {catalog, isAI, label, limit, type Tool} from "./catalog";
 import {preview, save} from "./client";
@@ -25,7 +30,15 @@ import {createPlan, defaults} from "./templates";
 
 function examples(tool: Tool, ko: boolean): string[] {
     const def = catalog[tool];
-    if (def.input === "repository") return ["ethereum/go-ethereum"];
+    if (tool === "whales" || tool === "wallet") return [ARCADE_PAY_TO];
+    if (tool === "evidence")
+        return [
+            ko ? "https://ethereum.org/ko/developers/docs/networks/" : "https://ethereum.org/developers/docs/networks/",
+            ko
+                ? "https://docs.giwa.io/get-started/connect-to-giwa.md"
+                : "https://docs.giwa.io/giwa-chain/en/get-started/connect-to-giwa.md",
+        ];
+    if (def.input === "repository") return [GIWA_NODE];
     if (def.input === "sources")
         return ["https://docs.mapae.io/tech/02-payment-flows", "https://docs.mapae.io/tech-english/02-payment-flows"];
     if (tool === "api") return ["https://mapae.io/api/arcade/engagement/health"];
@@ -50,6 +63,16 @@ function examples(tool: Tool, ko: boolean): string[] {
         ];
     return [];
 }
+function ConnectedAddress({ko, choose}: {ko: boolean; choose: (value: Address) => void}) {
+    const {address} = useAccount();
+    if (!address) return null;
+    return (
+        <button type="button" className="kit-link" onClick={() => choose(address)}>
+            {ko ? "내 지갑 주소 입력" : "Use my address"}
+        </button>
+    );
+}
+
 type Props = {
     ko: boolean;
     tool: Tool;
@@ -97,16 +120,18 @@ export function Editor({ko, tool, seed, owner, agent, shared, prepared}: Props) 
         setDraft((old) => ({...old, ...v, ...(!isAI(tool) && v.steps?.length === 0 ? {instruction: ""} : {})}));
     }
     const inputs = () =>
-        input === "account"
-            ? []
-            : input === "pair"
-              ? [left, compare]
-              : addresses
-                ? source
-                      .split(/\r?\n/)
-                      .map((s) => s.trim())
-                      .filter(Boolean)
-                : [source];
+        input === "market"
+            ? draft.inputs
+            : input === "account"
+              ? []
+              : input === "pair"
+                ? [left, compare]
+                : addresses
+                  ? source
+                        .split(/\r?\n/)
+                        .map((s) => s.trim())
+                        .filter(Boolean)
+                  : [source];
     async function submit(account?: Address) {
         if (busy || reading !== undefined) return;
         setError("");
@@ -139,10 +164,12 @@ export function Editor({ko, tool, seed, owner, agent, shared, prepared}: Props) 
             if (account) {
                 remember(await save(account, parsed.data, schedule, reference));
                 setSaved(true);
+                trackEngagement({event: "market_tool_saved", locale: ko ? "ko" : "en"});
             } else {
                 setResult(undefined);
                 const answer = await preview(parsed.data, input === "account" ? owner : undefined);
                 setResult(answer);
+                trackEngagement({event: "market_tool_preview", locale: ko ? "ko" : "en"});
                 requestAnimationFrame(() => report.current?.focus({preventScroll: false}));
             }
         } catch (e) {
@@ -222,7 +249,7 @@ export function Editor({ko, tool, seed, owner, agent, shared, prepared}: Props) 
             </div>
         );
     };
-    const needsCount = ["products", "competitors", "trends"].includes(tool);
+    const needsCount = ["evidence", "products", "competitors", "trends"].includes(tool);
     const mainLabel = addresses
         ? (ko ? "공개 HTTPS 주소" : "Public HTTPS URL") +
           (multi ? (needsCount ? (ko ? " (2~5개)" : " (2–5)") : ko ? " (최대 5개)" : " (up to 5)") : "")
@@ -232,7 +259,7 @@ export function Editor({ko, tool, seed, owner, agent, shared, prepared}: Props) 
               : "GitHub owner/repository"
           : input === "transaction"
             ? ko
-                ? "GIWA 거래 해시"
+                ? "GIWA 트랜잭션 해시"
                 : "GIWA transaction hash"
             : ko
               ? "GIWA 공개 주소"
@@ -264,8 +291,8 @@ export function Editor({ko, tool, seed, owner, agent, shared, prepared}: Props) 
             {prepared && (
                 <p className="kit-note">
                     {ko
-                        ? "채팅 요청으로 만든 초안입니다. 자료, 단계와 예약을 확인한 뒤 실행하거나 저장하세요."
-                        : "Drafted from chat. Review sources, steps and schedule before running or saving."}
+                        ? "자료와 실행 일정을 확인한 뒤 실행하거나 저장하세요."
+                        : "Check the sources and schedule before running or saving this draft."}
                 </p>
             )}
             {shared && (
@@ -280,6 +307,12 @@ export function Editor({ko, tool, seed, owner, agent, shared, prepared}: Props) 
                     <fieldset disabled={!!busy}>
                         <div className="kit-line">
                             <h2>{title === label(tool, lang) ? (ko ? "입력" : "Input") : label(tool, lang)}</h2>
+                            {input === "address" && !source && (
+                                <ConnectedAddress ko={ko} choose={(address) => {
+                                    reset();
+                                    setSource(address);
+                                }} />
+                            )}
                             {sample.length > 0 && !source && !left && !compare && (
                                 <button
                                     className="kit-link"
@@ -289,10 +322,17 @@ export function Editor({ko, tool, seed, owner, agent, shared, prepared}: Props) 
                                         if (input === "pair") {
                                             setLeft(sample[0]!);
                                             setCompare(sample[1]!);
-                                        } else setSource(sample.join("\n"));
+                                        } else {
+                                            setSource(sample.join("\n"));
+                                            if (!draft.focus && tool === "releases")
+                                                setDraft({...draft, focus: SOURCES[lang] + "/giwa-chain/readme.md"});
+                                            if (!draft.focus && tool === "evidence") setDraft({...draft, focus: "Sepolia"});
+                                        }
                                     }}
                                 >
-                                    {ko ? "예시 입력" : "Try an example"}
+                                    {input === "address"
+                                        ? ko ? "마패 오락실 주소로 예시 입력" : "Use the MAPAE Arcade example"
+                                        : ko ? "예시 입력" : "Try an example"}
                                 </button>
                             )}
                         </div>
@@ -306,6 +346,35 @@ export function Editor({ko, tool, seed, owner, agent, shared, prepared}: Props) 
                                 {input === "pair" && left && compare && count <= limit.text && (
                                     <DocumentDiff before={left} after={compare} ko={ko} />
                                 )}
+                            </>
+                        ) : input === "market" ? (
+                            <>
+                                {[
+                                    ko ? "가격 차이 · 절댓값 %" : "Absolute premium · %",
+                                    ko ? "시간당 펀딩비 · 절댓값 %" : "Absolute hourly funding · %",
+                                ].map((title, i) => (
+                                    <label key={i} className="kit-field">
+                                        {title}
+                                        <input
+                                            type="text"
+                                            inputMode="decimal"
+                                            maxLength={10}
+                                            value={draft.inputs[i]}
+                                            onChange={(e) => {
+                                                reset();
+                                                setDraft({
+                                                    ...draft,
+                                                    inputs: draft.inputs.map((x, j) => (j === i ? e.target.value : x)),
+                                                });
+                                            }}
+                                        />
+                                    </label>
+                                ))}
+                                <p className="kit-muted">
+                                    {ko
+                                        ? "BTC·ETH의 Binance USDT 현물과 Hyperliquid 무기한 선물 표시 가격을 비교합니다. 누락되거나 시각이 맞지 않는 항목은 보류합니다."
+                                        : "BTC and ETH spot on Binance versus Hyperliquid perpetual marks in USDT. Missing or misaligned observations stay unassessed."}
+                                </p>
                             </>
                         ) : input === "account" ? (
                             <p className="kit-note">
@@ -351,19 +420,32 @@ export function Editor({ko, tool, seed, owner, agent, shared, prepared}: Props) 
                                     : "Use permitted public URLs. No sign-in, redirects or page scripts."}
                             </p>
                         )}
-                        {(group === "web" || group === "research" || tool === "pricing" || tool === "outliers") && (
+                        {(group === "web" ||
+                            input === "sources" ||
+                            tool === "pricing" ||
+                            tool === "outliers" ||
+                            tool === "whales" ||
+                            tool === "releases") && (
                             <label className="kit-field">
-                                {tool === "outliers"
+                                {tool === "releases"
                                     ? ko
-                                        ? "건별 출금 기준 · tUSDC"
-                                        : "Per-transfer threshold · tUSDC"
-                                    : group === "research"
+                                        ? "프로젝트 공지 URL (선택)"
+                                        : "Announcement URL (optional)"
+                                    : tool === "whales"
                                       ? ko
-                                          ? "우선 살펴볼 키워드 (선택)"
-                                          : "Prioritize keyword (optional)"
-                                      : ko
-                                        ? "포함할 키워드 (선택)"
-                                        : "Match keyword (optional)"}
+                                          ? `건별 입출금 기준 · ${MOCK_USDC.symbol}`
+                                          : `Incoming or outgoing threshold · ${MOCK_USDC.symbol}`
+                                      : tool === "outliers"
+                                        ? ko
+                                            ? `건별 출금 기준 · ${MOCK_USDC.symbol}`
+                                            : `Per-transfer threshold · ${MOCK_USDC.symbol}`
+                                        : group === "research"
+                                          ? ko
+                                              ? "우선 살펴볼 키워드 (선택)"
+                                              : "Prioritize keyword (optional)"
+                                          : ko
+                                            ? "포함할 키워드 (선택)"
+                                            : "Match keyword (optional)"}
                                 <input
                                     type="text"
                                     maxLength={120}
@@ -374,6 +456,13 @@ export function Editor({ko, tool, seed, owner, agent, shared, prepared}: Props) 
                                     }}
                                 />
                             </label>
+                        )}
+                        {tool === "whales" && (
+                            <p className="kit-muted">
+                                {ko
+                                    ? "GIWA Sepolia에서 지정한 주소의 테스트 토큰 이체를 확인합니다. 첫 실행은 최근 1만 블록, 이후에는 이전에 확인한 블록 다음부터 읽습니다."
+                                    : "Checks test token transfers for this address on GIWA Sepolia, starting with the latest 10,000 blocks and continuing after the last check."}
+                            </p>
                         )}
                         <Workflow recipe={recipeOf(draft)} ko={ko} change={change} />
                         <p className="kit-muted">
@@ -434,6 +523,7 @@ export function Editor({ko, tool, seed, owner, agent, shared, prepared}: Props) 
                                     />
                                 </label>
                                 <Schedule
+                                    firstMatch={tool === "whales" || tool === "signals"}
                                     ko={ko}
                                     schedule={schedule}
                                     change={(v) => {

@@ -193,7 +193,7 @@ export async function mapaeIndex({db}: MarketAccess, fetcher: Service["fetcher"]
     const shared = await marketReader(db, fetcher, now, "market_brief_index");
     const [market, rates] = await Promise.all([
         shared("reference", (request) => observeMarket(db, request, now)),
-        mode === "page"
+        mode !== "alerts"
             ? shared("fx", async (request) => {
                   const r = await request(ECB_RATES, {redirect: "manual", signal: AbortSignal.timeout(4500)});
                   if (r.status === 200) return euroRates(await boundedText(r, 16384), now);

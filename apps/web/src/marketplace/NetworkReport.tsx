@@ -1,7 +1,8 @@
 import {giwaSepolia, MOCK_USDC} from "@mapae/shared";
+import {ARCADE_PAY_TO} from "@mapae/arcade/tickets";
 import {useQuery} from "@tanstack/react-query";
 import {ArrowUpRight, RefreshCw} from "lucide-react";
-import {useState} from "react";
+import {useState, type ReactNode} from "react";
 import {formatEther, parseGwei} from "viem";
 import {useAccount} from "wagmi";
 import {explorerAddressUrl, explorerTxUrl} from "../lib/config";
@@ -12,7 +13,8 @@ import {marketRequest} from "./client";
 import type {MarketData} from "./data-api";
 import {dataRequest, type DataTool} from "./data-tools";
 
-export function NetworkReport({name = "network", value = ""}: {name?: DataTool; value?: string}) {
+type Props = {name?: DataTool; value?: string; actions?: (address: string) => ReactNode};
+export function NetworkReport({name = "network", value = "", actions}: Props) {
     const ko = useLocale().locale === "ko";
     const {address} = useAccount();
     const [draft, setDraft] = useState(value),
@@ -20,6 +22,7 @@ export function NetworkReport({name = "network", value = ""}: {name?: DataTool; 
     const [units, setUnits] = useState("100000");
     const requiresInput = name === "account" || name === "receipt" || name === "flows";
     const request = (text: string) => dataRequest(requiresInput ? {tool: name, value: text.trim()} : {tool: name});
+    const current = request(draft);
     const submitted = request(search);
     const {data, isError, isFetching, refetch} = useQuery({
         queryKey: ["market-giwa", submitted],
@@ -33,7 +36,7 @@ export function NetworkReport({name = "network", value = ""}: {name?: DataTool; 
     const label =
         name === "receipt"
             ? ko
-                ? "공개 거래 해시"
+                ? "공개 트랜잭션 해시"
                 : "Public transaction hash"
             : name === "account"
               ? ko
@@ -56,9 +59,8 @@ export function NetworkReport({name = "network", value = ""}: {name?: DataTool; 
             {name === "flows" && (
                 <p className="mkt-quiet">
                     {ko
-                        ? "최근 10,000블록의 tUSDC 이동을 분석합니다. 동일 주소 간 전송은 제외합니다."
-                        : "Analyze tUSDC over the latest 10,000 blocks. Self-transfers are excluded."}
-                    {" "}{ko ? "온체인 심볼" : "On-chain symbol"} · {MOCK_USDC.symbol}
+                        ? `최근 10,000블록의 ${MOCK_USDC.symbol} 이동을 분석합니다. 동일 주소 간 전송은 제외합니다.`
+                        : `Analyze ${MOCK_USDC.symbol} over the latest 10,000 blocks. Self-transfers are excluded.`}
                 </p>
             )}
             {requiresInput && (
@@ -66,7 +68,7 @@ export function NetworkReport({name = "network", value = ""}: {name?: DataTool; 
                     className="mk-chain-form"
                     onSubmit={(e) => {
                         e.preventDefault();
-                        if (!request(draft)) return;
+                        if (!current) return;
                         if (draft === search) void refetch();
                         else setSearch(draft);
                     }}
@@ -80,13 +82,18 @@ export function NetworkReport({name = "network", value = ""}: {name?: DataTool; 
                             type="text"
                             value={draft}
                             maxLength={66}
-                            aria-invalid={!!draft && !request(draft)}
+                            aria-invalid={!!draft && !current}
                             onChange={(e) => setDraft(e.target.value)}
                         />
                     </label>
-                    <button className="mkt-action mkt-action-primary mkt-action-small" disabled={!request(draft) || isFetching}>
+                    <button className="mkt-action mkt-action-primary mkt-action-small" disabled={!current || isFetching}>
                         {ko ? "조회" : "Check"}
                     </button>
+                    {name === "flows" && !draft && (
+                        <button className="mk-refresh" type="button" onClick={() => setDraft(ARCADE_PAY_TO)}>
+                            {ko ? "마패 오락실 주소" : "MAPAE Arcade example"}
+                        </button>
+                    )}
                     {address && name !== "receipt" && (
                         <button className="mk-refresh" type="button" onClick={() => setDraft(address)}>
                             {ko ? "내 지갑 주소" : "Use wallet"}
@@ -95,7 +102,7 @@ export function NetworkReport({name = "network", value = ""}: {name?: DataTool; 
                     <small>
                         {ko ? "공개된 값만 입력하세요. 개인 키는 절대 입력하지 마세요." : "Public identifiers only. Never enter a private key."}
                     </small>
-                    {draft && !request(draft) && <small role="alert">{ko ? "입력 형식을 확인하세요." : "Invalid format."}</small>}
+                    {draft && !current && <small role="alert">{ko ? "입력 형식을 확인하세요." : "Invalid format."}</small>}
                 </form>
             )}
             {isFetching && !data && <span role="status">{ko ? "체인에서 조회 중…" : "Reading on-chain data…"}</span>}
@@ -192,7 +199,7 @@ export function NetworkReport({name = "network", value = ""}: {name?: DataTool; 
                             ·{" "}
                             {data.state === "unconfirmed"
                                 ? ko
-                                    ? "미확인 거래"
+                                    ? "미확인 트랜잭션"
                                     : "Unconfirmed"
                                 : data.state === "success"
                                   ? ko
@@ -222,6 +229,7 @@ export function NetworkReport({name = "network", value = ""}: {name?: DataTool; 
                     </small>
                 </>
             )}
+            {actions?.(current?.tool === "flows" ? current.value : "")}
         </div>
     );
 }

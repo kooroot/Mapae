@@ -1,5 +1,6 @@
-import {explorerAddressUrl, explorerTxUrl, fromTokenAmount, toTokenAmount} from "@mapae/shared";
+import {MOCK_USDC, explorerAddressUrl, explorerTxUrl, fromTokenAmount, toTokenAmount} from "@mapae/shared";
 import {getAddress, type Hex, type PublicClient} from "viem";
+import {walletAnalysis} from "./portfolio";
 import {marketData} from "../data-api";
 import {marketReader} from "../service";
 import type {Execution} from "./execute";
@@ -35,8 +36,8 @@ async function costs(ctx: Execution, ko: boolean, title: string): Promise<Sample
         lines: amounts.map((r) => r.join(" · ")),
         output: {
             title,
-            text: caption + trunc + "\n" + fromTokenAmount(total) + " tUSDC",
-            table: [[ko ? "에이전트" : "Agent", ko ? "건수" : "Count", "tUSDC"], ...amounts],
+            text: caption + trunc + "\n" + fromTokenAmount(total) + " " + MOCK_USDC.symbol,
+            table: [[ko ? "에이전트" : "Agent", ko ? "건수" : "Count", MOCK_USDC.symbol], ...amounts],
         },
     };
 }
@@ -45,34 +46,16 @@ export async function onchain(plan: Plan, ctx: Execution, client?: PublicClient)
         title = label(plan.tool, plan.locale) + " · GIWA Sepolia";
     if (plan.tool === "costs") return [await costs(ctx, ko, title)];
     const reader = client ?? marketReader(ctx.deps.rpcUrl);
+    if (plan.tool === "wallet") return walletAnalysis(plan, reader);
     const value = plan.inputs[0]!;
     const tx = plan.tool === "transaction";
     const data = await marketData(
-        tx ? {tool: "receipt", value: value as Hex} : {tool: plan.tool === "wallet" ? "account" : "flows", value: getAddress(value)},
+        tx ? {tool: "receipt", value: value as Hex} : {tool: "flows", value: getAddress(value)},
         reader,
         plan.tool === "outliers" ? toTokenAmount(plan.focus) : undefined,
     );
     const origin = {id: value};
-    const at = (ko ? "블록 " : "Block ") + data.block;
     const links = [{title: ko ? "기와 탐색기" : "GIWA explorer", url: tx ? explorerTxUrl(value) : explorerAddressUrl(value)}];
-    if (data.tool === "account") {
-        const lines = [
-            "ETH · " + data.ownerEth,
-            "tUSDC · " + data.ownerMusdc,
-            (ko ? "결제 계정 · " : "Payment account · ") + data.payerMusdc + " tUSDC",
-        ];
-        return [
-            {
-                ...origin,
-                lines,
-                output: {
-                    title,
-                    text: at + "\n" + lines.join("\n"),
-                    links: [...links, {title: data.payer, url: explorerAddressUrl(data.payer)}],
-                },
-            },
-        ];
-    }
     if (data.tool === "receipt") {
         if (data.state === "unconfirmed")
             return [
@@ -98,7 +81,7 @@ export async function onchain(plan: Plan, ctx: Execution, client?: PublicClient)
                     links,
                     text: text + (data.count > 10 ? (ko ? " · 처음 10건" : " · First 10 shown") : ""),
                     table: [
-                        [ko ? "보낸 주소" : "From", ko ? "받은 주소" : "To", "tUSDC"],
+                        [ko ? "보낸 주소" : "From", ko ? "받은 주소" : "To", MOCK_USDC.symbol],
                         ...data.transfers.map((t) => [t.from, t.to, t.amount]),
                     ],
                 },
@@ -119,15 +102,17 @@ export async function onchain(plan: Plan, ctx: Execution, client?: PublicClient)
                         period +
                         "\n" +
                         plan.focus +
-                        (ko ? " tUSDC 이상 출금 " : " tUSDC or more sent · ") +
+                        (ko ? ` ${MOCK_USDC.symbol} 이상 출금 ` : ` ${MOCK_USDC.symbol} or more sent · `) +
                         hits.count +
                         (ko ? "건 · 최근 최대 20건 표시" : " transfers · Latest 20 shown"),
                     links: [
                         ...links,
-                        ...hits.entries.slice(0, 5).map((e) => ({title: "Tx " + e.hash.slice(0, 10) + "…", url: explorerTxUrl(e.hash)})),
+                        ...hits.entries
+                            .slice(0, 5)
+                            .map((e) => ({title: "Tx " + e.hash.slice(0, 10) + "…", url: explorerTxUrl(e.hash)})),
                     ],
                     table: [
-                        [ko ? "블록" : "Block", ko ? "받은 주소" : "To", "tUSDC"],
+                        [ko ? "블록" : "Block", ko ? "받은 주소" : "To", MOCK_USDC.symbol],
                         ...hits.entries.map((e) => [e.block, e.party, e.amount]),
                     ],
                 },
@@ -141,7 +126,7 @@ export async function onchain(plan: Plan, ctx: Execution, client?: PublicClient)
         data.sent +
         (ko ? " · 순변동 " : " · Net ") +
         data.net +
-        " tUSDC";
+        ` ${MOCK_USDC.symbol}`;
     return [
         {
             ...origin,
@@ -149,7 +134,16 @@ export async function onchain(plan: Plan, ctx: Execution, client?: PublicClient)
             output: {
                 title,
                 links,
-                text: period + "\n" + totals,
+                text:
+                    period +
+                    "\n" +
+                    totals +
+                    (data.periods && data.count
+                        ? "\n" +
+                          (ko
+                              ? `${data.periods.blocks}블록씩 비교한 순유입 · ${data.periods.prior.net} → ${data.periods.current.net} ${MOCK_USDC.symbol} (변화 ${data.periods.delta})`
+                              : `Net over successive ${data.periods.blocks}-block intervals · ${data.periods.prior.net} → ${data.periods.current.net} ${MOCK_USDC.symbol} (change ${data.periods.delta})`)
+                        : ""),
                 table: [
                     [ko ? "시작 블록" : "From block", ko ? "입금" : "In", ko ? "출금" : "Out", ko ? "순변동" : "Net"],
                     ...data.intervals.map((row) => [row.start, row.received, row.sent, row.net]),

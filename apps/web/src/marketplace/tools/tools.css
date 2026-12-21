@@ -9,7 +9,7 @@
 .kit :where(button,select,summary){cursor:pointer}
 .kit :where(button:disabled,[aria-disabled=true]){cursor:default;opacity:.54}
 .kit :where(button:not(.mkt-action),input,textarea,select){color:inherit;font:inherit}
-.kit :where(input,textarea,select,button):focus-visible,.kit a:focus-visible,.kit summary:focus-visible,.kit-file>.kit-row>label:focus-within{outline:2px solid var(--focus);outline-offset:3px}
+.kit :where(input,textarea,select,button,.kit-body,.kit-table):focus-visible,.kit a:focus-visible,.kit summary:focus-visible,.kit-file>.kit-row>label:focus-within{outline:2px solid var(--focus);outline-offset:3px}
 .kit :where(button:not(.mkt-action)){border:0;background:none}
 .kit-svg,.kit svg{flex-shrink:0}
 .kit-line,.kit-row,.kit-link,.kit-btn,.kit-back,.kit-success,.kit-check,.kit-path,.kit-path span,.kit-leading,.kit-next {display:flex;align-items:center}
@@ -110,7 +110,7 @@
 .kit-body{white-space:pre-wrap;overflow-wrap:anywhere;font-size:15px;line-height:1.75;margin-top:9px;max-height:65vh;overflow:auto}
 .kit-table{max-height:440px;overflow:auto;margin:16px 0 5px}
 .kit-table table{border-collapse:collapse;width:100%;font-size:13px;background:var(--sheet)}
-.kit-table :is(td,th){border:1px solid var(--hair);padding:7px 10px;text-align:left;white-space:pre;max-width:330px;overflow:auto}
+.kit-table :is(td,th){border:1px solid var(--hair);padding:7px 10px;text-align:left;white-space:pre-wrap;min-width:74px;max-width:330px;overflow-wrap:anywhere}
 .kit-table th{background:#e0ded3}
 .kit-prose{white-space:normal}
 .kit-prose h4{font:650 15px/1.55 var(--sans);margin:20px 0 6px;color:var(--green)}

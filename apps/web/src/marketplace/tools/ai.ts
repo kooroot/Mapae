@@ -27,7 +27,8 @@ const tasks = {
     social: "Create three distinct short social posts: a question, a useful tip, and an announcement. Separate the three drafts with a blank line.",
     description:
         "Write a product listing with a headline, supported benefits, specifications, use case and limits. Use only supplied product facts.",
-    newsletter: "Create a newsletter draft including subject, preview text, greeting, two short sections and a relevant call to action.",
+    newsletter:
+        "Create a newsletter draft including subject, preview text, greeting, two short sections and a relevant call to action.",
     localize:
         "Create two separate, labelled localized versions, one in the main language and one in the target language. Adapt idioms for each audience while preserving all facts.",
     summarize: "Summarize the preceding result. Lead with material changes, dates, quantities, risks and remaining questions.",
@@ -48,7 +49,7 @@ function outputLanguage(plan: Plan, task: Operation) {
 
 function splitText(text: string, max: number) {
     const parts: string[] = [];
-    for (let rest = text; rest;) {
+    for (let rest = text; rest; ) {
         let end = Math.min(rest.length, max);
         if (end < rest.length) {
             const boundary = Math.max(rest.lastIndexOf("\n", end), rest.lastIndexOf(". ", end), rest.lastIndexOf("。", end));
@@ -65,7 +66,7 @@ async function generate(ctx: Execution, plan: Plan, task: Operation, source: str
     if (!ai) throw new ToolError("ai_offline");
     if (!source.trim()) throw new ToolError("empty");
     const translation = task === "translation" || task === "translate";
-    const research = Object.hasOwn(catalog, task) && catalog[task as Tool].group === "research";
+    const research = plan.tool === "evidence" || (Object.hasOwn(catalog, task) && catalog[task as Tool].group === "research");
     const prompt = [
         tasks[task],
         research
@@ -127,7 +128,12 @@ export function textFor(outputs: Output[], redact = false) {
         })
         .join("\n\n");
 }
-export async function write(ctx: Execution, plan: Plan, inputs: Output[], followUp?: FollowUp): Promise<{output: Output; ai: boolean}> {
+export async function write(
+    ctx: Execution,
+    plan: Plan,
+    inputs: Output[],
+    followUp?: FollowUp,
+): Promise<{output: Output; ai: boolean}> {
     const tool = followUp ?? plan.tool;
     if (!Object.hasOwn(tasks, tool) || (!followUp && !isAI(plan.tool))) throw new ToolError("unsupported");
     const title = followUp ? stepTitle(followUp, plan.locale) : label(plan.tool, plan.locale);
@@ -144,9 +150,16 @@ export async function write(ctx: Execution, plan: Plan, inputs: Output[], follow
         return {ai: !parsed, output: {title, text: table.length - 1 + (plan.locale === "ko" ? "개 행" : " rows"), table}};
     }
     const text = await generate(ctx, plan, tool as Operation, source);
-    const links = !followUp
-        ? inputs.flatMap((x) => x.links ?? []).map((link, i) => ({...link, title: "[" + (i + 1) + "] " + link.title}))
-        : [];
+    const links =
+        plan.tool === "evidence"
+            ? inputs.flatMap((x) => x.links ?? [])
+            : !followUp
+              ? inputs.flatMap((x) => x.links ?? []).map((link, i) => ({...link, title: "[" + (i + 1) + "] " + link.title}))
+              : [];
+    if (plan.tool === "evidence" && tool === "summarize") {
+        const cited = [...text.matchAll(/\[(\d+)\]/g)].map((m) => Number(m[1]));
+        if (!cited.length || cited.some((n) => n < 1 || n > links.length)) throw new ToolError("citation");
+    }
     const markdown = tool === "translation" || tool === "translate" ? undefined : true;
     return {output: {title, text, markdown, ...(links.length ? {links} : {})}, ai: true};
 }

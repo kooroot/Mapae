@@ -1,0 +1,30 @@
+.my-dashboard {margin-bottom:30px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.dashboard-columns {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:27px clamp(24px,5cqw,56px);margin-bottom:22px}
+.dashboard-columns section,.dashboard-columns :is(a,small,span) {min-width:0}
+.dashboard-columns header,.dashboard-report header,.dashboard-agents li,.dashboard-settings>div,.dashboard-spend dl>div {display:flex;align-items:center;justify-content:space-between;gap:6px 14px}
+.my-dashboard header {flex-wrap:wrap;border-bottom:1px solid var(--hair);padding-bottom:9px;margin-bottom:6px}
+.my-dashboard header h2 {font:640 18px/1.45 var(--sans);margin:0;letter-spacing:-.025em}
+.my-dashboard :is(header,.dashboard-agents,.dashboard-settings)>:is(a,button),.dashboard-columns :is(a,button),.dashboard-spend summary {cursor:pointer;color:var(--ink);display:inline-flex;gap:6px;align-items:center;font:550 14px/1.45 var(--sans);min-height:38px}
+.my-dashboard :is(.dashboard-report, .dashboard-columns) header :is(a,button),.dashboard-columns p a,.dashboard-spend a {color:var(--red-ink)}
+.my-dashboard .dashboard-columns :is(small,p) {font:450 13px/1.6 var(--sans);color:var(--brief-text);margin:9px 0}
+.dashboard-agents {list-style:none;padding:0;margin:0}
+.dashboard-agents li {padding:10px 0;border-bottom:1px solid var(--hair)}
+.dashboard-agents li div {min-width:0;display:grid;justify-items:start}
+.dashboard-agents li div a {font-weight:610;min-height:32px;font-size:15px}
+.dashboard-agents li :is(.dashboard-last,small) {margin:0;justify-content:flex-start;flex-wrap:wrap;color:var(--brief-text);font-size:13px;text-align:left}
+.dashboard-last b {font-weight:580;color:var(--red-ink)}
+.dashboard-agents li>button,.dashboard-settings button {white-space:nowrap;flex-shrink:0;min-width:62px;justify-content:center;border:1px solid var(--hair-strong);padding:6px 11px;border-radius:9px}
+.dashboard-agents li>button:hover,.dashboard-settings button:hover {border-color:var(--ink)}
+.dashboard-settings>div {padding:8px 0;font-size:14px;font-weight:570;border-top:1px solid var(--hair)}
+.dashboard-settings small {display:block}
+.dashboard-settings [aria-checked=true] {color:var(--brief-panel);background:var(--ink);border-color:var(--ink)}
+.dashboard-columns .dashboard-spend summary {list-style:revert;display:list-item;line-height:1.7;padding-top:12px}
+.dashboard-spend dl {font-size:14px;margin:8px 0}
+.dashboard-spend dl>div {padding:5px 0}
+.dashboard-spend dd {font-weight:590;margin:0}
+.dashboard-report {padding-block:15px;border-block:1px solid var(--hair-strong)}
+.dashboard-columns .brief-quote-table {container-type:inline-size}
+.dashboard-report,.dashboard-editor {scroll-margin-top:88px}
+@container(max-width:815px){
+    .dashboard-columns {grid-template-columns:minmax(0,1fr)}
+}

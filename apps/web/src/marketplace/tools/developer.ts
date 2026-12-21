@@ -2,48 +2,19 @@ import type {Execution} from "./execute";
 import {label} from "./catalog";
 import {monitor} from "./monitor";
 import {outgoing, publicReader} from "./public-web";
-import {ToolError, type Plan, type Sample} from "./model";
-import {boundedJson} from "../service";
-import {object} from "../../lib/siwe-session";
+import type {Plan, Sample} from "./model";
+import {readRelease} from "./github";
 
 async function releases(ctx: Execution, repo: string, ko: boolean): Promise<Sample> {
-    const path = "https://api.github.com/repos/" + repo + "/releases/latest";
-    const r = await outgoing(ctx.deps)(path, {
-        redirect: "manual",
-        signal: AbortSignal.timeout(8000),
-        headers: {
-            "User-Agent": "MapaeBot/1.0",
-            Accept: "application/vnd.github+json",
-        },
-    });
-    if (!r.ok) {
-        await r.body?.cancel();
-        throw new ToolError(r.status === 404 ? "no_release" : r.status === 403 || r.status === 429 ? "rate_limited" : "fetch");
-    }
-    const data = await boundedJson(r, 256_000);
-    if (
-        !object(data) ||
-        typeof data.tag_name !== "string" ||
-        data.tag_name.length > 240 ||
-        typeof data.published_at !== "string" ||
-        !Number.isFinite(Date.parse(data.published_at))
-    )
-        throw new ToolError("unsupported");
-    const notes =
-        typeof data.body === "string"
-            ? data.body
-                  .slice(0, 4200)
-                  .replace(/<!--[\s\S]*?-->/g, "")
-                  .trim()
-                  .slice(0, 2100)
-            : "";
+    const {tag, published, notes, url} = await readRelease(outgoing(ctx.deps), repo);
     return {
         id: repo,
-        lines: [data.tag_name, data.published_at],
+        lines: [tag, published, notes],
         output: {
-            title: repo + " · " + data.tag_name,
-            text: (ko ? "정식 출시일 · " : "Published · ") + data.published_at.slice(0, 10) + "\n" + notes,
-            links: [{title: "GitHub", url: "https://github.com/" + repo + "/releases/tag/" + encodeURIComponent(data.tag_name)}],
+            title: repo + " · " + tag,
+            markdown: true,
+            text: (ko ? "정식 출시일 · " : "Published · ") + published.slice(0, 10) + "\n" + notes,
+            links: [{title: "GitHub", url}],
         },
     };
 }
@@ -52,7 +23,31 @@ export async function developer(plan: Plan, ctx: Execution): Promise<Sample[]> {
         ko = plan.locale === "ko",
         value = plan.inputs[0]!;
     if (plan.tool === "pricing") return monitor(plan, reader);
-    if (plan.tool === "releases") return [await releases(ctx, value, ko)];
+    if (plan.tool === "releases") {
+        if (!plan.focus) return [await releases(ctx, value, ko)];
+        const [release, notice] = await Promise.allSettled([
+            releases(ctx, value, ko),
+            monitor({...plan, tool: "changes", inputs: [plan.focus], focus: ""}, reader),
+        ]);
+        if (release.status === "rejected" && notice.status === "rejected") throw release.reason;
+        const unavailable = (id: string, title: string): Sample => ({
+            id,
+            lines: [],
+            unavailable: true,
+            output: {
+                title,
+                text: ko
+                    ? "이 출처를 읽지 못했습니다. 기존 비교 기준은 유지합니다."
+                    : "Check failed. Last confirmed observation is preserved.",
+            },
+        });
+        return [
+            release.status === "fulfilled" ? {...release.value, checked: ctx.at} : unavailable(value, value),
+            notice.status === "fulfilled"
+                ? {...notice.value[0]!, id: plan.focus, checked: ctx.at}
+                : unavailable(plan.focus, ko ? "프로젝트 공지" : "Project announcements"),
+        ];
+    }
     const answer = await reader(value, plan.tool === "api" ? "api" : "headers");
     const {url, status, type, ms} = answer,
         ok = status >= 200 && status < 300;
@@ -108,7 +103,10 @@ export async function developer(plan: Plan, ctx: Execution): Promise<Sample[]> {
                     title,
                     links,
                     text,
-                    table: [[ko ? "측정" : "Sample", "HTTP", "ms"], ...all.map((r, i) => [String(i + 1), String(r.status), String(r.ms)])],
+                    table: [
+                        [ko ? "측정" : "Sample", "HTTP", "ms"],
+                        ...all.map((r, i) => [String(i + 1), String(r.status), String(r.ms)]),
+                    ],
                 },
             },
         ];

@@ -2,7 +2,16 @@ import {toTokenAmount} from "@mapae/shared";
 import {units, type Product} from "../agent";
 import {MAX_ITEMS, MAX_PAYMENTS, type Action} from "./plan";
 
-export type Draft = {products: Product[]; budget: string; every: number; runs: number; action: Action; when: string};
+/** In memory only. Exclude field values, comparison data, quotes, approvals and signatures. */
+export type Draft = {
+    products: Product[];
+    budget: string;
+    every: number;
+    runs: number | string;
+    action: Action;
+    when: string | undefined;
+    editing?: {name: string; keep: string; gas: string; watch: boolean};
+};
 
 /** Only explicit local clock times prefill the editable schedule. No model output controls it. */
 function localStart(text: string, now: Date): string {
@@ -71,5 +80,5 @@ export function draftFromSearch(prompt: string, matches: Product[], limit: bigin
                 : /추출|extract/i.test(prompt)
                   ? "extract"
                   : "collect";
-    return {products, budget: units(limit), every, runs, action, when: localStart(prompt, now)};
+    return {products, budget: units(limit), every, runs, action, when: localStart(prompt, now) || undefined};
 }

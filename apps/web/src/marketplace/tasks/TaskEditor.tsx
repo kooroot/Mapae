@@ -46,27 +46,38 @@ export function timeLabel(ts: number, ko: boolean) {
     });
 }
 
-type Props = {draft?: Draft; saved: (id: string) => void; setBusy: (busy: boolean) => void};
-export function TaskEditor({draft, saved, setBusy}: Props) {
+type Props = {draft?: Draft; remember: (draft?: Draft) => void; saved: (id: string) => void; setBusy: (busy: boolean) => void};
+export function TaskEditor({draft, remember, saved, setBusy}: Props) {
     const {locale} = useLocale(),
         ko = locale === "ko";
     const row = (product: Product) => ({product, id: crypto.randomUUID(), values: {} as Values});
     const [rows, edit] = useState(() => draft?.products.map(row) ?? []);
     const products = rows.map((r) => r.product);
-    const [name, setName] = useState("");
+    const [resumed] = useState(() => !!draft?.editing);
+    const [name, setName] = useState(draft?.editing?.name ?? "");
     const [budget, setBudget] = useState(draft?.budget ?? "1.00");
     const [schedule, setSchedule] = useState({
         every: draft?.every ?? 0,
         runs: String(draft?.runs ?? 1),
-        when: draft?.when || undefined,
-        keep: "0",
-        gas: "100",
+        when: draft?.when,
+        keep: draft?.editing?.keep ?? "0",
+        gas: draft?.editing?.gas ?? "100",
     });
     const {every, runs, when, keep, gas} = schedule;
     const [action, setAction] = useState<Action>(draft?.action ?? "collect");
-    const [watch, setWatch] = useState(false);
-    const [path, setPath] = useState("price"),
+    const [watch, setWatch] = useState(draft?.editing?.watch ?? false);
+    const [path, setPath] = useState(draft?.editing?.watch ? "" : "price"),
         [initial, setInitial] = useState("");
+    useLayoutEffect(() => {
+        if (!rows.length && !name && budget === "1.00" && !every && when === undefined && gas === "100" && keep === "0" && !watch) {
+            remember();
+            return;
+        }
+        remember({
+            products: rows.map(row => row.product), budget, every, runs, action, when,
+            editing: {name, keep, gas, watch},
+        });
+    }, [rows, name, budget, every, runs, when, keep, gas, action, watch, remember]);
     const [plan, review] = useState<Plan>();
     const [error, warn] = useState("");
     const [signing, active] = useState(false);
@@ -308,6 +319,12 @@ export function TaskEditor({draft, saved, setBusy}: Props) {
                     preview();
                 }}
             >
+                {resumed && (
+                    <p className="mkt-quiet">{ko ? "이 탭에서 작성하던 작업입니다. 상품 가격을 다시 확인하세요."
+                        : "Restored in this tab. Check product prices again."}
+                        {(external || watch) && (ko ? " API 입력과 비교 조건은 다시 입력하세요." : " Re-enter API inputs and comparison values.")}
+                    </p>
+                )}
                 <div className="mk-item-head">
                     <h2>{ko ? "구매할 상품" : "Products"}</h2>
                     <span>

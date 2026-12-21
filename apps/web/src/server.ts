@@ -59,6 +59,9 @@ const entry = createServerEntry({fetch: (request, options) => {
     if (siteSurface === "landing" && path === "/api/arcade/engagement/health" && request.method === "GET") {
         return cleanupHealth(engagementRepository(env.ARCADE_DB), Date.now(), caches.open("mapae-cleanup-health"));
     }
+    if (path === "/api/marketplace/engagement") return engagementApi(request, engagementRepository(env.ARCADE_DB), {
+        development: import.meta.env.DEV,
+    });
     if (path === "/api/arcade/engagement") return engagementApi(request, engagementRepository(env.ARCADE_DB), {
         development: import.meta.env.DEV, resolveOwner: r => profileSessionOwner(r, profileRepository(env.ARCADE_DB)),
     });

@@ -97,10 +97,10 @@ export function Report({result, ko}: {result: Result; ko: boolean}) {
             {result.outputs.map((o, i) => (
                 <article key={i}>
                     <h3>{o.title}</h3>
-                    <div className="kit-body" dir="auto">
+                    <div className="kit-body" dir="auto" role="group" aria-label={o.title} tabIndex={0}>
                         {o.markdown ? <ReportText text={o.text} /> : o.text}
                     </div>
-                    {o.table && (
+                    {o.table && o.table.length > 1 && (
                         <>
                             <div tabIndex={0} className="kit-table">
                                 <table>
@@ -124,11 +124,9 @@ export function Report({result, ko}: {result: Result; ko: boolean}) {
                                     </tbody>
                                 </table>
                             </div>
-                            {o.table.length > 1 && (
-                                <button className="kit-link" type="button" onClick={() => download(csv(o.table!), "csv")}>
-                                    <Download size={15} /> {ko ? "CSV 저장" : "CSV export"}
-                                </button>
-                            )}
+                            <button className="kit-link" type="button" onClick={() => download(csv(o.table!), "csv")}>
+                                <Download size={15} /> {ko ? "CSV 저장" : "CSV export"}
+                            </button>
                         </>
                     )}
                     {o.links?.length ? (

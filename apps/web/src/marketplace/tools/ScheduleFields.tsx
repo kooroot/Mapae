@@ -9,11 +9,13 @@ export function Schedule({
     schedule: s,
     change,
     changesOnly,
+    firstMatch,
 }: {
     ko: boolean;
     schedule: Settings;
     change: (v: Partial<Settings>) => void;
     changesOnly?: boolean;
+    firstMatch?: boolean;
 }) {
     const id = useId();
     const next = validZone(s.zone) && /^\d\d:\d\d$/.test(s.time) ? nextCheck(s, Date.now()) : null;
@@ -100,8 +102,12 @@ export function Schedule({
                         s.notify === "changed" && (
                             <p className="kit-muted">
                                 {ko
-                                    ? "첫 실행은 비교 기준으로 저장해요. 변화가 없으면 후속 AI 단계를 건너뛰어요."
-                                    : "The first run sets the baseline. Unchanged data skips further AI work."}
+                                    ? firstMatch
+                                        ? "첫 실행도 기준에 닿으면 알려드립니다. 이후에는 새 이체나 기준 상태의 변화를 알립니다."
+                                        : "첫 실행은 비교 기준으로 저장해요. 변화가 없으면 후속 AI 단계를 건너뛰어요."
+                                    : firstMatch
+                                      ? "The first run alerts on a match. Later alerts cover new transfers or changes in threshold status."
+                                      : "The first run sets the baseline. Unchanged data skips further AI work."}
                             </p>
                         )
                     )}

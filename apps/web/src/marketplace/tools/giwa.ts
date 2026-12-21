@@ -1,6 +1,7 @@
 import {MOCK_USDC} from "@mapae/shared";
 import {formatListingPrice, MARKETPLACE_FACILITATOR_URL} from "@mapae/shared/marketplace";
-import {feeds, snapshot} from "../briefing/api";
+import {feeds} from "../briefing/api";
+import {snapshot} from "../briefing/snapshot";
 import {copy} from "../briefing/labels";
 import {giwaStatus} from "../briefing/sources";
 import {SOURCES} from "../briefing/topics";

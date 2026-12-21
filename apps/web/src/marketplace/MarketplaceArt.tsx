@@ -39,7 +39,7 @@ export function MarketLandscape() {
     );
 }
 
-export type Artwork = "briefing" | "translate" | "summarize" | "network" | "actions" | "email" | "extract" | "account" | "receipt" | "flows" | "fees" | "coffee" | "bread" | "design" | "api" | "ticket";
+export type Artwork = "daily" | "whales" | "radar" | "explorer" | "wallet" | "releases" | "evidence" | "briefing" | "translate" | "summarize" | "network" | "actions" | "email" | "extract" | "account" | "receipt" | "flows" | "fees" | "coffee" | "bread" | "design" | "api" | "ticket";
 
 export function productArtwork({shop, item}: Product): Artwork {
     if (shop.kind === "external") return "api";
@@ -51,6 +51,59 @@ export function productArtwork({shop, item}: Product): Artwork {
 
 const paper = "#fffbef", ink = "#2b2925", red = "#cc4939";
 const illustrations = {
+    whales: <g>
+        <circle cx="72" cy="27" r="15" fill={red} stroke="none"/>
+        <path d="M13 49Q26 34 52 44T87 44Q83 26 96 20L97 34Q108 27 114 31Q104 38 101 49Q94 75 49 74Q16 71 13 49Z" fill={paper}/>
+        <path d="M15 55Q28 66 48 57M56 56Q66 61 59 70M39 29Q38 13 24 17M44 29Q48 16 57 21"/>
+        <circle cx="29" cy="49" r="2.1" fill={ink}/>
+        <path d="M6 72q9-7 18 0t18 0 18 0 18 0 18 0 18 0M20 82h22m30 0h22" strokeWidth="2"/>
+    </g>,
+    radar: <g>
+        <circle cx="58" cy="48" r="38" fill={paper}/>
+        <circle cx="58" cy="48" r="25" strokeWidth="1.4"/>
+        <circle cx="58" cy="48" r="12" strokeWidth="1.4"/>
+        <path d="M58 48V10A38 38 0 0 1 89 26Z" fill={red} stroke="none"/>
+        <path d="M58 48 96 21M58 4v12m0 64v12M14 48h12m64 0h12"/>
+        <circle cx="40" cy="59" r="4" fill={red}/><circle cx="77" cy="64" r="5" fill={red}/><circle cx="58" cy="48" r="3" fill={ink}/>
+    </g>,
+    explorer: <g>
+        <circle cx="79" cy="31" r="19" fill={red} stroke="none"/>
+        <path d="M23 49h74v28H23z" fill={paper}/>
+        <path d="M26 41Q45 41 54 21H66Q75 41 94 41L111 36Q101 52 89 52H31Q19 52 9 36Z" fill={paper}/>
+        <path d="M30 52v25m60 0V52M37 41l9-7m37 7-9-7M17 78h86m-93 6h100M52 21h16"/>
+        <path d="M47 77V64a13 13 0 0 1 26 0v13z" fill={red}/><path d="M60 52v25"/>
+    </g>,
+    wallet: <g>
+        <path d="M19 38 72 9l19 30M32 35 87 18l10 29" fill={paper}/>
+        <rect x="17" y="33" width="83" height="46" rx="9" fill={paper}/>
+        <path d="M101 46H79a10 10 0 0 0 0 20h22q5 0 5-5V51q0-5-5-5Z" fill={red}/>
+        <circle cx="80" cy="56" r="3.5" fill={paper}/>
+        <path d="m27 61 9-11 10 6 11-12m-8 0h8v8M28 68h28"/>
+    </g>,
+    releases: <g>
+        <path d="M26 40h21L88 18v56L47 55H26z" fill={paper}/>
+        <path d="M45 40v15m42-37h4v56h-4M98 36l9-6m-8 16h12m-13 10 9 6"/>
+        <path d="m32 55 8 25h12l-9-25Zm-7-17v20h-5a8 8 0 0 1 0-20Z" fill={red}/>
+        <path d="M58 40 76 31" strokeWidth="3"/>
+    </g>,
+    evidence: <g>
+        <path d="M16 24q18-9 44 4 20-12 44-4v53q-23-8-44 4-24-12-44-4Z" fill={paper}/>
+        <path d="M60 28v53M25 35q12-4 25 1m-25 9q12-4 25 1m-25 9q12-4 25 1m-25 9q12-4 25 1"/>
+        <path d="M34 20v12l5-3 5 4V21" fill={red}/>
+        <path d="m88 54 19 19" strokeWidth="7"/><circle cx="78" cy="42" r="18" fill={paper}/>
+        <path d="m69 42 6 6 11-13" stroke={red} strokeWidth="4"/>
+    </g>,
+    daily: <g>
+        <circle cx="80" cy="31" r="23" fill={red} stroke="none" />
+        <path d="M4 75h112M12 59h24m54-13h23M5 32h21" stroke={ink} strokeWidth="2" />
+        <path d="M32 49h56v26H32z" fill={paper} />
+        <path d="M23 53h74v6H23z" fill={ink} />
+        <path d="M14 47q22 7 46-21 24 28 46 21l-8 7q-38 7-76 0z" fill={paper} />
+        <path d="M14 47q22 7 46-21 24 28 46 21M60 26v-5" strokeWidth="4" />
+        <path d="M34 50l-4 5m15-10-3 11m11-16-1 16m8-21v21m7-16 1 16m8-11 3 11m7-6 4 5" strokeWidth="1.8" />
+        <path d="M48 75V62h24v13z" fill={ink} />
+        <path d="M17 82h86M25 75h70v7H25z" fill={paper} />
+    </g>,
     briefing: <g transform="rotate(-7 60 48)">
         <rect x="11" y="17" width="91" height="65" rx="5" fill={ink}/>
         <rect x="17" y="11" width="91" height="65" rx="5" fill={paper}/>

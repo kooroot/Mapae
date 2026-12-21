@@ -1,3 +1,4 @@
+import {GIWA_NODE, SOURCES} from "../briefing/topics";
 import {fromRequest} from "./draft";
 import {
     Activity,
@@ -64,6 +65,9 @@ const art: Record<Tool, LucideIcon> = {
     notices: BellRing,
     changes: FileDiff,
     jobs: BriefcaseBusiness,
+    evidence: BookOpenCheck,
+    signals: Activity,
+    whales: Telescope,
     company: ScanSearch,
     competitors: Users,
     products: ShoppingBag,
@@ -230,8 +234,13 @@ export function Tools({fragment, request}: {fragment: string; request?: string})
             : route === "templates" && key && /^[0-5]$/.test(key)
               ? starters(locale)[Number(key)]
               : null;
-    const tool = seed?.tool ?? (isTool(route) && !key && !isReview(route) ? route : null);
-    const prepared = request && tool ? fromRequest(tool, locale, request) : undefined;
+    const node = fragment === "#tools/releases/giwa";
+    const tool = node ? "releases" : (seed?.tool ?? (isTool(route) && !key && !isReview(route) ? route : null));
+    const prepared = node
+        ? fromRequest("releases", locale, GIWA_NODE + " " + SOURCES[locale] + "/giwa-chain/readme.md")
+        : request && tool
+          ? fromRequest(tool, locale, request)
+          : undefined;
     const invalid = (
         <div className="kit-empty">
             <h1>{ko ? "이 도구를 찾을 수 없습니다" : "Tool not found"}</h1>
@@ -290,13 +299,7 @@ export function Tools({fragment, request}: {fragment: string; request?: string})
             ) : seed && isReview(seed.tool) ? (
                 <>
                     {directory}
-                    <ReviewDialog
-                        key={fragment}
-                        ko={ko}
-                        tool={seed.tool}
-                        shared={seed}
-                        close={() => location.replace("#tools")}
-                    />
+                    <ReviewDialog key={fragment} ko={ko} tool={seed.tool} shared={seed} close={() => location.replace("#tools")} />
                 </>
             ) : auth ? (
                 <Account
@@ -343,14 +346,7 @@ export function Tools({fragment, request}: {fragment: string; request?: string})
                     }
                 </Account>
             ) : tool ? (
-                <Editor
-                    key={fragment}
-                    ko={ko}
-                    tool={tool}
-                    prepared={prepared}
-                    seed={seed ?? undefined}
-                    shared={route === "shared"}
-                />
+                <Editor key={fragment} ko={ko} tool={tool} prepared={prepared} seed={seed ?? undefined} shared={route === "shared"} />
             ) : (
                 invalid
             )}

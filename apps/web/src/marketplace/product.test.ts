@@ -167,6 +167,18 @@ test("scheduler health exposes one bit and expires after five minutes without a 
     const ok = await health(at + 300000);
     expect(ok.status).toBe(200);
     expect(await ok.json()).toEqual({ok: true});
+    sqlite.query("INSERT INTO market_brief_profiles(id,owner,rev,preferences,updated,next_daily) VALUES ('p','owner','r','{}',?,?)")
+        .run(at, at - 900_000);
+    const delayed = await health(at);
+    expect(delayed.status).toBe(503);
+    expect(await delayed.json()).toEqual({ok: false});
+    sqlite.exec("UPDATE market_brief_profiles SET next_daily=NULL");
+    sqlite.query("INSERT INTO market_brief_messages(profile,event,created,content,push_at) VALUES ('p','daily',?,'{}',?)")
+        .run(at, at - 899_999);
+    expect((await health(at)).status).toBe(200);
+    expect((await health(at + 1)).status).toBe(503);
+    sqlite.exec("UPDATE market_brief_messages SET push_at=NULL");
+    expect((await health(at + 1)).status).toBe(200);
     const stale = await health(at + 300001);
     expect(stale.status).toBe(503);
     expect(await stale.json()).toEqual({ok: false});

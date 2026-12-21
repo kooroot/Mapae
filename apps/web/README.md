@@ -126,6 +126,12 @@ bunx wrangler secret put FAUCET_IP_SALT --env faucet         # 32자 이상 무�
 
 ## marketplace.mapae.io
 
+[마켓의 공식 에이전트와 내 대시보드](../../docs/marketplace-priorities.ko.md)는 공개 시세·GIWA 조회와 로그인 후 설정을 분리한다. 예약 결제 승인은 기존 작업 관리 화면에서만 처리한다.
+
+- 마켓의 **공식 에이전트**에서 모닝 브리핑과 마켓 레이더, GIWA 탐색기, 대규모 이체 추적, 지갑 분석, 릴리스 추적, 출처 비교 리서치를 연다. 지갑 도구에서는 마패 오락실의 공개 테스트넷 주소로 예시를 입력할 수 있다. 실행 전에는 주소를 조회하지 않는다.
+- `#briefing/explorer`에서 입력한 공개 주소는 지갑 분석과 대규모 이체 추적의 초안으로 넘긴다. 주소를 URL에 넣지 않는다. `#tools/releases/giwa`에서는 GIWA 공식 노드 저장소와 공지 링크를 채운다. 초안은 자동 실행하거나 저장하지 않는다.
+- `#briefing/inbox`에서 관심 목록과 구독, 에이전트 일정·리포트, 최근 30일 확정 지출을 관리한다. 화면이 요청할 때만 현재 계정의 지출과 일정 요약을 읽는다. 직접 결제와 예약 결제가 같은 트랜잭션이나 승인 서명을 가리키면 한 번만 센다. 새 Worker를 배포하기 전에 기존 `schema/market.sql`을 적용해 `market_sales_payer`와 `market_steps_paid` 인덱스를 생성한다.
+
 AI 도구함(`#tools`)에서 첫 실행은 `POST /api/marketplace/tools`, 저장·예약·기록·내 비용 분석은 계정을 확인하는 `POST /api/marketplace/agents`를 쓴다.
 에이전트 설정과 비교 기준은 `market_tool_agents`, 실행 결과는 `market_tool_runs`에 기존 `MARKET_TASK_KEY`로 암호화한다.
 배포 전에 같은 `schema/market.sql`을 적용한다. 키를 변경하면 저장한 작업과 이전 결과를 읽을 수 없게 된다.
@@ -133,7 +139,7 @@ AI 도구함(`#tools`)에서 첫 실행은 `POST /api/marketplace/tools`, 저장
 예약 시각은 기기의 시간대를 기본으로 한다. 같은 실행을 동시에 처리할 수 없으며 설정이 바뀌거나 삭제되면 진행 중이던 결과를 발행하지 않는다.
 기존 브리핑을 연결한 경우에만 일반 알림을 함께 남긴다. 보고서는 30일간 조회할 수 있고 매시 37분 만료 레코드를 정리한다.
 페이지별로 공개 HTTPS와 DNS, 수집 정책을 검사한다. 요청 헤더와 쿠키를 전달하지 않고 리디렉션을 거절한다.
-일반 페이지 응답은 768KiB, JSON 상태 확인 응답은 128KiB까지 읽는다. AI 호출은 마켓 전체의 하루 180회 한도를 함께 사용한다.
+일반 페이지 응답은 768KiB, 마크다운과 JSON 상태 확인 응답은 128KiB까지 읽는다. AI 호출은 마켓 전체의 하루 180회 한도를 함께 사용한다.
 PDF.js, Tesseract와 한영 인식 데이터는 마켓 빌드의 `document-assets/`에서 지연 로드한다. 원본 파일은 브라우저에 남는다.
 `bun run check:release`는 격리된 D1에서 채팅 초안, PDF, 사진 인식, CSV, 실제 브라우저 키 로그인, 예약 제어와 템플릿 공유를 검증한다.
 
@@ -162,11 +168,13 @@ MARKET_COMPARISON_SOURCES=coinmarketcap,coingecko,bitstamp,binance,kraken,hyperl
 ```
 
 - `coinmarketcap`을 선택하면 Worker 비밀 `CMC_PRO_API_KEY`를 비교에만 사용한다. CoinGecko는 `COINGECKO_PRO_API_KEY`를 사용한다. 두 서비스의 무키 공개 API는 루프백 개발 서버에서만 호출한다. 운영에서 키가 없으면 해당 출처는 집계에서 제외한다. [CoinMarketCap 요금제](https://coinmarketcap.com/api/pricing/)와 [CoinGecko 표시·상업 이용 조건](https://support.coingecko.com/articles/1043089972-what-are-the-differences-between-commercial-and-custom-licenses)을 확인한다. CoinGecko 자료에는 [표시 지침](https://brand.coingecko.com/resources/attribution-guide)에 따른 링크를 제공한다. [Bitstamp의 상업 이용 안내](https://www.bitstamp.net/api/)와 [Kraken API 이용 조건](https://docs-legacy.kraken.com/api/docs/guides/global-intro/) 등 거래소별 권한은 별도로 확인한다.
-- MAPAE 기준가 모드의 화면과 채팅에서만 `comparison`을 요청한다. `UPBIT_KRW_DISPLAY=true`이거나 비교 목록 밖의 CMC 키를 기본 시세로 쓰는 경우에는 아래 외부 시세 모드를 사용한다. 마패 상승지수, 가격 알림, 정기 리포트, 결제에는 비교 값을 쓰지 않는다.
+- MAPAE 기준가 모드의 화면과 채팅에서 `comparison`을 요청한다. 별도로 저장한 시장 조건 알림은 Binance와 Hyperliquid의 설정된 출처만 사용한다. `UPBIT_KRW_DISPLAY=true`이거나 비교 목록 밖의 CMC 키를 기본 시세로 쓰는 경우에는 아래 외부 시세 모드를 사용한다. 마패 상승지수, 관심 코인 가격 알림, 모닝 브리핑과 결제에는 비교 값을 쓰지 않는다.
 - [CoinMarketCap](https://coinmarketcap.com/api/documentation/pro-api-reference/cryptocurrency), [CoinGecko](https://docs.coingecko.com/reference/simple-price), [Bitstamp](https://www.bitstamp.net/api/) 현물 USD의 24시간 등락률을 비교한다. 종목별 관측 시각 차이가 5분 이내이고 같은 종목이 두 곳 이상에 있으면 등락률 중앙값을 구한다. 가격 차이는 (최고가 ÷ 최저가 − 1) × 100이다. [Kraken](https://docs.kraken.com/api-reference/market-data/get-ticker-information)의 시가는 UTC 자정 기준이므로 BTC·ETH 현재가 비교에만 쓴다.
 - 19종 중 모든 유효한 USD 등락률 출처에서 공통으로 확인한 BTC·ETH 포함 15종 이상이면 24시간 분포와 순위를 중앙값으로 표시한다. 반올림 전 값으로 중앙값을 구한 후 소수 둘째 자리에서 비교한다. 자료가 부족할 때는 마패 기준 분포와 순위임을 표시한다. 1시간 변동폭과 기간별 수익률은 항상 마패 기준이다. 출처별 방향이 다른 종목은 상세 보기에 나열한다. 마패 산출 시각과 현물 자료의 차이가 5분 이내이면 등락 방향이 다른 종목의 두 수치를 나란히 표시한다. 지연된 마패 기준가는 이 비교에서 제외한다.
 - [Binance](https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints)의 24시간 USDT 현물 통계는 별도 행에 표시한다. [Hyperliquid](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/info-endpoint/perpetuals)는 공개 `metaAndAssetCtxs`로 BTC·ETH [시간당 펀딩률](https://hyperliquid.gitbook.io/hyperliquid-docs/trading/funding), 미결제약정 추정액(수량 × 표시가격, [USDT 기준](https://hyperliquid.gitbook.io/hyperliquid-docs/trading/contract-specifications)), 표시가격과 오라클 가격의 차이를 보여준다. USDT 현물과 무기한 선물은 USD 통계에 넣지 않는다.
-- 공유 D1의 `market_brief_venues`는 출처당 한 행만 사용한다. 페이지 요청이 있을 때 UTC 5분 구간마다 최대 1회씩 조회한다. 출처당 31일 최대 8,928회다. 429 응답은 최소 5분과 `Retry-After` 중 더 긴 시간만큼 기다린다. 10분이 지난 종목은 재사용하지 않는다. 실패한 출처는 화면에 표시하고 남은 자료로 다시 계산한다. 원본 응답과 API 키는 클라이언트에 보내지 않는다.
+- `#briefing/radar`의 **출처별 시세와 24시간 등락률**에서는 달러 등락 방향이 갈린 종목을 먼저 표시한다. 달러 등락률이 한 곳에서만 들어오면 같은 시간대의 Binance USDT와 나란히 표시하되 중앙값과 달러 방향 비교는 생략한다. 요청 한도를 초과한 출처와 기타 조회 실패를 구분한다.
+- `#tools/signals`는 BTC·ETH의 무기한 선물 표시가격과 Binance 현물의 차이, 시간당 펀딩비를 확인한다. 가격 차이는 같은 USDT 기준, 관측 간격 5분 이내에만 계산한다. 기본값은 각각 ±0.5%, ±0.01%다. 변화가 있을 때만 알리는 경우 최초 기준 도달, 상태 변화와 복구를 구분한다. 일시적으로 자료가 없으면 기존 기준을 보존한다.
+- 공유 D1의 `market_brief_venues`는 출처당 한 행만 사용한다. 페이지에서 조회하거나 조건 알림을 실행할 때 UTC 5분 구간마다 최대 1회씩 조회한다. 출처당 31일 최대 8,928회다. 429 응답은 최소 5분과 `Retry-After` 중 더 긴 시간만큼 기다린다. 10분이 지난 종목은 재사용하지 않는다. 실패한 출처는 화면에 표시하고 남은 자료로 다시 계산한다. 원본 응답과 API 키는 클라이언트에 보내지 않는다.
 
 #### 별도 설정한 외부 시세
 
@@ -187,6 +195,15 @@ MARKET_COMPARISON_SOURCES=coinmarketcap,coingecko,bitstamp,binance,kraken,hyperl
 공유 D1에 `schema/market.sql`을 먼저 적용한다. `market_brief_sources`는 페이지와 예약 작업이 지역에 관계없이 같은 수집 결과와 재시도 횟수를 쓰도록 한다.
 외부 시세 조회 주기는 UTC 기준 원화 1분, 달러 5분, 지수 30분, 지수 이력과 BTC·ETH 원화 일봉은 각각 하루다. 일봉은 화면용 브리핑에만 요청하며 알림과 정기 리포트는 요청하지 않는다. 일시적인 실패 시 `Retry-After`를 지키고 다음 조회 요청에서 한 작업만 재시도한다.
 하루 추가 요청은 달러와 지수 각 2회, 지수 이력·BTC 일봉·ETH 일봉 각 12회까지다. 이력과 일봉은 1분부터 대기 시간을 두 배씩 늘려 최대 4시간을 기다린다. 이 기능의 CMC 호출은 31일 동안 정상 시 최대 10,447회, 재시도 포함 최대 10,943회다.
+
+#### 마켓 레이더
+
+시장 동향의 **전 종목 비교** 또는 채팅의 “마켓 레이더”로 `#briefing/radar`를 연다. 지원하는 20종의 티커·한글명·영문명을 기기에서 검색한다. 브리핑과 같은 MAPAE 기준가를 사용하고 선물이나 다른 현물 가격을 합산하지 않는다. 원화는 표시 통화다. 시세가 갱신되지 않으면 마지막 관측 시각을 알리고, 환율이 없으면 달러로 표시한다. 서버에서 기준가를 제공하지 않는 경우와 일시적인 수집 실패를 구별한다.
+
+- 기간을 고르면 해당 달러 등락률의 절댓값이 큰 순서로 정렬한다. 같은 값은 티커순이다. 상승·하락과 최소 변동폭은 선택한 기간에 적용된다. 엇갈림은 1시간과 24시간 값이 모두 있고 부호가 반대인 종목이다. 0.00%나 자료 없음은 엇갈림에 포함하지 않는다.
+- 시세가 없는 종목도 전체 목록에서 찾을 수 있다. 일부 자료만 있어도 개별 수치를 보여 준다. 종목명을 누르면 해당 Chainlink 피드 주소가 열린다. USDT도 검색할 수 있으나 상승지수와 시장 동향 순위에서는 제외한다.
+- 종을 누르면 종목과 기간, 변동폭이 채워진다. 0.1~100% 사이에서 0.1% 단위로 변경할 수 있다. 로그인 후 최종 저장해야 변경된다. 관심 코인은 최대 8개이며 공통 규칙 하나를 쓴다. 활성 규칙이 다르면 종목만 추가할지 조건도 바꿀지 선택한다. 기존 목록의 시세 기준이 다르면 관심 코인 설정으로 안내한다.
+- `market_radar_view`는 지연 표시 없이 등락률이 하나 이상 있는 화면을 열 때, `market_radar_review`는 입력이 유효한 상태에서 검토를 요청할 때, `market_radar_saved`는 서버가 알림 저장을 확인한 뒤 보낸다. 기존 마켓 통계의 수집 제외 조건을 따른다. 종목, 방향, 가격, 검색어와 알림 조건은 집계 대상에서 제외한다.
 
 #### 알림과 일일 브리핑
 

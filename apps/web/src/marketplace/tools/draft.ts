@@ -1,6 +1,10 @@
+import {MOCK_USDC} from "@mapae/shared";
 import {catalog, isAI, isReview, type Language, type Tool, type FollowUp} from "./catalog";
+import {walletIn} from "./intent";
 import {createPlan, defaults} from "./templates";
 import type {Plan, Schedule} from "./model";
+
+const transferThreshold = new RegExp(String.raw`\b(\d+(?:\.\d{1,6})?)\s*(?:${MOCK_USDC.symbol}|tUSDC)\b`, "i");
 
 export type Draft = {plan: Plan; schedule: Schedule};
 
@@ -15,8 +19,17 @@ export function fromRequest(tool: Tool, locale: Language, message: string): Draf
         plan.inputs = [...message.matchAll(/https:\/\/[^\s<>"'()]+/gi)].map((m) => m[0].replace(/[.,!?，。]+$/, ""));
     }
     if (input === "repository") {
-        const match = /(?:github\.com\/)?\b([a-z0-9_-]+\/[a-z0-9_.-]+)\b/i.exec(message);
+        const match =
+            /https:\/\/github\.com\/([a-z0-9_-]+\/[a-z0-9_.-]+)\b/i.exec(message) ?? /\b([a-z0-9_-]+\/[a-z0-9_.-]+)\b/i.exec(words);
         if (match) plan.inputs = [match[1]!];
+        const notice = message.match(/https:\/\/(?!github\.com\/)[^\s<>"'()]+/i)?.[0]?.replace(/[.,!?，。]+$/, "");
+        if (notice) plan.focus = notice;
+    }
+    if (tool === "wallet" || tool === "whales") {
+        const address = walletIn(message);
+        if (address) plan.inputs = [address];
+        const amount = words.match(transferThreshold);
+        if (tool === "whales" && amount) plan.focus = amount[1]!;
     }
     if (input === "text") plan.inputs = [message];
     if (/매일|아침마다|daily|every (morning|day)/i.test(words)) schedule.cadence = "daily";
@@ -37,7 +50,10 @@ export function fromRequest(tool: Tool, locale: Language, message: string): Draf
         if (tool === "giwa" && /노드|\bnode\b/i.test(words)) plan.focus = "node";
         return {plan, schedule};
     }
-    schedule.notify = /바뀌|변경|변동|변화|changed|changes?|only when/i.test(words) ? "changed" : "always";
+    schedule.notify =
+        tool === "whales" || tool === "signals" || tool === "releases" || /바뀌|변경|변동|변화|changed|changes?|only when/i.test(words)
+            ? "changed"
+            : "always";
     const intents: [FollowUp, RegExp][] = [
         ["summarize", /요약|보고서|정리|summari[zs]e|digest|report/i],
         ["translate", /번역|translate/i],
@@ -69,6 +85,13 @@ export function fromRequest(tool: Tool, locale: Language, message: string): Draf
         if (plan.steps.includes("translate") || tool === "translation" || tool === "localize") plan.target = language;
         else if (language === "ko" || language === "en") plan.locale = language;
     }
-    if (isAI(tool) || plan.steps.length) plan.instruction = input === "text" ? "" : words.slice(0, 600);
+    if (isAI(tool) || plan.steps.length)
+        plan.instruction =
+            input === "text"
+                ? ""
+                : words
+                      .replace(/\b0x[0-9a-f]{40}\b/gi, " ")
+                      .trim()
+                      .slice(0, 600);
     return {plan, schedule};
 }

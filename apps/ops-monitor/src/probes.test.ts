@@ -1,6 +1,6 @@
 import {expect, test} from "bun:test";
-import {healthyResponse, ticket} from "./probe-fixture";
-import {metricsHealthy, PROBE_TARGETS, runProbes, validProbe, type Fetcher} from "./probes";
+import {healthyBriefing, healthyResponse, ticket} from "./probe-fixture";
+import {briefingHealthy, metricsHealthy, PROBE_TARGETS, runProbes, validProbe, type Fetcher} from "./probes";
 
 test("every public target and both metrics endpoints pass on a healthy fleet", async () => {
     const seen: RequestInit[] = [];
@@ -64,4 +64,28 @@ test("a filtered web directory cannot conceal a broken or unfiltered seller dire
         expect(checks.find(c => c.name === "public-shops")?.ok).toBe(true);
         expect(checks.filter(c => !c.ok).map(c => c.name)).toEqual(["seller-shops"]);
     }
+});
+
+test("a partial page is readable but stale data, missing legs or an incomplete UTC week must not pass monitoring", () => {
+    const now = Date.parse("2026-12-21T10:00:00Z");
+    const ok = healthyBriefing(now);
+    const stale = now - 22 * 60_000;
+    expect(briefingHealthy(ok, now)).toBe(true);
+    for (const patch of [
+        {status: null}, {status: {...ok.status, checked: stale}}, {giwaWeek: null},
+        {giwaWeek: {...ok.giwaWeek, value: {days: ok.giwaWeek.value.days.slice(1)}}},
+        {giwaWeek: {...healthyBriefing(now - 86_400_000).giwaWeek, checked: now}},
+        {mapae: {...ok.mapae, at: stale}}, {mapae: {...ok.mapae, breadth: null}},
+        {mapae: {...ok.mapae, coins: {...ok.mapae.coins, ETH: {...ok.mapae.coins.ETH, at: stale}}}},
+        {comparison: {...ok.comparison, perps: ok.comparison.perps.slice(1)}},
+        {comparison: {...ok.comparison, unavailable: ["coinbase"]}},
+        {comparison: {...ok.comparison, checked: stale}}, {comparison: undefined},
+    ]) expect(briefingHealthy({...ok, ...patch}, now)).toBe(false);
+    for (const metric of [{active: -1}, {active: 1}, {system: 1}, {system: null}, {payments: null}, {payments: 1.5}]) {
+        const days = ok.giwaWeek.value.days.map((row, i) => i === 13 ? {...row, ...metric} : row);
+        expect(briefingHealthy({...ok, giwaWeek: {...ok.giwaWeek, value: {days}}}, now)).toBe(false);
+    }
+    const at = Date.parse("2026-12-21T00:59:59Z");
+    expect(briefingHealthy({...healthyBriefing(at), giwaWeek: null}, at)).toBe(true);
+    expect(briefingHealthy({...healthyBriefing(at), giwaWeek: null}, at + 1000)).toBe(false);
 });

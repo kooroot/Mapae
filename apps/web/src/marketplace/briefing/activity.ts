@@ -2,7 +2,7 @@ import {giwaSepolia} from "@mapae/shared";
 import {formatEther, getAddress, isAddress, isHash, type Address, type Hex} from "viem";
 import {error, json, object} from "../../lib/siwe-session";
 import type {Service} from "../service";
-import {snapshot} from "./api";
+import {snapshot} from "./snapshot";
 
 type Movement = {hash: Hex; from: Address; to: Address; amount: string; block: number};
 

@@ -1,7 +1,23 @@
 import {MOCK_USDC} from "../../../packages/shared/src/token";
 
 export const ticket = {accepts: [{network: "eip155:91342", amount: "1000000", asset: MOCK_USDC.address}]};
+export function healthyBriefing(now: number) {
+    const price = {at: now, usd: 13, day: -2};
+    const days = Array.from({length: 14}, (_, i) => ({
+        day: new Date(now - (14 - i) * 86_400_000).toISOString().slice(0, 10),
+        count: 0, system: 0, active: 0, payments: 0,
+    }));
+    return {
+        mapae: {at: now, coins: {BTC: price, ETH: price}, breadth: {score: 0}},
+        status: {checked: now, value: {network: "operational"}},
+        giwaWeek: {checked: now, value: {days}},
+        comparison: {checked: now, sources: ["hyperliquid"], unavailable: [],
+            perps: ["BTC", "ETH"].map(coin => ({coin, funding: 0, interest: 1, basis: -1}))},
+    };
+}
+
 export const healthyResponse = (url: string): Response => {
+    if (url.endsWith("/marketplace/briefing")) return Response.json(healthyBriefing(Date.now()));
     if (url.endsWith("/health")) return Response.json({ok: true});
     if (url.endsWith("/profile/session")) return Response.json({error: {code: "login_required"}}, {status: 401});
     if (url.endsWith("/marketplace/shops")) return Response.json({shops: [{slug: "demo-cafe"}]});

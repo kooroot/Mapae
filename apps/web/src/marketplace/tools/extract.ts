@@ -1,3 +1,4 @@
+import {Lexer, type Token} from "marked";
 import {decodeHTML} from "entities";
 import {publicUrl} from "./model";
 import type {PageResponse} from "./public-web";
@@ -34,6 +35,29 @@ function structured(value: unknown, result: Page, depth = 0) {
 export async function extract(page: PageResponse): Promise<Page> {
     const result: Page = {title: new URL(page.url).hostname, lines: [], entries: [], prices: [], availability: []};
     const resultHost = result.title;
+    if (page.type === "text/markdown") {
+        // GitBook adds an index before the title and agent instructions after the document.
+        // Read the publication as text. Never render raw HTML or follow embedded destinations.
+        const body = page.text.split(/^# Agent Instructions\b/m, 1)[0]!.replace(/^> For the complete documentation index,.*$/m, "");
+        const add = (value: string) => {
+            const line = normalize(value).slice(0, 1200);
+            if (line && !line.startsWith("{%") && result.lines.length < 3000) result.lines.push(line);
+        };
+        const parse = (tokens: Token[], depth: number) => {
+            if (depth > 10) return;
+            for (const token of tokens) {
+                if (token.type === "heading" && token.depth === 1 && result.title === resultHost)
+                    result.title = normalize(token.text).slice(0, 170);
+                if (token.type === "list") for (const item of token.items) parse(item.tokens, depth + 1);
+                else if (token.type === "blockquote" && token.tokens) parse(token.tokens, depth + 1);
+                else if (token.type === "table")
+                    for (const row of [token.header, ...token.rows]) add(row.map((cell: {text: string}) => cell.text).join(" · "));
+                else if (token.type === "heading" || token.type === "paragraph" || token.type === "text") add(token.text);
+            }
+        };
+        parse(Lexer.lex(body), 0);
+        return result;
+    }
     if (!/(?:html|xml)/.test(page.type)) {
         if (page.type.includes("json")) {
             try {

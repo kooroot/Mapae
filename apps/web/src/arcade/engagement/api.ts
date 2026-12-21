@@ -2,13 +2,14 @@ import {DAY_MS, ENGAGEMENT_LIMITS, MAX_EVENT_BYTES, VISITOR_TTL_MS, parseEngagem
 import type {EngagementRepository} from './repository';
 
 const COOKIE = '__Host-mapae-arcade-visitor';
+const MARKET_COOKIE = '__Host-mapae-market-visitor';
 // Each origin keeps its own host-only browser ID: a faucet visitor is never joined to an arcade visitor.
 const ORIGINS = new Set(['https://mapae.io', 'https://app.mapae.io', 'https://faucet.mapae.io']);
 const headers = {'Cache-Control': 'private, no-store', 'Content-Type': 'application/json; charset=utf-8', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'"};
 const json = (body: unknown, status = 202) => Response.json(body, {status, headers});
 const hash = async (value: string) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value))), n => n.toString(16).padStart(2, '0')).join('');
-function visitorToken(request: Request): string | null {
-    const value = request.headers.get('Cookie')?.split(';').map(s => s.trim()).find(s => s.startsWith(COOKIE + '='))?.slice(COOKIE.length + 1);
+function visitorToken(request: Request, name: string = COOKIE): string | null {
+    const value = request.headers.get('Cookie')?.split(';').map(s => s.trim()).find(s => s.startsWith(name + '='))?.slice(name.length + 1);
     return value && /^[a-f0-9]{64}$/.test(value) ? value : null;
 }
 async function readInput(request: Request) {
@@ -30,16 +31,22 @@ async function allowGlobal(request: Request, repo: EngagementRepository, now: nu
 export async function engagementApi(request: Request, repo: EngagementRepository, options: {development?: boolean; now?: number; resolveOwner?: (request: Request) => Promise<string | null>} = {}): Promise<Response> {
     const url = new URL(request.url), now = options.now ?? Date.now();
     const local = options.development && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
-    if (url.pathname !== '/api/arcade/engagement' || url.search) return json({error: 'not_found'}, 404);
+    const market = url.pathname === '/api/marketplace/engagement';
+    if ((!market && url.pathname !== '/api/arcade/engagement') || url.search) return json({error: 'not_found'}, 404);
     if (request.method !== 'POST') return json({error: 'method_not_allowed'}, 405);
-    if ((!ORIGINS.has(url.origin) && !local) || request.headers.get('Origin') !== url.origin || request.headers.get('Sec-Fetch-Site') === 'cross-site' || request.headers.get('Content-Type')?.split(';')[0] !== 'application/json') return json({error: 'origin_denied'}, 403);
+    const allowed = market ? url.origin === 'https://marketplace.mapae.io' : ORIGINS.has(url.origin);
+    if ((!allowed && !local) || request.headers.get('Origin') !== url.origin || request.headers.get('Sec-Fetch-Site') === 'cross-site' || request.headers.get('Content-Type')?.split(';')[0] !== 'application/json') return json({error: 'origin_denied'}, 403);
     try {
+        if (market && (request.headers.get('DNT') === '1' || request.headers.get('Sec-GPC') === '1')) {
+            return json({accepted: false}, 202);
+        }
         const input = parseEngagement(await readInput(request));
-        if (!input) return json({error: 'invalid_event'}, 400);
+        if (!input || market !== input.event.startsWith('market_')) return json({error: 'invalid_event'}, 400);
         const studio = input.event.startsWith('studio_');
         if (studio && url.origin !== 'https://app.mapae.io' && !local) return json({error: 'origin_denied'}, 403);
         if (!await allowGlobal(request, repo, now)) {const r = json({error: 'rate_limited'}, 429); r.headers.set('Retry-After', '60'); return r;}
-        const token = visitorToken(request);
+        const cookie = market ? MARKET_COOKIE : COOKIE;
+        const token = visitorToken(request, cookie);
         let visitor = token ? await repo.visitor(await hash(token), now) : null;
         let created: string | undefined;
         if (!visitor) {
@@ -49,14 +56,14 @@ export async function engagementApi(request: Request, repo: EngagementRepository
         } else visitor = await repo.touchVisitor(visitor.hash, now, crypto.randomUUID());
         const day = Math.floor(now / DAY_MS);
         if (!await repo.limit(`visitor:${visitor.hash}:${day}`, (day + 1) * DAY_MS, ENGAGEMENT_LIMITS.visitorDay)) return json({error: 'rate_limited'}, 429);
-        // Studio stages are browser-level observations only. Never resolve a
+        // Studio and marketplace events stay browser-level. Never resolve a
         // wallet or transfer permission context into analytics.
-        const authenticated = studio ? null : await options.resolveOwner?.(request);
+        const authenticated = studio || market ? null : await options.resolveOwner?.(request);
         const owner = authenticated && /^0x[a-f0-9]{40}$/i.test(authenticated) ? authenticated.toLowerCase() : null;
         const result = await repo.record({id: input.id, visitor: visitor.hash, session: visitor.session, owner, event: input.event, game: input.game ?? null,
             runId: 'runId' in input ? input.runId : null, result: 'result' in input ? input.result : null, locale: input.locale, at: now, day: seoulDay(now), trust: 'client_reported'});
         const response = result === 'unpaired' ? json({error: 'practice_not_opened'}, 422) : json({accepted: true});
-        if (created) response.headers.set('Set-Cookie', `${COOKIE}=${created}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${VISITOR_TTL_MS / 1000}`);
+        if (created) response.headers.set('Set-Cookie', `${cookie}=${created}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${VISITOR_TTL_MS / 1000}`);
         return response;
     } catch (e) {
         return json({error: e instanceof RangeError ? 'body_too_large' : e instanceof SyntaxError ? 'invalid_json' : 'engagement_unavailable'}, e instanceof RangeError ? 413 : e instanceof SyntaxError ? 400 : 503);

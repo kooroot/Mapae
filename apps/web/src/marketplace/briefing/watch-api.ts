@@ -1,6 +1,7 @@
 import {body, error, json, limited, object} from "../../lib/siwe-session";
 import type {MarketplaceApiDependencies} from "../api";
 import {vault} from "../tasks/vault";
+import {inboxOverview} from "./overview";
 import {usdEnabled, usesMapae} from "./metrics";
 import {deleteWatch, markRead, profileFor, readInbox, saveWatch} from "./store";
 import {isMapaePeriod, parseWatch} from "./watch";
@@ -20,7 +21,10 @@ export async function watchApi(request: Request, deps: MarketplaceApiDependencie
     if (action === "list") {
         const before = value.before === undefined ? Number.MAX_SAFE_INTEGER : value.before;
         if (typeof before !== "number" || !Number.isSafeInteger(before) || before <= 0) return invalid();
-        return json(await readInbox(db, key, owner, now, before));
+        const page = await readInbox(db, key, owner, now, before);
+        if (value.overview === true && value.before === undefined)
+            return json({...page, overview: await inboxOverview({db, key}, owner, now).catch(() => null)});
+        return json(page);
     }
     if (action === "read") {
         if (typeof value.through !== "number" || !Number.isSafeInteger(value.through) || value.through <= 0) return invalid();

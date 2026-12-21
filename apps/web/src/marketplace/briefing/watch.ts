@@ -75,6 +75,16 @@ export function defaults(zone: string): Watch {
     return {coins: ["BTC", "ETH"], alerts: false, period: "day", threshold: 5, daily: false, time: "08:00", zone, news: "all"};
 }
 
+export function addCoins(watch: Watch, requested: Coin[]): Watch | null {
+    const coins = [...new Set([...watch.coins, ...requested])];
+    if (coins.length > MAX_WATCH || (watch.period === "close" && coins.some((c) => !krwSymbols.includes(c)))) return null;
+    return {...watch, coins};
+}
+
+export function validThreshold(value: unknown): value is number {
+    return typeof value === "number" && value >= 0.1 && value <= 100 && Number.isInteger(value * 10);
+}
+
 export function validZone(zone: unknown): zone is string {
     if (typeof zone !== "string" || zone.length > 60 || !/^(?:UTC|[A-Za-z_]+(?:\/[A-Za-z_0-9+-]+){1,2})$/.test(zone)) return false;
     try {
@@ -96,10 +106,7 @@ export function parseWatch(value: unknown): Watch | null {
         typeof alerts !== "boolean" ||
         (period !== "day" && period !== "hour" && period !== "close" && !isMapaePeriod(period)) ||
         (period === "close" && coins.some((s) => !krwSymbols.includes(s))) ||
-        typeof threshold !== "number" ||
-        !Number.isInteger(threshold * 10) ||
-        threshold < 0.1 ||
-        threshold > 100 ||
+        !validThreshold(threshold) ||
         typeof daily !== "boolean" ||
         !validZone(zone) ||
         typeof time !== "string" ||
@@ -118,11 +125,16 @@ export type PriceMove = Movement &
         | {source: typeof UPBIT_SOURCE; period: "close"; krw: number}
     );
 export type Swing = PriceMove & {threshold: number};
-export type BriefView = "overview" | "watch" | "flows" | "inbox";
+export type BriefView = "overview" | "daily" | "radar" | "explorer" | "watch" | "flows" | "inbox";
+
+export function watchCoin(hash: string): Coin | undefined {
+    return symbols.find((symbol) => hash === "#briefing/watch/" + symbol);
+}
 
 export function briefingView(hash: string): BriefView | undefined {
     if (hash === "#briefing") return "overview";
-    return (["watch", "flows", "inbox"] as const).find((name) => hash === "#briefing/" + name);
+    if (watchCoin(hash)) return "watch";
+    return (["daily", "radar", "explorer", "watch", "flows", "inbox"] as const).find((name) => hash === "#briefing/" + name);
 }
 
 export const viewLink = (name: BriefView) => (name === "overview" ? "#briefing" : "#briefing/" + name);

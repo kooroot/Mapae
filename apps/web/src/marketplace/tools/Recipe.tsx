@@ -168,7 +168,7 @@ export function Workflow({recipe, ko, change}: {recipe: Recipe; ko: boolean; cha
                     {catalog[tool].group === "chain" && (
                         <p className="kit-muted">
                             {ko
-                                ? "AI 단계에는 공개 주소와 거래 해시를 가린 결과만 전송해요."
+                                ? "AI 단계에는 공개 주소와 트랜잭션 해시를 가린 결과만 전송해요."
                                 : "The AI receives results with public addresses and hashes masked."}
                         </p>
                     )}

@@ -30,8 +30,8 @@ export function Activity() {
             {isError ? (
                 <p role="status">
                     {ko
-                        ? "탐색기 자료를 불러오지 못했습니다. 아래 주소별 조회는 이용할 수 있습니다."
-                        : "Explorer data is unavailable. Account lookup is available below."}
+                        ? "탐색기 자료를 불러오지 못했습니다. 주소별 입출금은 따로 확인할 수 있습니다."
+                        : "Explorer data is unavailable. You can still look up flows for an address."}
                 </p>
             ) : !sample ? (
                 <p role="status">{ko ? "기와 탐색기에서 확인 중…" : "Checking GIWA Explorer…"}</p>
@@ -39,7 +39,7 @@ export function Activity() {
                 <>
                     <p className="brief-help">
                         {ko
-                            ? `GIWA Sepolia 최신 거래 ${sample.sample}건 중 성공한 외부 주소 간 ETH 전송을 집계합니다. 가스비와 내부 전송은 제외합니다.`
+                            ? `GIWA Sepolia 최신 트랜잭션 ${sample.sample}건 중 성공한 외부 주소 간 ETH 전송을 집계합니다. 가스비와 내부 전송은 제외합니다.`
                             : `Successful ETH transfers between distinct addresses in the latest ${sample.sample} GIWA Sepolia transactions. Excludes gas and internal transfers.`}
                     </p>
                     <dl className="mk-stats">

@@ -5,7 +5,7 @@ const issues: Record<Failure | string, [string, string]> = {
     redirect: ["이 주소는 이동을 요청해요. 브라우저에서 최종 주소를 복사해 주세요.", "Use the final HTTPS address after the redirect."],
     fetch: ["페이지를 읽지 못했어요. 주소와 접속 상태를 확인하세요.", "Couldn’t read this page. Check the URL and availability."],
     size: ["자료가 너무 커요. 더 작은 페이지나 12MB 이하의 파일을 사용하세요.", "Use a smaller page or a file up to 12 MB."],
-    unsupported: ["이 형식은 읽을 수 없어요. 정적 HTML, 텍스트 또는 JSON을 선택하세요.", "Use a static HTML, text or JSON page."],
+    unsupported: ["이 형식은 읽을 수 없어요. 정적 HTML, 마크다운, 텍스트 또는 JSON을 선택하세요.", "Use a static HTML, Markdown, text or JSON page."],
     empty: [
         "읽을 수 있는 내용이 없어요. 검색어를 줄이거나 원문을 직접 입력해 보세요.",
         "No readable content. Shorten the keyword or use source text.",
@@ -18,6 +18,7 @@ const issues: Record<Failure | string, [string, string]> = {
         "공개 정식 릴리스를 찾지 못했어요. 저장소 이름을 확인하세요.",
         "No public stable release found. Check the repository name.",
     ],
+    citation:["요약의 출처 번호가 원문 목록과 맞지 않습니다. 요약 단계를 빼고 원문을 확인해 주세요.","The summary has missing or invalid references. Run without the summary to review the original sources."],
     ai_offline: ["AI가 응답하지 않았어요. 잠시 후 다시 실행하세요.", "AI is unavailable. Try again shortly."],
     rate_limited: ["호출 한도에 도달했어요. 잠시 후 다시 시도하세요.", "Usage limit reached. Please try again later."],
     offline: ["결과를 확인할 수 없어요. 연결을 확인하고 다시 시도하세요.", "Couldn’t confirm the result. Check your connection and retry."],
@@ -46,7 +47,8 @@ const issues: Record<Failure | string, [string, string]> = {
     ],
     repository: ["소유자/저장소 형식으로 입력해 주세요.", "Enter an owner/repository pair."],
     address: ["유효한 공개 지갑 주소를 입력하세요.", "Enter a valid public address."],
-    hash: ["0x로 시작하는 거래 해시를 입력하세요.", "Enter a transaction hash starting with 0x."],
+    hash: ["0x로 시작하는 트랜잭션 해시를 입력하세요.", "Enter a transaction hash starting with 0x."],
+    signal_threshold: ["가격 차이는 0 초과 100% 이하, 시간당 펀딩비는 0 초과 0.5% 이하로 입력하세요.", "Choose a positive gap up to 100% and positive hourly funding up to 0.5%."],
     threshold: ["0보다 큰 금액을 소수점 여섯 자리까지 입력하세요.", "Use a positive amount with up to six decimal places."],
     length: [
         "총 16,000자 이내로 줄이거나 PDF 페이지 범위를 좁혀 주세요.",

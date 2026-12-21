@@ -1,15 +1,16 @@
 import {Bell, CalendarClock, Check, Plus, X} from "lucide-react";
-import {useMemo, useRef, useState, type ReactNode} from "react";
+import {ZoneSelect} from "./ZoneSelect";
+import {useRef, useState, type ReactNode} from "react";
 import {useLocale} from "../../lib/locale";
 import {ERROR_COPY} from "../copy";
 import type {Briefing} from "./api";
-import {dailyReport, localDay} from "./daily";
+import {dailyReport} from "./daily";
 import {Daily} from "./Inbox";
 import {IndexMethod, wonRate} from "./MapaePrices";
 import {useMarketChoice} from "./MarketChoice";
 import {MarketCards, QuoteCells, QuoteHead} from "./presentation";
 import {PriceEvidence} from "./PriceEvidence";
-import {isMapaePeriod, rulePeriod, krwSymbols, MAX_WATCH, parseWatch, symbols, type Coin, type Watch} from "./watch";
+import {isMapaePeriod, rulePeriod, krwSymbols, MAX_WATCH, parseWatch, symbols, validThreshold, type Coin, type Watch} from "./watch";
 
 type Props = {
     data?: Briefing;
@@ -39,10 +40,6 @@ export function WatchEditor({data, initial, pending, next, save, preview, childr
     const market = native ? index : krw ? data?.upbit?.value : data?.market?.value;
     const available = krw ? krwSymbols : symbols;
     const allowKrw = watch.coins.every((s) => krwSymbols.includes(s));
-    const zones = useMemo(
-        () => [...new Set([initial.zone, "Asia/Seoul", "Australia/Brisbane", "UTC", ...Intl.supportedValuesOf("timeZone")])],
-        [initial.zone],
-    );
     const order = coinOrder.filter((coin) => available.includes(coin));
     function update(patch: Partial<Watch>) {
         const draft = {...watch, ...patch};
@@ -193,10 +190,7 @@ export function WatchEditor({data, initial, pending, next, save, preview, childr
                             checked={watch.alerts}
                             disabled={pending || (!alertsEnabled && !watch.alerts)}
                             onChange={(e) => {
-                                if (
-                                    !e.target.checked &&
-                                    !(watch.threshold >= 0.1 && watch.threshold <= 100 && Number.isInteger(10 * watch.threshold))
-                                ) {
+                                if (!e.target.checked && !validThreshold(watch.threshold)) {
                                     setLimit("5");
                                     update({alerts: false, threshold: 5});
                                 } else update({alerts: e.target.checked});
@@ -302,14 +296,7 @@ export function WatchEditor({data, initial, pending, next, save, preview, childr
                                         onChange={(e) => update({time: e.target.value})}
                                     />
                                 </label>
-                                <label>
-                                    {ko ? "시간대" : "Time zone"}
-                                    <select value={watch.zone} disabled={pending} onChange={(e) => update({zone: e.target.value})}>
-                                        {zones.map((zone) => (
-                                            <option key={zone}>{zone}</option>
-                                        ))}
-                                    </select>
-                                </label>
+                                <ZoneSelect zone={watch.zone} disabled={pending} change={zone => update({zone})} />
                                 <label>
                                     {ko ? "추가 이슈" : "Extra headlines"}
                                     <select
@@ -328,7 +315,7 @@ export function WatchEditor({data, initial, pending, next, save, preview, childr
                             {data && valid && (
                                 <details className="brief-preview">
                                     <summary>{ko ? "현재 자료로 미리 보기" : "Preview with current data"}</summary>
-                                    <Daily report={dailyReport(watch, data, localDay(Date.now(), watch.zone))} />
+                                    <Daily report={dailyReport(watch, data, Date.now())} />
                                 </details>
                             )}
                         </>

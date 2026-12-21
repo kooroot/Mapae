@@ -1,4 +1,4 @@
-import {recentTick} from "./tasks/scheduler";
+import {recentTick, deliveriesOnTime} from "./tasks/scheduler";
 import {readMarketData} from "./data-api";
 import type {VenueAccess} from "./briefing/venue-settings";
 import {boundedJson, type Service} from "./service";
@@ -141,7 +141,7 @@ export async function marketplaceApi(request: Request, deps: MarketplaceApiDepen
     const ip = request.headers.get("CF-Connecting-IP") ?? (local ? "127.0.0.1" : null);
     try {
         if (target.name === "health") {
-            const ok = !!deps.db && !!deps.taskKey && await recentTick(deps.db, now);
+            const ok = !!deps.db && !!deps.taskKey && await recentTick(deps.db, now) && await deliveriesOnTime(deps.db, now);
             return json({ok}, ok ? 200 : 503);
         }
         if (!write && (target.name === "shops" || target.name === "shop" || target.name === "briefing" || target.name === "activity")) {
@@ -164,7 +164,7 @@ export async function marketplaceApi(request: Request, deps: MarketplaceApiDepen
         if (target.name === "tools") {
             if (!ip) return error("unavailable",503);
             const {toolsApi} = await import("./tools/api");
-            return await toolsApi(request,deps,await tokenHash(ipBucket(ip)),now);
+            return await toolsApi(request,{...deps,development:local},await tokenHash(ipBucket(ip)),now);
         }
         if (target.name === "agent") {
             if (!ip) return refusal("unavailable", 503);
@@ -203,7 +203,7 @@ export async function marketplaceApi(request: Request, deps: MarketplaceApiDepen
         if (target.name === "agents") {
             if (!ip) return error("unavailable",503);
             const {toolsApi} = await import("./tools/api");
-            return await toolsApi(request,deps,await tokenHash(ipBucket(ip)),now,owner);
+            return await toolsApi(request,{...deps,development:local},await tokenHash(ipBucket(ip)),now,owner);
         }
         if (target.name === "watch") {
             if (!ip) return error("unavailable",503);

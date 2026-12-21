@@ -11,22 +11,27 @@ GIWA, and Mapae pays the gas for account creation, settlement and revocation.
 [![Network: GIWA Sepolia](https://img.shields.io/badge/network-GIWA%20Sepolia-111827)](https://docs.giwa.io/giwa-chain/en/get-started/connect-to-giwa)
 ![x402 v2](https://img.shields.io/badge/x402-v2-635BFF)
 ![ERC-7710](https://img.shields.io/badge/delegation-ERC--7710-3C3C3D)
-![Tests](https://img.shields.io/badge/tests-2912%20TS%20%2B%2079%20Foundry-16A34A)
+![Tests](https://img.shields.io/badge/tests-2956%20TS%20%2B%2079%20Foundry-16A34A)
 
 **Mapae is not a symbol of unlimited authority. It is a proof of where authority
 ends.**
 
 ## Try it
 
-Everything below runs on GIWA Sepolia with a testnet token, testnet USDC(tUSDC).
+Everything below runs on GIWA Sepolia with testnet USDC(tUSDC). The wallet and checkout display the on-chain symbol `mUSDC`.
 
 | | |
 |---|---|
 | [Studio](https://app.mapae.io) | Sign one limit (amount, period, expiry). Mapae deploys your payer account and pays the gas. Open My agents to review spending, limits and activity across grants or start revoking them together. |
 | Claude Desktop extension | From Studio, download `mapae.mcpb` and install it. Then ask Claude: *"마패로 아메리카노 사 줘"* (buy me an americano with Mapae). Setup: [MCP guide](docs/mcp-guide.md). |
 | [Mapae Arcade](https://mapae.io/arcade) | Mapae's own first shop: games where an agent pays the entry fee within the allowance you signed. |
-| [Market](https://marketplace.mapae.io) | Compare products in chat or use eleven free tools including the [crypto briefing](https://marketplace.mapae.io/#briefing) with MAPAE Breadth and KRW estimates. In [Tasks](https://marketplace.mapae.io/#tasks), combine purchases under one budget and run once, hourly, daily or weekly. |
-| [Tools](https://marketplace.mapae.io/#tools) | Explore 32 tasks for web monitoring, research, documents, developers, GIWA and writing. Combine [templates](https://marketplace.mapae.io/#tools/templates) and manage schedules, reports and sharing in [My agents](https://marketplace.mapae.io/#tools/agents). |
+| [Market](https://marketplace.mapae.io) | Compare products in chat or explore seven official agents and eleven free utilities including the [crypto briefing](https://marketplace.mapae.io/#briefing) with MAPAE Breadth and KRW estimates. In [Tasks](https://marketplace.mapae.io/#tasks), combine purchases under one budget and run once, hourly, daily or weekly. |
+| [Tools](https://marketplace.mapae.io/#tools) | Explore 35 tasks for web monitoring, research, documents, developers, GIWA and writing. Combine [templates](https://marketplace.mapae.io/#tools/templates) and manage schedules, reports and sharing in [My agents](https://marketplace.mapae.io/#tools/agents). |
+| [Official agents](docs/marketplace-priorities.ko.md) | Find Morning Brief, Whale Watch, Market Radar, GIWA Explorer, Wallet Analyst, Release Watch and Research Agent in the market. Review inputs before starting a run or setting up a schedule. |
+| [GIWA Explorer](https://marketplace.mapae.io/#briefing/explorer) | Inspect the weekly share of L1 records, check node releases and notices, or look up a testnet address to compare transfers by period and counterparty. |
+| [My dashboard](https://marketplace.mapae.io/#briefing/inbox) | Edit watchlists and alerts, pause or resume agents and read their latest results. See direct and scheduled spending over 30 days. |
+| [GIWA Daily](https://marketplace.mapae.io/#briefing/daily) | Compare two weeks of testnet transactions, L1 data records, daily active addresses and x402 payments verified by MAPAE. The chart uses average daily senders for weekly address comparisons. No wallet needed. Type “Daily ETH briefing at 8:30 pm” to fill in delivery settings. Only saving them starts inbox delivery. |
+| [Market Radar](https://marketplace.mapae.io/#briefing/radar) | Scan 20 coins for large moves or opposing 1h and 24h returns. Select a bell to review the threshold and the coins it covers before saving a shared alert. Compare 24h spot returns across sources and set alerts for the BTC and ETH perpetual premium and hourly funding. |
 | [Watchlist](https://marketplace.mapae.io/#briefing/watch) | Follow up to 8 of 20 coins, set price alerts and receive a daily briefing in your [inbox](https://marketplace.mapae.io/#briefing/inbox). View [GIWA flows](https://marketplace.mapae.io/#briefing/flows) without a wallet. |
 | [Seller center](https://marketplace.mapae.io/#sell) | Open a shop, add query fields to an `@mapae/seller` API and check settlement and repeat buyers. Use a passkey to revisit sales and task results. |
 | [Developer tools](https://marketplace.mapae.io/#developers) | Test HTTP 402 offers and manifests without signing. Use [Python](https://marketplace.mapae.io/sdk/mapae.py) or [JavaScript](https://marketplace.mapae.io/sdk/mapae.mjs) to check listings and share a checkout link. |
@@ -134,7 +139,7 @@ logging, storage, dependency-advisory and test-count checks, every TypeScript
 suite, the web and docs builds, and the Foundry suite. GitHub Actions runs it on
 every pull request and push to `main`.
 
-- Regression suite: **2912 TypeScript tests (1771 core packages and services + 51 MCP + 1055 web + 35 docs)
+- Regression suite: **2956 TypeScript tests (1772 core packages and services + 51 MCP + 1098 web + 35 docs)
   + 79 Foundry tests**, checked against the suites by `check:counts`.
 
 For release checks, install Chromium once and run the following from the root.

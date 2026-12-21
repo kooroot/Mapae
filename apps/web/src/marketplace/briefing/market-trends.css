@@ -161,3 +161,20 @@ button.brief-trend-head{cursor:pointer;touch-action:manipulation}
     :is(.brief-rankings,.brief-periods),.brief-breadth{font-size:11px}
     .brief-trend-action{font-size:12px}
 }
+
+.brief .brief-follow {min-height:36px;min-width:32px;justify-content:center;border-radius:6px;gap:5px;color:var(--ink);font-weight:610}
+.brief .brief-follow svg {color:var(--brief-text)}
+.brief .brief-follow:is(:hover,:focus-visible) svg {color:var(--red-ink);fill:var(--red-ink)}
+.brief .brief-rank-pair {display:flex;justify-content:space-between;gap:2px 5px;align-items:center;flex-wrap:wrap;min-height:44px}
+.brief .brief-rank-pair a {min-height:34px;white-space:nowrap}
+.brief .brief-rank-pair a[target] {gap:3px}
+.brief .brief-rank-pair a[target] svg {color:var(--brief-text)}
+.brief .brief-label .brief-follow {margin:-5px 0 -5px auto}
+@container (max-width:760px) {
+    .brief .brief-rank-pair {flex-direction:column;align-items:stretch;justify-content:center;gap:0;padding:3px 0}
+    .brief .brief-rank-pair a {justify-content:end;min-height:31px;gap:3px}
+    .brief .brief-rank-pair a svg {width:12px;height:12px}
+}
+@container (max-width:420px) {
+    .brief .brief-rank-pair a[target] svg {display:none}
+}

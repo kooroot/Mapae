@@ -1,4 +1,4 @@
-import {assets, majors, type Major, type Observation} from "./venues";
+import {assets, majors, type Major, type Observation, type VenueResult} from "./venues";
 import type {MapaeIndex} from "./mapae-index";
 import type {Venue} from "./venue-settings";
 import {MAX_TIME_GAP, type Coin} from "./watch";
@@ -19,21 +19,30 @@ function movement(sample: Observation, coin: Coin) {
 
 type Reference = Pick<MapaeIndex, "at" | "coins" | "delayed" | "breadth">;
 
-// Compare only the intersection. USDT pairs, derivatives and a UTC daily open do not supply USD returns.
-function agreement(feeds: Observation[], reference?: Reference | null) {
-    if (feeds.length < 2) return null;
-    const mixed: Coin[] = [];
-    const differences: {symbol: Coin; mapae: number; spot: number}[] = [];
-    const rows = assets.flatMap((symbol) => {
+// A USD source can be displayed alongside a USDT quote. Only multiple aligned USD
+// observations can establish a median, vote on direction, or contribute to rankings.
+function dailyReturns(feeds: Observation[], binance?: Observation) {
+    return assets.flatMap((symbol) => {
         const quotes = feeds.flatMap(({venue, coins}) => {
             const q = coins[symbol];
             return q?.day == null ? [] : [{venue, at: q.at, day: q.day}];
         });
         const times = quotes.map((row) => row.at);
-        if (quotes.length !== feeds.length || !aligned(times)) return [];
-        const evidence = quotes.map(({venue, day}) => ({venue, day: round(day)}));
+        if (!quotes.length || quotes.length !== feeds.length) return [];
+        const b = binance?.coins[symbol];
+        const usdt = b?.day != null && aligned([...times, b.at]) ? round(b.day) : null;
+        const value = aligned(times) ? round(median(quotes.map((row) => row.day))) : null;
+        if (value === null && usdt === null) return [];
+        return [{symbol, value, usdt, evidence: quotes.map(({venue, day}) => ({venue, day: round(day)}))}];
+    });
+}
+
+function agreement(feeds: Observation[], matrix: ReturnType<typeof dailyReturns>, reference?: Reference | null) {
+    const mixed: Coin[] = [];
+    const differences: {symbol: Coin; mapae: number; spot: number}[] = [];
+    const rows = matrix.flatMap(({symbol, value, evidence}) => {
+        if (value === null) return [];
         if (new Set(evidence.map((row) => Math.sign(row.day))).size > 1) mixed.push(symbol);
-        const value = round(median(quotes.map((row) => row.day)));
         // Compare the two published 24h readings without giving the reference index a spot vote.
         const mapae = reference?.coins[symbol]?.day;
         if (
@@ -41,7 +50,7 @@ function agreement(feeds: Observation[], reference?: Reference | null) {
             !reference.delayed &&
             mapae != null &&
             Math.sign(mapae) !== Math.sign(value) &&
-            aligned([...times, reference.at])
+            aligned([...feeds.map((s) => s.coins[symbol]!.at), reference.at])
         ) {
             differences.push({symbol, mapae, spot: value});
         }
@@ -83,10 +92,13 @@ function spot(coin: Major, returns: Observation[], markets: Observation[]) {
         .sort((a, b) => a.usd - b.usd);
     const low = prices.at(0),
         high = prices.at(-1);
+    const grouped = aligned(prices.map((q) => q.at));
     return {
+        prices,
+        median: grouped ? median(prices.map((q) => q.usd)) : null,
         day: aligned(days.map((q) => q.at)) ? round(median(days.map((q) => q.day))) : null,
         range:
-            low && high && aligned(prices.map((q) => q.at))
+            low && high && grouped
                 ? {
                       gap: (100 * (high.usd - low.usd)) / low.usd,
                       low: low.venue,
@@ -97,11 +109,13 @@ function spot(coin: Major, returns: Observation[], markets: Observation[]) {
     };
 }
 
-export function compareMarkets(enabled: Venue[], samples: (Observation | null)[], reference?: Reference | null) {
-    const active = samples.filter((s): s is Observation => !!s);
+export function compareMarkets(enabled: Venue[], samples: VenueResult[], reference?: Reference | null) {
+    const active = samples.filter((s): s is Observation => !!s && "coins" in s);
     const dollars = active.filter((s) => s.venue !== "binance" && s.venue !== "hyperliquid");
     const returns = dollars.filter((s) => s.venue !== "kraken");
     const dex = active.find((s) => s.venue === "hyperliquid");
+    const binance = active.find((s) => s.venue === "binance");
+    const matrix = dailyReturns(returns, binance);
     const changes = active
         .filter((s) => s.venue !== "kraken" && s.venue !== "hyperliquid")
         .map((sample) => {
@@ -116,15 +130,30 @@ export function compareMarkets(enabled: Venue[], samples: (Observation | null)[]
         });
     return {
         checked: active.length ? Math.min(...active.map((s) => s.checked)) : null,
-        unavailable: enabled.filter((venue) => !active.some((s) => s.venue === venue)),
+        unavailable: enabled
+            .filter((venue) => !active.some((s) => s.venue === venue))
+            .map((venue) => ({venue, limited: samples.some((s) => s?.venue === venue && "limited" in s)})),
         sources: active.map((s) => s.venue),
         changes,
-        agreement: agreement(returns, reference),
+        matrix,
+        agreement: agreement(returns, matrix, reference),
         btc: spot("BTC", returns, dollars),
         eth: spot("ETH", returns, dollars),
         perps: majors.flatMap((coin) => {
-            const p = dex?.coins[coin]?.perp;
-            return p ? [{coin, funding: p.funding, interest: p.interest, basis: p.basis}] : [];
+            const quote = dex?.coins[coin];
+            if (!quote?.perp) return [];
+            const spot = binance?.coins[coin];
+            const {mark} = quote.perp;
+            // The mark and spot pair share a quote currency. Never substitute a USD price or an oracle.
+            const pair =
+                spot?.usdt && mark > 0 && aligned([quote.at, spot.at])
+                    ? {
+                          at: spot.at,
+                          price: spot.usdt,
+                          premium: (100 * (mark - spot.usdt)) / spot.usdt,
+                      }
+                    : null;
+            return [{coin, at: quote.at, ...quote.perp, pair}];
         }),
     };
 }

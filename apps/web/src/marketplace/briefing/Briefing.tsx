@@ -1,12 +1,16 @@
+import {MOCK_USDC} from "@mapae/shared";
 import {copy} from "./labels";
 import {useQuery} from "@tanstack/react-query";
-import {ArrowLeft, ArrowUpRight, ChevronDown, Languages, RefreshCw, Star} from "lucide-react";
+import {ArrowDown, ArrowLeft, ArrowUpRight, ChevronDown, Languages, RefreshCw, Star} from "lucide-react";
 import {useState} from "react";
 import {useLocale} from "../../lib/locale";
 import {NetworkReport} from "../NetworkReport";
 import {Activity} from "./NativeActivity";
+import {Today} from "./Today";
+import {MarketRadar} from "./MarketRadar";
+import type {DailyRequest} from "./daily-request";
 import {Personal} from "./Personal";
-import {krwSymbols, viewLink, type BriefView} from "./watch";
+import {krwSymbols, viewLink, type Coin, type BriefView} from "./watch";
 import {askAgent} from "../agent";
 import {marketRequest} from "../client";
 import type {Briefing} from "./api";
@@ -15,6 +19,8 @@ import "./briefing.css";
 
 import {IndexMethod, wonRate} from "./MapaePrices";
 import {MarketComparison} from "./MarketComparison";
+import type {Configure} from "../AgentDesk";
+import {GiwaExplorer} from "./GiwaExplorer";
 import {Giwa, Prices} from "./MarketSummary";
 import {UpbitTrends} from "./UpbitTrends";
 import {showKrw, useMarketChoice} from "./MarketChoice";
@@ -267,17 +273,23 @@ function LoadingPrices({label}: {label: string}) {
     );
 }
 
-export function BriefingPage({section}: {section: BriefView}) {
+export function BriefingPage({section, request, coin, configure}: {section: BriefView; request?: DailyRequest; coin?: Coin; configure: Configure}) {
     const ko = useLocale().locale === "ko";
     const {preferKrw, choose} = useMarketChoice();
     const overview = section === "overview";
-    const showQuotes = overview || section === "watch";
+    const daily = section === "daily";
+    const radar = section === "radar";
+    const explorer = section === "explorer";
+    const showQuotes = section !== "flows";
     const {data, isError, isStale, isFetching, refetch, t} = useBriefing(showQuotes);
     const title = {
         overview: t.title,
+        daily: ko ? "오늘의 GIWA" : "GIWA Daily",
+        explorer: ko ? "GIWA 탐색기" : "GIWA Explorer",
+        radar: ko ? "마켓 레이더" : "Market Radar",
         watch: ko ? "관심 코인" : "Watchlist",
         flows: ko ? "자금 흐름" : "Fund flows",
-        inbox: ko ? "알림함" : "Inbox",
+        inbox: ko ? "내 대시보드" : "My dashboard",
     };
     return (
         <section aria-labelledby="brief-title" className="brief brief-page" data-section={section}>
@@ -300,25 +312,34 @@ export function BriefingPage({section}: {section: BriefView}) {
                         <RefreshCw className={isFetching ? "mapae-spinner" : ""} size={17} aria-hidden="true" />
                     </button>
                 )}
-                {(overview || section === "inbox") && (
-                    <a className="brief-watch-link" href={viewLink("watch")}>
+                {daily && data && (
+                    <button className="brief-watch-link today-jump" type="button" onClick={() => {
+                        const target = document.getElementById("today-delivery-title");
+                        target?.focus({preventScroll:true});
+                        target?.scrollIntoView({block:"start"});
+                    }}>
+                        {ko ? "매일 받기" : "Subscribe"} <ArrowDown size={15} aria-hidden="true" />
+                    </button>
+                )}
+                {(overview || radar || section === "inbox") && (
+                    <a className="brief-watch-link" href={viewLink("watch")} aria-label={title.watch} title={title.watch}>
                         <Star size={16} aria-hidden="true" />
                         {title.watch}
                     </a>
                 )}
             </div>
-            {section === "watch" && (isError || isStale) && <p role="status">{data ? t.stale : t.missing}</p>}
+            {(section === "watch" || section === "inbox") && (isError || isStale) && <p role="status">{data ? t.stale : t.missing}</p>}
             {section === "flows" ? (
                 <div className="brief-flows">
                     <Activity />
-                    <h2>{ko ? "주소별 tUSDC 입출금" : "tUSDC transfers by address"}</h2>
+                    <h2>{ko ? `주소별 ${MOCK_USDC.symbol} 입출금` : `${MOCK_USDC.symbol} transfers by address`}</h2>
                     <NetworkReport name="flows" />
                 </div>
-            ) : section !== "overview" ? (
-                section === "watch" && !data && isFetching ? (
+            ) : section === "inbox" || section === "watch" ? (
+                !data && isFetching ? (
                     <p role="status">{t.loading}</p>
                 ) : (
-                    <Personal key={section} section={section} data={data} />
+                    <Personal key={section + (coin ?? "")} section={section} data={data} coin={coin} />
                 )
             ) : !data ? (
                 isError ? (
@@ -331,6 +352,15 @@ export function BriefingPage({section}: {section: BriefView}) {
                 ) : (
                     <LoadingPrices label={t.loading} />
                 )
+            ) : explorer ? (
+                <GiwaExplorer data={data} stale={isStale || isError} configure={configure} />
+            ) : radar ? (
+                <MarketRadar data={data} stale={isStale || isError} />
+            ) : daily ? (
+                <>
+                    {(isStale || isError) && <p role="status">{t.stale}</p>}
+                    <Today data={data} request={request} stale={isStale || isError} />
+                </>
             ) : (
                 <>
                     {(isStale || isError) && <p role="status">{t.stale}</p>}
