@@ -13,6 +13,7 @@
     "./errors": "./src/errors.ts",
     "./net": "./src/net.ts",
     "./marketplace": "./src/marketplace.ts",
+    "./briefing": "./src/briefing.ts",
     "./metrics/dap": "./src/metrics/dap.ts",
     "./ops-ingest": "./src/ops-ingest.ts"
   },

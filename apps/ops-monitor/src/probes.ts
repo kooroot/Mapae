@@ -10,6 +10,8 @@ import {isReleaseCheckShop} from "../../../packages/shared/src/marketplace";
 import {MOCK_USDC} from "../../../packages/shared/src/token";
 import {GIWA_SEPOLIA_CAIP2} from "../../../packages/shared/src/chain";
 import {parseFaucetStatus} from "../../../packages/delegation/src/faucet-policy";
+import {BRIEFING, type Observation} from "./alerts";
+import {briefingChecks} from "./briefing";
 
 export type ProbeKind = "briefing" | "health" | "shops" | "profile" | "ticket" | "faucet" | "page" | "robots" | "sitemap";
 interface ProbeTarget {name: string; url: string; kind: ProbeKind; marker?: string}
@@ -29,7 +31,7 @@ export const PROBE_TARGETS: readonly ProbeTarget[] = [
     {name: "studio", url: "https://app.mapae.io/ko", kind: "page", marker: "studio-shell"},
     {name: "marketplace", url: "https://marketplace.mapae.io/ko", kind: "page", marker: "mkt-workspace"},
     {name: "market-scheduler", url: "https://marketplace.mapae.io/api/marketplace/health", kind: "health"},
-    {name: "market-briefing", url: "https://marketplace.mapae.io/api/marketplace/briefing", kind: "briefing"},
+    {name: BRIEFING, url: "https://marketplace.mapae.io/api/marketplace/briefing", kind: "briefing"},
     {name: "public-shops", url: "https://marketplace.mapae.io/api/marketplace/shops", kind: "shops"},
     // The web directory filters fixtures itself, so it cannot verify the seller's own list.
     {name: "seller-shops", url: "https://seller.mapae.io/marketplace/shops", kind: "shops"},
@@ -49,9 +51,7 @@ export type MetricsKeys = Record<(typeof METRICS_SERVICES)[number], string>;
 /** Narrower than `typeof fetch`, so a test double does not have to fake Bun's extras. */
 export type Fetcher = (url: string, init?: RequestInit) => Promise<Response>;
 
-export interface ProbeCheck {
-    name: string;
-    ok: boolean;
+export interface ProbeCheck extends Observation {
     status: number;
     ms: number;
 }
@@ -61,7 +61,7 @@ const TIMEOUT_MS = 15_000;
 const isRecord = (value: unknown): value is Record<string, unknown> =>
     !!value && typeof value === "object" && !Array.isArray(value);
 
-export function validProbe(kind: ProbeKind, response: Response, value: unknown, target?: ProbeTarget): boolean {
+export function validProbe(kind: Exclude<ProbeKind, "briefing">, response: Response, value: unknown, target?: ProbeTarget): boolean {
     if (kind === "page" || kind === "robots" || kind === "sitemap") {
         if (response.status !== 200 || typeof value !== "string" || !target) return false;
         if (kind === "page") {
@@ -86,45 +86,12 @@ export function validProbe(kind: ProbeKind, response: Response, value: unknown, 
     // The profile endpoint must refuse an anonymous caller; a 200 here means private data is public.
     if (kind === "profile") return response.status === 401 && isRecord(value) && JSON.stringify(value.error) === '{"code":"login_required"}';
     if (!isRecord(value)) return false;
-    if (kind === "briefing") return response.status === 200 && briefingHealthy(value, Date.now());
     if (kind === "shops") return response.status === 200 && Array.isArray(value.shops) && value.shops.length > 0
         && value.shops.every(shop => isRecord(shop) && typeof shop.slug === "string" && !!shop.slug && !isReleaseCheckShop(shop.slug));
     if (kind === "health") return response.status === 200 && value.ok === true;
     if (response.status !== 402 || !Array.isArray(value.accepts)) return false;
     return value.accepts.some(v => isRecord(v) && v.network === GIWA_SEPOLIA_CAIP2 && v.amount === "1000000"
         && typeof v.asset === "string" && v.asset.toLowerCase() === MOCK_USDC.address.toLowerCase());
-}
-
-/** Check the deployed MAPAE + Hyperliquid feed, including valid zero scores and zero funding. */
-export function briefingHealthy(value: Record<string, unknown>, now: number): boolean {
-    const minute = 60_000, day = 1440 * minute;
-    const fresh = (at: unknown, minutes: number) =>
-        typeof at === "number" && at >= now - minutes * minute && at <= now + minute;
-    const {mapae, comparison, giwaWeek, status} = value;
-    if (!isRecord(mapae) || !fresh(mapae.at, 15) || !isRecord(mapae.coins)
-        || !isRecord(mapae.breadth) || !Number.isFinite(mapae.breadth.score)) return false;
-    if (!isRecord(comparison) || !fresh(comparison.checked, 15) || !Array.isArray(comparison.sources)
-        || !comparison.sources.includes("hyperliquid") || !Array.isArray(comparison.unavailable)
-        || comparison.unavailable.length || !Array.isArray(comparison.perps)) return false;
-    for (const symbol of ["BTC", "ETH"]) {
-        const price = mapae.coins[symbol];
-        const perp: unknown = comparison.perps.find((v: unknown) => isRecord(v) && v.coin === symbol);
-        if (!isRecord(price) || typeof price.usd !== "number" || !Number.isFinite(price.usd) || price.usd <= 0
-            || !fresh(price.at, 21) || !Number.isFinite(price.day) || !isRecord(perp)
-            || !Number.isFinite(perp.funding) || !Number.isFinite(perp.interest) || !Number.isFinite(perp.basis)) return false;
-    }
-    if (!isRecord(status) || !fresh(status.checked, 10) || !isRecord(status.value) || !status.value.network) return false;
-    // Blockscout closes yesterday's bucket after 00:00 UTC. Do not page during the first hour.
-    const closing = now % day < 60 * minute;
-    if (closing && giwaWeek === null) return true;
-    if (!isRecord(giwaWeek) || !fresh(giwaWeek.checked, 70) || !isRecord(giwaWeek.value)) return false;
-    const {days} = giwaWeek.value;
-    return Array.isArray(days) && days.length === 14 && days.every((d: unknown, i) =>
-        isRecord(d) && d.day === new Date(now - (14 - i) * day).toISOString().slice(0, 10)
-        && count(d.payments)
-        && (count(d.count) || (closing && d.count === null))
-        && (count(d.system) && count(d.count) && d.system <= d.count || (closing && d.system === null))
-        && (count(d.active) && (!count(d.count) || d.active <= d.count) || (closing && d.active === null)));
 }
 
 const DECIMAL = /^\d{1,78}$/;
@@ -155,36 +122,42 @@ export function metricsHealthy(service: (typeof METRICS_SERVICES)[number], value
 const fetchProbe = (fetcher: Fetcher, url: string, init: RequestInit = {}) =>
     fetcher(url, {...init, redirect: "manual", signal: AbortSignal.timeout(TIMEOUT_MS)});
 
-async function judge(name: string, response: Response, start: number, decide: () => Promise<boolean>): Promise<ProbeCheck> {
-    const ok = response.status >= 300 && response.status < 400 ? (await response.body?.cancel(), false) : await decide();
-    return {name, ok, status: response.status, ms: Date.now() - start};
+function measure(observation: Observation, status: number, start: number): ProbeCheck {
+    const detail = observation.ok ? undefined : observation.detail
+        ?? (status === 0 ? "unreachable or timed out" : status === 200 ? "invalid response body" : `HTTP ${status}`);
+    return {...observation, detail, status, ms: Date.now() - start};
 }
 
-export async function runProbes(fetcher: Fetcher, metricsKeys?: MetricsKeys, targets = PROBE_TARGETS): Promise<ProbeCheck[]> {
-    const publicChecks = targets.map(async (target): Promise<ProbeCheck> => {
+export async function runProbes(fetcher: Fetcher, metricsKeys?: MetricsKeys, targets = PROBE_TARGETS, clock = Date.now): Promise<ProbeCheck[]> {
+    const publicChecks = targets.map(async (target): Promise<ProbeCheck[]> => {
         const {name, url, kind} = target;
         const start = Date.now();
         try {
             const response = await fetchProbe(fetcher, url);
-            return await judge(name, response, start, async () => {
-                // A non-JSON body (a proxy's HTML 503) fails the probe but keeps its status for the alert.
-                const value: unknown = kind === "page" || kind === "robots" || kind === "sitemap"
-                    ? await response.text() : await response.json().catch(() => null);
-                return validProbe(kind, response, value, target);
-            });
+            const {status} = response;
+            if ((status >= 300 && status < 400) || (kind === "briefing" && status !== 200)) {
+                await response.body?.cancel();
+                return [measure({name, ok: false}, status, start)];
+            }
+            const value: unknown = kind === "page" || kind === "robots" || kind === "sitemap"
+                ? await response.text() : await response.json().catch(() => null);
+            if (kind === "briefing") return briefingChecks(value, clock()).map(item => measure(item, status, start));
+            return [measure({name, ok: validProbe(kind, response, value, target)}, status, start)];
         } catch {
-            return {name, ok: false, status: 0, ms: Date.now() - start};
+            return [measure({name, ok: false}, 0, start)];
         }
     });
     const metricsChecks = metricsKeys ? METRICS_SERVICES.map(async (service): Promise<ProbeCheck> => {
         const name = `${service}-metrics`, start = Date.now();
         try {
             const response = await fetchProbe(fetcher, `https://${service}.mapae.io/metrics`, {headers: {Authorization: `Bearer ${metricsKeys[service]}`}});
-            return await judge(name, response, start, async () => response.ok ? metricsHealthy(service, await response.json().catch(() => null)) : (await response.body?.cancel(), false));
+            if (!response.ok) await response.body?.cancel();
+            const ok = response.ok && metricsHealthy(service, await response.json().catch(() => null));
+            return measure({name, ok}, response.status, start);
         } catch {
             // Secrets and upstream response details are never surfaced.
-            return {name, ok: false, status: 0, ms: Date.now() - start};
+            return measure({name, ok: false}, 0, start);
         }
     }) : [];
-    return Promise.all([...publicChecks, ...metricsChecks]);
+    return (await Promise.all([...publicChecks, ...metricsChecks])).flat();
 }

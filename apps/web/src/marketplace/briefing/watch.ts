@@ -25,8 +25,7 @@ export const COINS = {
 export const UPBIT_SOURCE = "Upbit";
 export const MAPAE_SOURCE = "MAPAE";
 export const MARKET_SOURCE = "CoinMarketCap";
-export const MAPAE_INTERVAL = 5 * 60_000;
-export const QUOTE_TTL = 15 * 60_000;
+export {MAPAE_INTERVAL, QUOTE_TTL} from "@mapae/shared/briefing";
 export const MAX_TIME_GAP = 5 * 60_000;
 export const MAX_PRICE_GAP = 1; // percent of the CMC quote
 export type Coin = keyof typeof COINS;

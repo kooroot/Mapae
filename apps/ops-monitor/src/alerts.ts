@@ -29,6 +29,19 @@ export interface Observation {
     detail?: string;
 }
 
+// Each component has its own binary incident and recovery clock in alert_state.
+// A total failure of the endpoint never closes a component we could not observe.
+export const BRIEFING = "market-briefing";
+export function checkLevel(check: Observation) {
+    if (check.ok) return "OK";
+    return check.name.startsWith(BRIEFING + "/") ? "WARN" : "FAIL";
+}
+
+export function overallLevel(checks: Observation[]) {
+    const levels = checks.map(checkLevel);
+    return levels.includes("FAIL") ? "FAIL" : levels.includes("WARN") ? "WARN" : "OK";
+}
+
 export interface Transition {
     row: AlertRow;
     /** Null when nothing changed that anyone needs to hear about. */
@@ -53,8 +66,6 @@ export function transition(previous: AlertRow | null, observed: Observation, now
     return {row: previous, event: null};
 }
 
-const LABEL: Record<AlertEvent, string> = {failed: "FAIL", still_failing: "STILL FAILING", recovered: "RECOVERED"};
-
 function duration(ms: number): string {
     const minutes = Math.max(0, Math.round(ms / 60_000));
     return minutes < 120 ? `${minutes}m` : `${Math.floor(minutes / 60)}h${minutes % 60 ? `${minutes % 60}m` : ""}`;
@@ -67,7 +78,9 @@ export function alertMessage(transitions: Transition[], previous: Map<string, Al
         const before = previous.get(row.name);
         const age = event === "still_failing" ? ` for ${duration(now - row.since)}`
             : event === "recovered" && before ? ` after ${duration(now - before.since)}` : "";
-        return [`${LABEL[event]} ${row.name}${age}${detail ? ` — ${detail}` : ""}`];
+        const level = checkLevel(row);
+        const label = event === "recovered" ? "RECOVERED" : event === "still_failing" && level === "FAIL" ? "STILL FAILING" : level;
+        return [`${label} ${row.name}${age}${detail ? ` — ${detail}` : ""}`];
     });
     return lines.length ? `[mapae ops]\n${lines.join("\n")}` : null;
 }

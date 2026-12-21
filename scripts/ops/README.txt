@@ -24,6 +24,9 @@ verify the serving runtime and disk space.
 
 PUBLIC CHECK (may run on another existing computer, independently of the server)
   bun scripts/ops/check.ts
+The JSON level is OK, WARN or FAIL. A partial briefing emits WARN with the
+affected component and reason. A warning alone leaves the command successful.
+FAIL takes priority and exits 1. The briefing checks share one HTTP response.
 Exit 1 means an unhealthy/missing dependency, incorrect token quote, exposed
 profile, a faucet tab turned off (ETH off usually means the faucet wallet fell
 below its floor), or local disk below 10%/5 GiB. Local disk means the machine

@@ -5,6 +5,9 @@ import {join} from "node:path";
 import {tmpdir} from "node:os";
 import {backup, restoreDrill} from "./backup";
 import {validProbe} from "../../apps/ops-monitor/src/probes";
+import {healthyBriefing, healthyResponse} from "../../apps/ops-monitor/src/probe-fixture";
+import {overallLevel} from "../../apps/ops-monitor/src/alerts";
+import {check} from "./check";
 import {reconcile} from "./reconcile";
 import {openStore} from "../../packages/store/src/index";
 
@@ -41,6 +44,24 @@ test("HTTP 200 with unhealthy body is never green; profile data must remain priv
     expect(validProbe("profile", Response.json({}), {characters: []})).toBe(false);
     expect(validProbe("profile", Response.json({}, {status: 401}), {error: {code: "login_required"}})).toBe(true);
 });
+test("the CLI reports a source warning separately while retaining unrelated hard failures", async () => {
+    const result = await check(async url => {
+        if (!url.endsWith("/marketplace/briefing")) return healthyResponse(url);
+        return Response.json({...healthyBriefing(Date.now()), comparison: {
+            checked: null, sources: [], perps: [], unavailable: [{venue: "hyperliquid", limited: true}],
+        }});
+    });
+    expect(result.checks.find(c => c.name === "market-briefing")?.level).toBe("OK");
+    const provider = result.checks.find(c => c.name === "market-briefing/Hyperliquid");
+    expect(provider?.level).toBe("WARN");
+    expect(provider?.detail).toContain("HTTP 429");
+    expect(overallLevel(result.checks.filter(c => c.name !== "local-disk"))).toBe("WARN");
+    const disk = result.checks.find(c => c.name === "local-disk");
+    if (!disk) throw new Error("missing local disk check");
+    expect(result.ok).toBe(disk.ok);
+    expect(result.level).toBe(disk.ok ? "WARN" : "FAIL");
+});
+
 test("the faucet is green only while both tabs are on and the status is the contract", () => {
     const status = (musdc: boolean, eth: boolean) => ({
         musdc: {enabled: musdc, targetBase: "1000000000", windowMs: 86_400_000, missions: ["x_follow_mapae"]},

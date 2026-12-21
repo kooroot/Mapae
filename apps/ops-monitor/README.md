@@ -60,11 +60,38 @@ Only the cron writes `monitor_runs.completed_at`, after processing the results.
 HTTP 200 and `{"ok":true}` from `/health`. Run `schema.sql` before deploying.
 No manual probe sends a payment, opens a session or writes to the seller.
 
+## Marketplace briefing
+
+One request to `/api/marketplace/briefing` supplies the core check and the component
+checks below. A 200 response can contain partial data. The Worker, `/status` and
+`bun scripts/ops/check.ts` use the same assessment.
+
+| Signal | Meaning |
+| --- | --- |
+| `FAIL market-briefing` | Request failed, body is invalid, the MAPAE observation expired, or neither BTC nor ETH has a valid reference price. |
+| `WARN market-briefing/freshness` | A previous five-minute slot is still visible. Scheduled alerts and reports exclude that observation. |
+| `WARN market-briefing/coverage` | A major price, its 24h return or the breadth score is missing or invalid. Zero is a valid score. |
+| `WARN market-briefing/GIWA` or `GIWA-history` | The status feed or the 14 complete UTC days are stale or incomplete. During the first UTC hour an outstanding explorer close cannot clear an open incident. |
+| `WARN market-briefing/Hyperliquid` | The perpetual feed is missing, rate limited, stale or incomplete. Check BTC and ETH separately. Zero funding is valid. |
+| `WARN market-briefing/sources` | The comparison list is absent or malformed. Each configured spot venue has its own check. |
+
+For a rate limit, the message gives the provider, HTTP 429 and the affected feature.
+Check `checked` and `next_at` on `market_brief_venues` before investigating a missed
+refresh. The market Worker shares one observation with the radar and scheduled agents.
+It honours the longer of five minutes and the provider's retry delay.
+
+Both Workers use `packages/shared/src/briefing.ts`. Measure the feed age at the OP
+block (21 minutes for BTC and ETH). Measure the age of that observation against
+the current clock (15 minutes). Individual price alerts keep their own 15-minute
+cutoff. A missing response leaves existing component incidents open. A valid source
+list that removes an optional venue closes its warning with a configuration note.
+
 ## Alerting rules
 
-- Each check has a row in `alert_state`. ok→fail sends at once, a check that stays failing
-  is reminded at most hourly, fail→ok sends once. All transitions from one run go out as
-  one message.
+- Each check has its own row in `alert_state`. An incident sends `WARN` or `FAIL`
+  immediately, a reminder at most hourly and `RECOVERED` once it clears.
+  All transitions from one run go out in one message. A failure takes priority over
+  warnings in the overall status.
 - If Telegram does not accept a message, the transition is not stored, so the next run
   sends it again.
 - Collector heartbeats: `collector-heartbeat-hourly` fails after 2 h without an hourly

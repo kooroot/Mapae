@@ -4,7 +4,7 @@ import {readFileSync} from "node:fs";
 import {REQUIRED_HOURLY_ITEMS} from "@mapae/shared/ops-ingest";
 import type {Env} from "./config";
 import type {Fetcher} from "./probes";
-import {healthyResponse} from "./probe-fixture";
+import {healthyBriefing, healthyResponse} from "./probe-fixture";
 import type {D1Like, D1Statement} from "./store";
 import {snapshotFixture} from "./snapshot-fixture";
 import {handleRequest, runScheduled, type Deps} from "./worker";
@@ -27,7 +27,7 @@ function fakeD1(): {db: Database; d1: D1Like} {
     return {db, d1: {prepare: sql => statement(sql), batch: async items => db.transaction(() => items.map(i => i.run()))()}};
 }
 
-function fixture(options: {down?: string[]; telegramUp?: boolean} = {}) {
+function fixture(options: {down?: string[]; telegramUp?: boolean; briefing?: (now: number) => unknown} = {}) {
     const {db, d1} = fakeD1();
     const sent: string[] = [];
     const modes: (string | undefined)[] = [];
@@ -41,7 +41,8 @@ function fixture(options: {down?: string[]; telegramUp?: boolean} = {}) {
             return Response.json({ok: true});
         }
         if (options.down?.some(d => url.includes(d))) return new Response("", {status: 503});
-        return healthyResponse(url);
+        if (options.briefing && url.endsWith("/marketplace/briefing")) return Response.json(options.briefing(clock.now));
+        return healthyResponse(url, clock.now);
     };
     const env: Env = {DB: d1, ...SECRETS};
     const deps: Deps = {fetch: fetcher, now: () => clock.now};
@@ -248,4 +249,154 @@ test("only a completed cron refreshes /health and a missed interval is reported 
     f.clock.now += 5 * 60_000;
     await f.tick();
     expect(f.sent.at(-1)).toContain("RECOVERED monitor-clock");
+});
+
+const minute = 60_000;
+const limited = (now: number) => ({
+    ...healthyBriefing(now),
+    comparison: {checked: null, sources: [], unavailable: [{venue: "hyperliquid", limited: true}], perps: []},
+});
+const warning = "[mapae ops]\nWARN market-briefing/Hyperliquid — HTTP 429 rate limited, BTC/ETH perpetuals and funding unavailable";
+const requestStatus = {update_id: 1, message: {chat: {id: 42}, text: "/status"}};
+
+test("a temporary venue limit warns, appears in /status without mutating state, and recovers exactly once", async () => {
+    const f = fixture();
+    await f.tick();
+    f.options.briefing = limited;
+    f.clock.now += 5 * minute;
+    await f.tick();
+    expect(f.sent).toEqual([warning]);
+    const rows = () => f.db.query("SELECT name,ok,since,last_notified FROM alert_state WHERE ok=0").all();
+    const failed = rows();
+    expect(failed).toEqual([{name: "market-briefing/Hyperliquid", ok: 0, since: f.clock.now, last_notified: f.clock.now}]);
+    await f.telegram(requestStatus);
+    expect(f.sent[1]).toStartWith("WARN — ");
+    expect(f.sent[1]).toContain("WARN market-briefing/Hyperliquid (HTTP 429 rate limited");
+    expect(f.sent[1]).not.toContain("HTTP 200");
+    expect(f.sent[1]).not.toContain("FAIL ");
+    expect(rows()).toEqual(failed);
+    f.options.briefing = undefined;
+    f.clock.now += 5 * minute;
+    await f.tick();
+    await f.tick();
+    expect(f.sent.slice(2)).toEqual(["[mapae ops]\nRECOVERED market-briefing/Hyperliquid after 5m"]);
+    expect(rows()).toEqual([]);
+});
+
+test("a failed endpoint cannot resolve an existing source warning, even with an unreadable 200", async () => {
+    const f = fixture({briefing: limited});
+    await f.tick();
+    f.clock.now += 5 * minute;
+    f.options.down = ["/api/marketplace/briefing"];
+    await f.tick();
+    expect(f.sent).toEqual([warning, "[mapae ops]\nFAIL market-briefing — HTTP 503"]);
+    await f.telegram(requestStatus);
+    expect(f.sent.at(-1)).toStartWith("DEGRADED");
+    expect(f.sent.at(-1)).toContain("WARN market-briefing/Hyperliquid since");
+    f.clock.now += 5 * minute;
+    f.options.down = [];
+    f.options.briefing = () => ({error: "secret"});
+    await f.tick();
+    expect(f.sent).toHaveLength(3);
+    f.clock.now += 5 * minute;
+    f.options.briefing = limited;
+    await f.tick();
+    expect(f.sent.at(-1)).toBe("[mapae ops]\nRECOVERED market-briefing after 10m");
+    f.clock.now += 5 * minute;
+    f.options.briefing = undefined;
+    await f.tick();
+    expect(f.sent.at(-1)).toBe("[mapae ops]\nRECOVERED market-briefing/Hyperliquid after 20m");
+});
+
+test("independent rate limits share one message and recover independently without a second fetch", async () => {
+    let calls = 0;
+    const f = fixture({briefing: now => {
+        calls++;
+        const data = limited(now);
+        data.comparison.unavailable.push({venue: "coingecko", limited: true});
+        return data;
+    }});
+    await f.tick();
+    expect(calls).toBe(1);
+    expect(f.sent).toHaveLength(1);
+    expect(f.sent[0]).toContain("WARN market-briefing/CoinGecko — HTTP 429");
+    expect(f.sent[0]).toContain("WARN market-briefing/Hyperliquid — HTTP 429");
+    f.options.briefing = now => ({...limited(now), comparison: {
+        ...limited(now).comparison, sources: ["coingecko"], checked: now,
+    }});
+    f.clock.now += 5 * minute;
+    await f.tick();
+    expect(f.sent[1]).toBe("[mapae ops]\nRECOVERED market-briefing/CoinGecko after 5m");
+});
+
+test("failure and warning transitions are retried together on delivery failure, never promoted by a reminder", async () => {
+    const f = fixture({briefing: now => ({...limited(now), mapae: null}), telegramUp: false});
+    await f.tick();
+    expect(f.db.query("SELECT name FROM alert_state WHERE ok=0").all()).toEqual([]);
+    f.options.telegramUp = true;
+    await f.tick();
+    expect(f.sent).toHaveLength(1);
+    expect(f.sent[0]).toContain("FAIL market-briefing — MAPAE reference prices unavailable");
+    expect(f.sent[0]).toContain("WARN market-briefing/Hyperliquid — HTTP 429");
+    for (let i = 0; i < 12; i++) {
+        f.clock.now += 5 * minute;
+        await f.tick();
+    }
+    expect(f.sent).toHaveLength(2);
+    expect(f.sent[1]).toContain("STILL FAILING market-briefing for 60m");
+    expect(f.sent[1]).toContain("WARN market-briefing/Hyperliquid for 60m");
+    expect(f.sent[1]).not.toContain("FAILING market-briefing/Hyperliquid");
+});
+
+test("freshness warnings do not mask a loss of reference prices or recover without a fresh slot", async () => {
+    const f = fixture({briefing: now => {
+        const data = healthyBriefing(now);
+        data.mapae.delayed = true;
+        return data;
+    }});
+    await f.tick();
+    expect(f.sent[0]).toContain("WARN market-briefing/freshness — delayed reference");
+    f.options.briefing = now => ({...healthyBriefing(now), mapae: null});
+    f.clock.now += 5 * minute;
+    await f.tick();
+    expect(f.sent[1]).toBe("[mapae ops]\nFAIL market-briefing — MAPAE reference prices unavailable");
+    f.options.briefing = undefined;
+    f.clock.now += 5 * minute;
+    await f.tick();
+    expect(f.sent[2]).toContain("RECOVERED market-briefing after 5m");
+    expect(f.sent[2]).toContain("RECOVERED market-briefing/freshness after 10m");
+});
+
+test("a missing comparison does not retire a venue, but a valid configuration change closes it explicitly", async () => {
+    const f = fixture({briefing: now => {
+        const data = healthyBriefing(now);
+        return {...data, comparison: {...data.comparison, unavailable: [{venue: "kraken", limited: false}]}};
+    }});
+    await f.tick();
+    expect(f.sent[0]).toContain("WARN market-briefing/Kraken");
+    f.options.briefing = now => ({...healthyBriefing(now), comparison: null});
+    f.clock.now += 5 * minute;
+    await f.tick();
+    expect(f.sent[1]).toContain("WARN market-briefing/sources");
+    expect(f.sent[1]).not.toContain("RECOVERED");
+    f.options.briefing = undefined;
+    f.clock.now += 5 * minute;
+    await f.tick();
+    expect(f.sent[2]).toContain("RECOVERED market-briefing/Kraken after 10m — no longer configured");
+    await f.tick();
+    expect(f.sent).toHaveLength(3);
+});
+
+test("midnight grace neither opens a new incident nor clears an unresolved GIWA history warning", async () => {
+    const f = fixture({briefing: now => ({...healthyBriefing(now), giwaWeek: null})});
+    f.clock.now = Date.parse("2026-12-21T23:55:26Z");
+    await f.tick();
+    expect(f.sent[0]).toContain("WARN market-briefing/GIWA-history");
+    f.clock.now += 5 * minute;
+    await f.tick();
+    expect(f.sent).toHaveLength(1);
+    f.options.briefing = undefined;
+    f.clock.now += 5 * minute;
+    await f.tick();
+    expect(f.sent[1]).toBe("[mapae ops]\nRECOVERED market-briefing/GIWA-history after 10m");
 });

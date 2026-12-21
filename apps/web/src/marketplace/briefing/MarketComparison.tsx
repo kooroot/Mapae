@@ -1,3 +1,4 @@
+import {venueNames as names} from "@mapae/shared/briefing";
 import {ChevronDown} from "lucide-react";
 import {useLocale} from "../../lib/locale";
 import type {Comparison} from "./comparison";
@@ -6,14 +7,6 @@ import {Source, Stamp} from "./source-link";
 import type {Venue} from "./venue-settings";
 import "./comparison.css";
 
-const names = {
-    coinmarketcap: "CoinMarketCap",
-    coingecko: "CoinGecko",
-    bitstamp: "Bitstamp",
-    binance: "Binance",
-    kraken: "Kraken",
-    hyperliquid: "Hyperliquid",
-} satisfies Record<Venue, string>;
 const links = {
     coinmarketcap: "https://coinmarketcap.com/",
     coingecko: "https://www.coingecko.com/en/api",

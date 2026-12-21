@@ -1,5 +1,7 @@
-export const venues = ["coinmarketcap", "coingecko", "bitstamp", "binance", "kraken", "hyperliquid"] as const;
-export type Venue = (typeof venues)[number];
+import {venueNames} from "@mapae/shared/briefing";
+
+export type Venue = keyof typeof venueNames;
+export const venues = Object.keys(venueNames) as Venue[];
 export type VenueAccess = {sources: Venue[]; cmcKey?: string; geckoKey?: string};
 
 export function marketSettings(

@@ -1,3 +1,4 @@
+import {freshAt} from "@mapae/shared/briefing";
 import {z} from "zod";
 import {object} from "../../lib/siwe-session";
 import {boundedJson, type Service} from "../service";
@@ -177,7 +178,7 @@ function endpoint(venue: Venue, access: VenueAccess, local: boolean): {url: stri
 function fresh(coins: Readings, now: number) {
     for (const coin of assets) {
         const q = coins[coin];
-        if (q && (q.at < now - 2 * MAPAE_INTERVAL || q.at > now + 60_000 || (q.day != null && (q.day < -100 || q.day > 100_000))))
+        if (q && (!freshAt(q.at, now, 2 * MAPAE_INTERVAL) || (q.day != null && (q.day < -100 || q.day > 100_000))))
             delete coins[coin];
     }
     return Object.keys(coins).length > 0;
@@ -196,7 +197,7 @@ export async function readVenues(db: MarketDb, fetcher: Service["fetcher"], now:
                 if (
                     r.status !== 200 ||
                     r.headers.get("content-type")?.split(";")[0]?.trim() !== "application/json" ||
-                    (Number.isFinite(served) && (served < now - MAPAE_INTERVAL || served > now + 60_000))
+                    (Number.isFinite(served) && !freshAt(served, now, MAPAE_INTERVAL))
                 ) {
                     await r.body?.cancel();
                     // Share the reason across page loads for the full Retry-After interval.
@@ -206,7 +207,7 @@ export async function readVenues(db: MarketDb, fetcher: Service["fetcher"], now:
                 return fresh(coins, now) ? coins : null;
             }).catch(() => null);
             if (sample?.value === "limited") return {venue, limited: true};
-            if (!sample || sample.checked > now + 60_000 || now - sample.checked > MAPAE_INTERVAL || !fresh(sample.value, now))
+            if (!sample || !freshAt(sample.checked, now, MAPAE_INTERVAL) || !fresh(sample.value, now))
                 return null;
             return {venue, checked: sample.checked, coins: sample.value};
         }),

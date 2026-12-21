@@ -10,10 +10,11 @@
  * and missing heartbeats. It is the only
  * holder of the bot token, so de-duplication and heartbeat judgement happen in one place.
  */
-import {alertMessage, heartbeatObservations, transition, type AlertRow, type Observation} from "./alerts";
+import {alertMessage, checkLevel, heartbeatObservations, overallLevel, transition, type AlertRow, type Observation} from "./alerts";
 import {ConfigError, parseConfig, type Config, type Env} from "./config";
 import {MAX_INGEST_BYTES, REQUIRED_HOURLY_ITEMS, parseDailySnapshot, parseIngest, type DailySnapshot} from "@mapae/shared/ops-ingest";
-import {runProbes, type Fetcher, type ProbeCheck} from "./probes";
+import {runProbes, type Fetcher} from "./probes";
+import {retiredVenues} from "./briefing";
 import {secretEquals, bearerMatches} from "./secret";
 import {addDays, dailyReport, escapeHtml, weekEnding, weeklyReport} from "./report";
 import {lastScheduledRun, recordScheduledRun, latestSnapshot, loadAlerts, loadHeartbeats, recordHeartbeat, recordWeeklyReport, saveAlerts, saveSnapshot, snapshotOn, weeklyReportSent, type D1Like, type StoredSnapshot} from "./store";
@@ -50,18 +51,15 @@ async function applyObservations(db: D1Like, previous: Map<string, AlertRow>, ob
     await saveAlerts(db, transitions.filter(t => t.row !== previous.get(t.row.name) && (delivered || t.event === null)).map(t => t.row));
 }
 
-const probeObservation = (check: ProbeCheck): Observation =>
-    ({name: check.name, ok: check.ok, detail: check.ok ? undefined : check.status ? `HTTP ${check.status}` : "unreachable or timed out"});
-
 // A five-minute cron may miss two ticks. A manual /status never refreshes this clock.
 const onTime = (last: number | null, now: number) => last !== null && last <= now && now - last <= 15 * 60_000;
 
 export async function runScheduled(env: Env, deps: Deps): Promise<void> {
     const config = parseConfig(env);
-    const checks = await runProbes(deps.fetch, config.metricsKeys);
+    const checks = await runProbes(deps.fetch, config.metricsKeys, undefined, deps.now);
     const now = deps.now();
     const [heartbeats, last, previous] = await Promise.all([loadHeartbeats(env.DB), lastScheduledRun(env.DB), loadAlerts(env.DB)]);
-    const observations = [...checks.map(probeObservation), ...heartbeatObservations(heartbeats, now)];
+    const observations = [...checks, ...retiredVenues(checks, previous), ...heartbeatObservations(heartbeats, now)];
     if (last !== null) observations.push({name: "monitor-clock", ok: onTime(last, now), detail: `previous tick ${age(now - last)}`});
     await applyObservations(env.DB, previous, observations, now, notifier(config, deps));
     await recordScheduledRun(env.DB, deps.now());
@@ -118,14 +116,16 @@ function age(ms: number): string {
 }
 
 export async function statusText(env: Env, config: Config, deps: Deps): Promise<string> {
-    const checks = await runProbes(deps.fetch, config.metricsKeys);
+    const checks = await runProbes(deps.fetch, config.metricsKeys, undefined, deps.now);
     const now = deps.now();
     const [alerts, heartbeats, last] = await Promise.all([loadAlerts(env.DB), loadHeartbeats(env.DB), lastScheduledRun(env.DB)]);
-    const failing = [...alerts.values()].filter((row: AlertRow) => !row.ok && !checks.some(c => c.name === row.name));
+    const observed = [...checks, ...retiredVenues(checks, alerts)];
+    const failing = [...alerts.values()].filter(row => !row.ok && !observed.some(c => c.name === row.name));
+    const level = onTime(last, now) ? overallLevel([...checks, ...failing]) : "FAIL";
     const lines = [
-        `${onTime(last, now) && checks.every(c => c.ok) && !failing.length ? "ALL OK" : "DEGRADED"} — ${new Date(now).toISOString()}`,
-        ...checks.map(c => `${c.ok ? "ok  " : "FAIL"} ${c.name}${c.ok ? "" : ` (${probeObservation(c).detail})`} ${c.ms}ms`),
-        ...failing.map(row => `FAIL ${row.name} since ${age(now - row.since)}`),
+        `${level === "FAIL" ? "DEGRADED" : level === "WARN" ? "WARN" : "ALL OK"} — ${new Date(now).toISOString()}`,
+        ...checks.map(c => `${c.ok ? "ok  " : checkLevel(c)} ${c.name}${c.detail ? ` (${c.detail})` : ""} ${c.ms}ms`),
+        ...failing.map(row => `${checkLevel(row)} ${row.name} since ${age(now - row.since)}`),
         `monitor: ${last === null ? "never" : age(now - last)}`,
         `collector: hourly ${heartbeats.has("hourly") ? age(now - heartbeats.get("hourly")!) : "never"}, daily ${heartbeats.has("daily") ? age(now - heartbeats.get("daily")!) : "never"}`,
     ];

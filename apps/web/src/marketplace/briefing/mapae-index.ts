@@ -1,3 +1,4 @@
+import {freshAt, referenceSlot, validFeedTime} from "@mapae/shared/briefing";
 import {z} from "zod";
 import type {MarketDb} from "../passkey-api";
 import {boundedText, type Service} from "../service";
@@ -9,10 +10,6 @@ import {MAPAE_INTERVAL, QUOTE_TTL, symbols, type Coin} from "./watch";
 
 const MINUTE = 60_000;
 const DAY = 1440 * MINUTE;
-const fast = new Set<Coin>(["BTC", "ETH", "SOL", "DOGE", "BNB", "LINK", "AVAX", "AAVE", "UNI"]);
-// A heartbeat starts the next round. Allow one minute for on-chain publication.
-// https://docs.chain.link/data-feeds/overview
-const FAST_MAX_AGE = (20 + 1) * MINUTE;
 const majors = ["BTC", "ETH"] as const;
 type Major = (typeof majors)[number];
 type Reader = ReturnType<typeof chainReader>;
@@ -68,7 +65,7 @@ export function breadth(coins: IndexMarket["coins"]): Breadth | null {
 
 function price(block: Block | null, coin: Coin) {
     const quote = block?.feeds[coin];
-    if (!block || !quote || block.at - quote.at > (fast.has(coin) ? FAST_MAX_AGE : 360 * MINUTE)) return;
+    if (!block || !quote || !validFeedTime(coin, quote.at, block.at)) return;
     return quote;
 }
 
@@ -92,7 +89,6 @@ function median(blocks: (Block | null)[], coin: Coin) {
 const offsets = [0, 5, 10, 60, 65, 70, 1440, 1445, 1450];
 const currentRpc = "https://optimism.drpc.org/";
 const archiveRpc = "https://optimism.api.onfinality.io/public";
-const slot = (now: number) => now - (now % MAPAE_INTERVAL) - 15_000;
 const windowTimes = (at: number) => offsets.map((m) => at - m * MINUTE);
 const dayTimes = (midnight: number) => [7, 6, 5, 4, 3, 2, 1, 30, 90].map((d) => midnight - d * DAY - 1000);
 
@@ -140,7 +136,7 @@ function calculate(points: Map<number, Block>, at: number): IndexMarket | null {
 // Store checked blocks once. The next 1h and 24h windows need only one new point each
 // during warm-up. After a day both windows are local.
 export async function observeMarket(db: MarketDb, fetcher: Service["fetcher"], now: number) {
-    const at = slot(now),
+    const at = referenceSlot(now),
         midnight = now - (now % DAY);
     const days = dayTimes(midnight);
     const keep = [...new Set([...days, ...dayTimes(midnight + DAY)])];
@@ -203,8 +199,8 @@ export async function mapaeIndex({db}: MarketAccess, fetcher: Service["fetcher"]
             : null,
     ]);
     const head = market?.value;
-    if (!head || head.at < now - QUOTE_TTL || head.at > now + MINUTE) return null;
-    const delayed = head.at < slot(now);
+    if (!head || !freshAt(head.at, now, QUOTE_TTL)) return null;
+    const delayed = head.at < referenceSlot(now);
     if (delayed && mode !== "page") return null;
     const fx = rates && now - Date.parse(rates.value.date) < 7 * DAY ? rates.value : null;
     const periods: Partial<Record<Major, Performance>> = {};

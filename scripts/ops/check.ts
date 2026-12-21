@@ -1,4 +1,5 @@
 import {statfsSync, statSync, readFileSync} from "node:fs";
+import {checkLevel, overallLevel} from "../../apps/ops-monitor/src/alerts";
 import {PROBE_TARGETS, runProbes, type Fetcher, type MetricsKeys} from "../../apps/ops-monitor/src/probes";
 
 /** The shared public probes plus this machine's own disk, which only a local CLI can see. */
@@ -9,7 +10,9 @@ export async function check(fetcher: Fetcher = fetch, metricsKeys?: MetricsKeys)
     ]);
     const disk = statfsSync(process.cwd()), free = disk.bavail * disk.bsize;
     checks.push({name: "local-disk", ok: free >= 5 * 1024 ** 3 && disk.bavail / disk.blocks >= .1, status: 0, ms: 0});
-    return {at: new Date().toISOString(), ok: checks.every(c => c.ok), checks, freeDiskBytes: free};
+    const level = overallLevel(checks);
+    return {at: new Date().toISOString(), ok: level !== "FAIL", level,
+        checks: checks.map(c => ({...c, level: checkLevel(c)})), freeDiskBytes: free};
 }
 if (import.meta.main) {
     try {

@@ -1,3 +1,4 @@
+import {MAPAE_INTERVAL} from "@mapae/shared/briefing";
 import type {MarketDb} from "../passkey-api";
 import type {Service} from "../service";
 
@@ -14,12 +15,12 @@ const intervals = {
     reference: MINUTE,
     history: DAY,
     fx: 60 * MINUTE,
-    coinmarketcap: 5 * MINUTE,
-    coingecko: 5 * MINUTE,
-    bitstamp: 5 * MINUTE,
-    binance: 5 * MINUTE,
-    kraken: 5 * MINUTE,
-    hyperliquid: 5 * MINUTE,
+    coinmarketcap: MAPAE_INTERVAL,
+    coingecko: MAPAE_INTERVAL,
+    bitstamp: MAPAE_INTERVAL,
+    binance: MAPAE_INTERVAL,
+    kraken: MAPAE_INTERVAL,
+    hyperliquid: MAPAE_INTERVAL,
 };
 type Series = keyof typeof intervals;
 const extraPerDay: Partial<Record<Series, number>> = {quotes: 2, mood: 2, week: 12, upbitBTC: 12, upbitETH: 12, history: 12, fx: 4};
