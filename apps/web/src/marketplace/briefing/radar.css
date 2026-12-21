@@ -80,9 +80,13 @@
     .radar-table td span {font-size:14px}
     .radar-table tbody button {width:40px}
 }
-@container(max-width:350px){
+@container(max-width:410px){
+    .brief-page[data-section=radar] .brief-top {gap:4px}
+    .brief-page[data-section=radar] .brief-top h1 {font-size:clamp(19px,6.65cqw,25px)}
     .brief-page[data-section=radar] .brief-top .brief-watch-link {font-size:0;gap:0;padding:0;min-width:44px;justify-content:center}
     .brief-page[data-section=radar] .brief-watch-link svg {display:block}
+}
+@container(max-width:350px){
     .market-radar .radar-tools {column-gap:6px}
     .market-radar .radar-pick button {padding-inline:7px;font-size:13px}
     .market-radar .radar-directions button {font-size:13px}

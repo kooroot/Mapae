@@ -202,7 +202,20 @@ async function checkMapaeIndex(page, ko) {
     const rows = radar.locator("tbody tr");
     assert.equal(await rows.count(), 20);
     assert.equal(await rows.locator("time:visible").count(), 20);
-    assert.ok(await page.locator("#brief-title").evaluate(t => t.clientHeight <= parseFloat(getComputedStyle(t).lineHeight) + 1));
+    for (const width of [390, 320]) {
+        await page.setViewportSize({width, height: viewport.height});
+        await page.evaluate(() => document.fonts.ready.then(() => undefined));
+        const title = await page.locator("#brief-title").evaluate(el => {
+            const bar = el.parentElement;
+            return {
+                height: el.clientHeight, line: parseFloat(getComputedStyle(el).lineHeight),
+                overflow: bar.scrollWidth - bar.clientWidth,
+                controls: [...bar.querySelectorAll("a,button")].map(btn => btn.getBoundingClientRect().width),
+            };
+        });
+        assert.ok(title.height <= title.line + 1 && title.overflow <= 1, JSON.stringify({ko, width, title}));
+        assert.ok(title.controls.length === 3 && title.controls.every(size => size >= 44));
+    }
     assert.equal(await rows.first().locator("th a").innerText(), "USDT");
     await radar.locator(".radar-pick button").first().click();
     await radar.locator(".radar-directions button").last().click();
