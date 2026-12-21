@@ -16,7 +16,7 @@
 
 마켓 채팅에서 서비스 이름이나 요청을 입력해도 같은 화면으로 이동한다. 예시 주소는 MAPAE 오락실의 공개 테스트넷 수령 주소다. 별도 승인이 필요한 결제나 서명은 이 과정에 없다. 입력한 주소를 URL이나 공개 공유 템플릿에 넣지 않는다.
 
-- GIWA 프로젝트는 [공식 노드 가이드](https://docs.giwa.io/giwa-chain/en/node-operators/get-started)와 [giwa-io/node](https://github.com/giwa-io/node/releases)를 기준으로 삼았다. `#tools/releases/giwa`로 가면 저장소와 공지 주소가 입력된다. [GitHub 정식 릴리스 API](https://docs.github.com/en/rest/releases/releases#get-the-latest-release)를 사용하고 초안과 사전 공개 버전은 제외한다. 한 출처만 일시적으로 중단되면 나머지 결과를 보여 주고 이전 확인 내용은 보존한다.
+- GIWA 프로젝트는 [공식 노드 가이드](https://docs.giwa.io/giwa-chain/en/node-operators/get-started)와 [giwa-io/node](https://github.com/giwa-io/node/releases)를 기준으로 삼았다. `#tools/releases/giwa`로 가면 저장소와 공지 주소가 입력된다. [GitHub 정식 릴리스 API](https://docs.github.com/en/rest/releases/releases#get-the-latest-release)를 사용하고 초안과 사전 공개 버전은 제외한다. GIWA 탐색기와 릴리스 추적은 같은 지역 캐시에서 최대 한 시간 동안 GIWA 공식 노드의 버전과 확인 시각을 공유한다. 사용자가 지정한 다른 저장소는 공유하지 않는다. 한 출처만 일시적으로 중단되면 나머지 결과를 보여 주고 이전 확인 내용은 보존한다.
 - 출처 비교의 기본 결과는 원문에서 추출한다. 같은 표현이 등장했다는 사실만으로 결론이 같다고 판단하지 않는다. 한 도메인에 편중되거나 검색어가 없는 경우를 표시한다. 사용자가 별도 요약 단계를 추가할 수 있다.
 - 에이전트는 계정당 최대 12개, 예약은 최대 5개다. 일정은 수동·매시간·매일·매주 중에서 정한다. 예약 알림은 변화가 있을 때 또는 매번 받도록 설정할 수 있다. 모닝 브리핑과 관심 코인 가격 알림은 별도 프로필을 쓴다.
 

@@ -2,13 +2,21 @@ import type {Execution} from "./execute";
 import {label} from "./catalog";
 import {monitor} from "./monitor";
 import {outgoing, publicReader} from "./public-web";
-import type {Plan, Sample} from "./model";
-import {readRelease} from "./github";
+import {GIWA_NODE} from "../briefing/topics";
+import {ToolError, type Plan, type Sample} from "./model";
+import {readNodeRelease, readRelease} from "./github";
 
 async function releases(ctx: Execution, repo: string, ko: boolean): Promise<Sample> {
-    const {tag, published, notes, url} = await readRelease(outgoing(ctx.deps), repo);
+    const fetcher = outgoing(ctx.deps);
+    const snapshot =
+        repo.toLowerCase() === GIWA_NODE
+            ? await readNodeRelease(fetcher, ctx.at, await ctx.deps.cache?.catch(() => undefined))
+            : {checked: ctx.at, value: await readRelease(fetcher, repo)};
+    if (!snapshot) throw new ToolError("fetch");
+    const {tag, published, notes, url} = snapshot.value;
     return {
         id: repo,
+        checked: snapshot.checked,
         lines: [tag, published, notes],
         output: {
             title: repo + " · " + tag,
@@ -42,7 +50,7 @@ export async function developer(plan: Plan, ctx: Execution): Promise<Sample[]> {
             },
         });
         return [
-            release.status === "fulfilled" ? {...release.value, checked: ctx.at} : unavailable(value, value),
+            release.status === "fulfilled" ? release.value : unavailable(value, value),
             notice.status === "fulfilled"
                 ? {...notice.value[0]!, id: plan.focus, checked: ctx.at}
                 : unavailable(plan.focus, ko ? "프로젝트 공지" : "Project announcements"),

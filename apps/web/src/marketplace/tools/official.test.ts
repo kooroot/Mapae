@@ -2,7 +2,8 @@ import {expect, test} from "bun:test";
 import {toHex} from "viem";
 import {marketTestDb} from "../market-test-db";
 import {dailyRequest} from "../briefing/daily-request";
-import {personalTopic} from "../briefing/topics";
+import {BRIEFING_URL, GIWA_NODE, personalTopic} from "../briefing/topics";
+import {briefingApi, type Briefing} from "../briefing/api";
 import {briefingView} from "../briefing/watch";
 import {fromRequest} from "./draft";
 import {evidence} from "./evidence";
@@ -98,6 +99,49 @@ test("Release Watch accepts only stable releases, constructs source links from t
     const current = await readRelease(async () => Response.json(release), repo);
     expect(current.url).toBe("https://github.com/example/project/releases/tag/v2.1.0");
     await expect(readRelease(async () => new Response(null, {status: 404}), repo)).rejects.toThrow("no_release");
+});
+
+test("GIWA Explorer and Release Watch share one verified stable release, keep its check time and never cache user repositories", async () => {
+    using state = marketTestDb();
+    const storage = new Map<string, Response>();
+    const cache = Promise.resolve({
+        match: async (key: Request) => storage.get(key.url)?.clone(),
+        put: async (key: Request, response: Response) => {
+            storage.set(key.url, response);
+        },
+    } as unknown as Cache);
+    let reads = 0;
+    const fetcher = async (url: string) => {
+        if (url === "https://api.github.com/repos/" + GIWA_NODE + "/releases/latest") {
+            reads++;
+            return Response.json({...release, body: reads === 1 ? release.body : "Changed notes."});
+        }
+        if (url === "https://api.github.com/repos/" + repo + "/releases/latest")
+            return Response.json({...release, tag_name: "v1.0.0"});
+        if (url.startsWith("https://status.giwa.io/"))
+            return Response.json({page: {url: "https://status.giwa.io"}, status: {indicator: "none"}, incidents: [], scheduled_maintenances: []});
+        return new Response(null, {status: 503});
+    };
+    const page = await briefingApi(new URL(BRIEFING_URL), fetcher, at, {cache});
+    const node = (await page.json<Briefing>()).nodeRelease!;
+    expect(node.checked).toBe(at);
+    expect(node.value.tag).toBe(release.tag_name);
+    expect(node.value).not.toHaveProperty("notes");
+    const ctx = {actor: "demo", deps: {repo: state.repo, cache, fetcher}, at: at + 60_000};
+    const plan = {...request, inputs: [GIWA_NODE], focus: ""};
+    const first = await execute(plan, ctx);
+    expect(reads).toBe(1);
+    expect(first.snapshots[0]?.checked).toBe(at);
+    expect(first.result.outputs[0]?.text).toContain(release.body);
+    const other = await execute({...plan, inputs: [repo]}, ctx);
+    expect(other.result.outputs[0]?.title).toContain("v1.0.0");
+    expect([...storage.keys()].join(" ")).not.toContain(repo);
+    const later = await execute(plan, {...ctx, at: at + 3600_000}, first.snapshots);
+    expect(reads).toBe(2);
+    expect(later.result.outputs[0]?.text).toContain("Changed notes.");
+    const refreshed = await briefingApi(new URL(BRIEFING_URL), fetcher, at + 3601_000, {cache});
+    expect((await refreshed.json<Briefing>()).nodeRelease?.checked).toBe(at + 3600_000);
+    expect(reads).toBe(2);
 });
 
 function setup(state: ReturnType<typeof marketTestDb>) {

@@ -1,5 +1,6 @@
 import {symbols, type Coin} from "./watch";
 
+export const BRIEFING_URL = "https://marketplace.mapae.io/api/marketplace/briefing";
 export const GIWA_NODE = "giwa-io/node";
 export const SOURCES = {
     btc: "https://bitcoincore.org",

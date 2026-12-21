@@ -5,6 +5,7 @@ import {mapaeIndex} from "./mapae-index";
 import {usesMapae} from "./metrics";
 import {recordPrices} from "./alerts";
 import {briefing, type Briefing} from "./api";
+import {BRIEFING_URL} from "./topics";
 import {dailyReport, localDay, nextDaily} from "./daily";
 import {preferences, RETENTION, type Profile} from "./store";
 import {MAPAE_INTERVAL, MAPAE_SOURCE} from "./watch";
@@ -12,7 +13,6 @@ import {MAPAE_INTERVAL, MAPAE_SOURCE} from "./watch";
 const MINUTE = 60_000;
 const BATCH = 10;
 const DUE = "next_daily IS NOT NULL AND next_daily<=?";
-const BRIEFING_URL = "https://marketplace.mapae.io/api/marketplace/briefing";
 
 /** Existing minute trigger. Market-wide sampling never reads a profile or requires a wallet. */
 export async function scheduleBriefings(deps: MarketplaceApiDependencies, at: number) {

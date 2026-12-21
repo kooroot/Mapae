@@ -1,6 +1,17 @@
+import {cachedSnapshot} from "../briefing/snapshot";
+import {BRIEFING_URL, GIWA_NODE} from "../briefing/topics";
 import {ToolError} from "./model";
 import {boundedJson, type Service} from "../service";
 import {object} from "../../lib/siwe-session";
+
+// Only the public GIWA repository shares a snapshot between Explorer and Release Watch.
+// A repository supplied by a user must never appear in a shared cache key or response.
+export function readNodeRelease(fetcher: Service["fetcher"], now: number, cache?: Cache) {
+    return cachedSnapshot(new URL(BRIEFING_URL), now, cache, "giwa-node-release", 3600, async () => {
+        const release = await readRelease(fetcher, GIWA_NODE);
+        return Date.parse(release.published) <= now + 60_000 ? release : null;
+    });
+}
 
 export async function readRelease(fetcher: Service["fetcher"], repo: string) {
     const path = "https://api.github.com/repos/" + repo + "/releases/latest";

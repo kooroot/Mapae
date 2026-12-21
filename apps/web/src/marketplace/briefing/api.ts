@@ -2,14 +2,14 @@ import {error, json} from "../../lib/siwe-session";
 import type {Service} from "../service";
 import {giwaNotice, giwaStatus, headlines} from "./sources";
 import {readGiwaWeek} from "./giwa-week";
-import {readRelease} from "../tools/github";
-import {cachedSnapshot, snapshot} from "./snapshot";
+import {readNodeRelease} from "../tools/github";
+import {snapshot} from "./snapshot";
 import {mapaeIndex} from "./mapae-index";
 import {compareMarkets, type Comparison} from "./comparison";
 import {readVenues} from "./venues";
 import type {VenueAccess} from "./venue-settings";
 import {emptyMetrics, marketMetrics, usesMapae, type BriefingMode, type MarketAccess} from "./metrics";
-import {GIWA_NODE, SOURCES} from "./topics";
+import {SOURCES} from "./topics";
 
 export const feeds = {
     status: SOURCES.status + "/api/v2/summary.json",
@@ -68,18 +68,18 @@ export async function briefingApi(
 ) {
     const {comparison, db} = deps;
     const cache = await deps.cache?.catch(() => undefined);
-    const [base, samples, nodeRelease] = await Promise.all([
+    const [base, samples, node] = await Promise.all([
         briefing(url, fetcher, now, deps, cache),
 
         comparison?.sources.length && db && usesMapae(deps)
             ? readVenues(db, fetcher, now, comparison, deps.local === true).catch(() => [])
             : null,
-        cachedSnapshot(url, now, cache, "giwa-node", 3600, async () => {
-            const {tag, published, url} = await readRelease(fetcher, GIWA_NODE);
-            return Date.parse(published) <= now + 60000 ? {tag, published, url} : null;
-        }),
+        readNodeRelease(fetcher, now, cache),
     ]);
     const detail = comparison && samples ? compareMarkets(comparison.sources, samples, base.mapae) : undefined;
     if (!Object.values(base).some(Boolean) && !detail?.checked) return error("unavailable", 503);
-    return json({...base, comparison: detail, nodeRelease: nodeRelease ?? undefined});
+    const nodeRelease = node
+        ? {checked: node.checked, value: {tag: node.value.tag, published: node.value.published, url: node.value.url}}
+        : undefined;
+    return json({...base, comparison: detail, nodeRelease});
 }
