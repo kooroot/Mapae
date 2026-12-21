@@ -153,6 +153,21 @@ PDF.js, Tesseract와 한영 인식 데이터는 마켓 빌드의 `document-asset
 - `market_brief_points`는 최근 24시간 20분의 관측값과 오늘·내일의 비교에 필요한 BTC·ETH 일별 표본만 남긴다. 초기화 시 현재가와 해당 시점의 비교 자료를 먼저 수집한다. 다음 한 시간에 필요한 과거 블록도 다른 요청이 없는 분에 하나씩 채운다. 하루가 지나면 보통 5분마다 새 블록 1개와 날마다 추가 일별 표본 3개를 조회한다. 과거 자료가 모두 있는 경우 같은 분의 페이지와 알림은 추가 RPC 호출을 하지 않는다.
 - 화면에서는 갱신 실패 시 마지막 정상값을 관측 시각부터 최대 15분간 지연 표시와 함께 제공한다. 지연된 표본은 알림과 정기 리포트에 쓰지 않는다. 알림은 피드 갱신 후 15분 이내의 연속 관측만 사용한다. 환율은 페이지 요청 때 시간 단위로 확인한다.
 
+#### 시장 동향과 거래소 비교
+
+마켓 Worker의 `MARKET_COMPARISON_SOURCES`에 표시·저장 권한을 확인한 출처만 쉼표로 구분해 지정한다. 기본값은 빈 목록이다. 로컬에서는 `apps/web/.dev.vars`에 설정하고 로컬 D1에 `schema/market.sql`을 적용한다.
+
+```dotenv
+MARKET_COMPARISON_SOURCES=coinmarketcap,coingecko,bitstamp,binance,kraken,hyperliquid
+```
+
+- `coinmarketcap`을 선택하면 Worker 비밀 `CMC_PRO_API_KEY`를 비교에만 사용한다. CoinGecko는 `COINGECKO_PRO_API_KEY`를 사용한다. 두 서비스의 무키 공개 API는 루프백 개발 서버에서만 호출한다. 운영에서 키가 없으면 해당 출처는 집계에서 제외한다. [CoinMarketCap 요금제](https://coinmarketcap.com/api/pricing/)와 [CoinGecko 표시·상업 이용 조건](https://support.coingecko.com/articles/1043089972-what-are-the-differences-between-commercial-and-custom-licenses)을 확인한다. CoinGecko 자료에는 [표시 지침](https://brand.coingecko.com/resources/attribution-guide)에 따른 링크를 제공한다. [Bitstamp의 상업 이용 안내](https://www.bitstamp.net/api/)와 [Kraken API 이용 조건](https://docs-legacy.kraken.com/api/docs/guides/global-intro/) 등 거래소별 권한은 별도로 확인한다.
+- MAPAE 기준가 모드의 화면과 채팅에서만 `comparison`을 요청한다. `UPBIT_KRW_DISPLAY=true`이거나 비교 목록 밖의 CMC 키를 기본 시세로 쓰는 경우에는 아래 외부 시세 모드를 사용한다. 마패 상승지수, 가격 알림, 정기 리포트, 결제에는 비교 값을 쓰지 않는다.
+- [CoinMarketCap](https://coinmarketcap.com/api/documentation/pro-api-reference/cryptocurrency), [CoinGecko](https://docs.coingecko.com/reference/simple-price), [Bitstamp](https://www.bitstamp.net/api/) 현물 USD의 24시간 등락률을 비교한다. 종목별 관측 시각 차이가 5분 이내이고 같은 종목이 두 곳 이상에 있으면 등락률 중앙값을 구한다. 가격 차이는 (최고가 ÷ 최저가 − 1) × 100이다. [Kraken](https://docs.kraken.com/api-reference/market-data/get-ticker-information)의 시가는 UTC 자정 기준이므로 BTC·ETH 현재가 비교에만 쓴다.
+- 19종 중 모든 유효한 USD 등락률 출처에서 공통으로 확인한 BTC·ETH 포함 15종 이상이면 24시간 분포와 순위를 중앙값으로 표시한다. 반올림 전 값으로 중앙값을 구한 후 소수 둘째 자리에서 비교한다. 자료가 부족할 때는 마패 기준 분포와 순위임을 표시한다. 1시간 변동폭과 기간별 수익률은 항상 마패 기준이다. 출처별 방향이 다른 종목은 상세 보기에 나열한다. 마패 산출 시각과 현물 자료의 차이가 5분 이내이면 등락 방향이 다른 종목의 두 수치를 나란히 표시한다. 지연된 마패 기준가는 이 비교에서 제외한다.
+- [Binance](https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints)의 24시간 USDT 현물 통계는 별도 행에 표시한다. [Hyperliquid](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/info-endpoint/perpetuals)는 공개 `metaAndAssetCtxs`로 BTC·ETH [시간당 펀딩률](https://hyperliquid.gitbook.io/hyperliquid-docs/trading/funding), 미결제약정 추정액(수량 × 표시가격, [USDT 기준](https://hyperliquid.gitbook.io/hyperliquid-docs/trading/contract-specifications)), 표시가격과 오라클 가격의 차이를 보여준다. USDT 현물과 무기한 선물은 USD 통계에 넣지 않는다.
+- 공유 D1의 `market_brief_venues`는 출처당 한 행만 사용한다. 페이지 요청이 있을 때 UTC 5분 구간마다 최대 1회씩 조회한다. 출처당 31일 최대 8,928회다. 429 응답은 최소 5분과 `Retry-After` 중 더 긴 시간만큼 기다린다. 10분이 지난 종목은 재사용하지 않는다. 실패한 출처는 화면에 표시하고 남은 자료로 다시 계산한다. 원본 응답과 API 키는 클라이언트에 보내지 않는다.
+
 #### 별도 설정한 외부 시세
 
 아래 제공자를 지정하면 해당 제공자의 시세 화면과 알림 규칙을 사용한다. 출처별 등락률은 섞지 않는다.
@@ -165,7 +180,7 @@ PDF.js, Tesseract와 한영 인식 데이터는 마켓 빌드의 `document-asset
 - 기와 상태와 공지는 `status.giwa.io`와 `docs.giwa.io`에서 읽는다. 자금 흐름은 GIWA Sepolia 공식 탐색기의 최근 거래 표본이며 주소별 tUSDC 조회에는 기와 RPC를 사용한다.
 
 로컬과 운영 모두 [업비트 Open API 이용약관](https://upbit.com/open_api_agreement)상 시세 표시·저장·알림 이용 권한을 확인한 뒤 마켓 Worker에 `UPBIT_KRW_DISPLAY=true`를 설정한다. 기본값은 꺼짐이다.
-글로벌 시세와 지수는 마켓 Worker 비밀 `CMC_PRO_API_KEY`가 필요하다. 클라이언트에 키를 제공하지 않는다. 키가 없으면 CMC 급등락 알림을 켤 수 없으며, 기존 알림을 끄고 관심 목록을 저장할 수 있다.
+이 모드의 글로벌 시세와 지수는 마켓 Worker 비밀 `CMC_PRO_API_KEY`가 필요하다. 클라이언트에 키를 제공하지 않는다. 키가 없으면 CMC 급등락 알림을 켤 수 없으며, 기존 알림을 끄고 관심 목록을 저장할 수 있다.
 브리핑 응답에서 사용할 수 없는 제공자의 필드(`mapae`, `market`, `upbit`)는 생략한다. 설정된 제공자의 일시적인 조회 실패는 `null`로 구분한다. 다른 공식 자료는 계속 표시한다.
 마켓을 열어 둔 동안 브리핑, 관심 코인, 채팅의 시세 카드 선택을 공유한다. 채팅에서 지정한 통화와 계정에 저장된 알림 기준이 각각 우선한다. 카드를 눌러도 알림 설정은 저장 버튼을 눌러야 바뀐다.
 

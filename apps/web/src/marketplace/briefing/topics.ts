@@ -18,7 +18,7 @@ export const SOURCES = {
 export const SENTIMENT = ["Extreme Fear", "Fear", "Neutral", "Greed", "Extreme Greed"] as const;
 export const STATUS = ["none", "minor", "major", "critical", "maintenance"] as const;
 export const NETWORK = ["operational", "degraded_performance", "partial_outage", "major_outage", "under_maintenance"] as const;
-export type Topic = "overview" | "giwa" | "btc" | "eth" | "market" | "trends" | "security";
+export type Topic = "overview" | "giwa" | "btc" | "eth" | "market" | "trends" | "comparison" | "security";
 
 const names: Record<Coin, RegExp> = {
     BTC: /비트\s*코인(?!\s*캐시)|\bbitcoin(?!\s*cash)\b/i,
@@ -67,11 +67,23 @@ export function priceCurrency(request: string) {
 export function briefingTopic(request: string): Topic | undefined {
     const text = request.normalize("NFKC").trim().toLowerCase();
     if (
-        /0x[\da-f]{6}|예산|상품|구매|결제|매수|매도|추천|번역|상점|비교|판매|지갑|송금|가스비|수수료|\b(?:buy|sell|order|budget|pay|wallet|translate|gas|shop|listing|product|compare|api)\b/.test(
-            text,
+        /0x[\da-f]{6}|예산|상품|구매|결제|매수|매도|추천|번역|상점|판매|지갑|송금|가스비|수수료|\b(?:buy|sell|order|budget|pay|wallet|translate|gas|shop|listing|product|api)\b/.test(
+            text.replace(/미결제\s*약정/g, ""),
         )
     )
         return;
+    const exchange =
+        /코인마켓캡|코인게코|바이낸스(?!\s*코인)|크라켄|비트스탬프|거래소별|출처별|\b(?:coinmarketcap|coingecko|binance(?! coin)|kraken|bitstamp)\b/.test(
+            text,
+        );
+    const dex = /하이퍼리퀴드|\bhyperliquid\b/.test(text);
+    if (
+        (dex && /펀딩|미결제\s*약정|무기한|동향|\b(?:funding|open interest|perps?|perpetuals?)\b/.test(text)) ||
+        (exchange && /시장\s*동향|등락률|가격\s*차이|시세\s*비교|\b(?:returns?|price (?:spread|gap)|market trends?)\b/.test(text))
+    )
+        return "comparison";
+    if (/비교|\bcompare\b/.test(text)) return;
+    if (/^(?:시장\s*동향|market trends?)\s*[?!.]*$/.test(text)) return "market";
     if (
         /상승\s*지수|(?:마패|mapae)\s*(?:지수|(?:시장\s*)?동향|index|breadth)|\bmarket breadth\b/.test(text) &&
         !/업비트|upbit/.test(text)

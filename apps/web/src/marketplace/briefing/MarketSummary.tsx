@@ -49,7 +49,7 @@ export function Prices({data, krw, onChange}: {data: Briefing; krw: boolean; onC
     const {locale} = useLocale();
     const t = copy[locale],
         ko = locale === "ko";
-    if (data.mapae !== undefined) return <MapaePrices index={data.mapae} krw={krw} onChange={onChange} />;
+    if (data.mapae !== undefined) return <MapaePrices index={data.mapae} krw={krw} onChange={onChange} comparison={data.comparison} />;
     const market = krw ? data.upbit?.value : data.market?.value,
         mood = data.mood?.value;
     const names = ko ? {BTC: "비트코인", ETH: "이더리움"} : {BTC: "Bitcoin", ETH: "Ethereum"};

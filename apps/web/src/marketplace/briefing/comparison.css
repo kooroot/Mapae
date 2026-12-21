@@ -1,0 +1,75 @@
+.brief-comparison{
+    grid-column:1/-1;min-width:0;padding:18px 0 6px;border-top:1px solid var(--hair);
+    font-size:14px;font-variant-numeric:tabular-nums;
+}
+.brief-venue-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.brief-venue-grid section{min-width:0}
+.brief-venue-grid section:only-child{grid-column:1/-1}
+.brief-venue-grid section:first-child:not(:only-child){padding-right:clamp(18px,3cqw,36px)}
+.brief-venue-grid section+section{border-left:1px solid var(--brief-line);padding-left:clamp(18px,3cqw,36px)}
+.brief-venue-grid h3{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0;min-height:28px;font:600 16px/1.45 var(--sans);letter-spacing:-.018em}
+.brief-venue-grid h3 :is(a,small){font-size:13px;font-weight:490;letter-spacing:0;color:var(--brief-text)}
+.brief-venue-grid p{margin:5px 0 10px;font-weight:500;letter-spacing:-.01em;line-height:1.5;overflow-wrap:anywhere}
+.brief-comparison table{width:100%;table-layout:fixed;border-spacing:0}
+.brief-comparison :is(th,td){text-align:right;vertical-align:middle;padding:4px 0;font-weight:530;line-height:1.4}
+.brief-comparison th:first-child{text-align:left;width:23%}
+.brief-comparison thead th{font-weight:470;color:var(--brief-text);font-size:13px;border-bottom:1px solid var(--hair);padding-bottom:7px}
+.brief-comparison tbody tr:first-child>*{padding-top:8px}
+.brief-comparison tbody th{font-weight:600}
+.brief-comparison td [data-sign]{font:inherit;font-variant-numeric:tabular-nums}
+.brief-basis-gap{
+    display:flex;align-items:baseline;flex-wrap:wrap;gap:6px 22px;margin-top:14px;border-top:1px solid var(--hair);
+    padding:13px 0 4px;color:var(--brief-text);font-size:13px;line-height:1.5;
+}
+.brief-basis-gap strong{font-weight:520}
+.brief-basis-gap>span{display:flex;flex-wrap:wrap;align-items:baseline;gap:3px 12px}
+.brief-basis-gap b{font-weight:620;color:var(--ink-2)}
+.brief-basis-gap>span>span{white-space:nowrap}
+.brief .brief-basis-gap [data-sign]{font:inherit;font-weight:560}
+.brief-comparison .brief-venue-missing{color:var(--brief-text);margin:10px 0;font-size:13px;overflow-wrap:anywhere}
+.brief-venue-more{position:relative;margin-top:6px;color:var(--brief-text);font-size:13px}
+.brief-venue-more>a{position:absolute;right:0;top:0;min-height:40px}
+.brief-venue-more details{min-width:0}
+.brief-venue-more summary{
+    list-style:none;display:flex;align-items:center;gap:14px;min-height:40px;width:fit-content;
+    cursor:pointer;flex-wrap:wrap;line-height:1.45;
+}
+.brief-venue-more summary::-webkit-details-marker{display:none}
+.brief-venue-more summary>span{display:inline-flex;align-items:center;gap:5px;color:var(--ink-2);font-weight:560}
+.brief-venue-more summary>span span{color:var(--brief-text)}
+.brief-venue-more summary:hover>span{color:var(--red-ink)}
+.brief-venue-more details[open] summary svg{transform:rotate(180deg)}
+.brief-venue-more details[open]{padding-bottom:13px}
+.brief-venue-more details p{margin:7px 0 0;max-width:90ch;line-height:1.6;overflow-wrap:anywhere}
+.brief-venue-more details p a{margin-right:10px;min-height:26px}
+.brief-venue-table{color:var(--ink-2);max-width:760px;margin:8px 0 14px}
+.brief-venue-table tr+tr>*{border-top:1px solid var(--hair)}
+.brief-venue-table th:first-child{width:36%;overflow-wrap:anywhere}
+.brief-venue-table small{font-size:12px;font-weight:470;color:var(--brief-text)}
+.brief-venue-table th a{min-height:28px}
+@container(max-width:720px){
+    .brief-venue-grid{grid-template-columns:minmax(0,1fr);gap:14px}
+    .brief-venue-grid section:first-child:not(:only-child){padding-right:0}
+    .brief-venue-grid section+section{border-left:0;border-top:1px solid var(--hair);padding:14px 0 0}
+    .brief-venue-grid p{font-size:13px}
+    .brief-venue-grid h3{font-size:15px}
+}
+@container(max-width:540px){
+    .brief-comparison{padding:12px 0}
+    .brief-basis-gap{display:grid;font-size:12px}
+    .brief-venue-more>a{position:static;min-height:26px;font-size:12px}
+    .brief-venue-more summary{width:100%;justify-content:space-between;min-height:44px}
+    .brief-venue-table th:first-child{width:38%}
+    .brief-venue-table th a{min-height:26px;gap:0}
+    .brief-venue-table th small{display:block}
+    .brief-venue-table th svg{display:none}
+    .brief-venue-table th a{text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--hair-strong)}
+}
+@container(max-width:390px){
+    .brief-comparison thead th,.brief-venue-table{font-size:12px}
+    .brief-venue-grid th:first-child{width:19%}
+}
+@container(max-width:310px){
+    .brief-venue-table,.brief-venue-table thead th{font-size:11px}
+    .brief-comparison{font-size:13px}
+}

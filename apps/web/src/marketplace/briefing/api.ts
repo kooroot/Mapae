@@ -2,6 +2,9 @@ import {error, json} from "../../lib/siwe-session";
 import {boundedText, type Service} from "../service";
 import {giwaNotice, giwaStatus, headlines} from "./sources";
 import {mapaeIndex} from "./mapae-index";
+import {compareMarkets, type Comparison} from "./comparison";
+import {readVenues} from "./venues";
+import type {VenueAccess} from "./venue-settings";
 import {emptyMetrics, marketMetrics, usesMapae, type BriefingMode, type MarketAccess} from "./metrics";
 import {SOURCES} from "./topics";
 
@@ -84,14 +87,22 @@ export async function briefing(
     return {...metrics, ...(native && {mapae}), status, ko, en, btc, eth};
 }
 
-export type Briefing = Awaited<ReturnType<typeof briefing>>;
+export type Briefing = Awaited<ReturnType<typeof briefing>> & {comparison?: Comparison};
 
 export async function briefingApi(
     url: URL,
     fetcher: Service["fetcher"],
     now: number,
-    deps: MarketAccess & {cache?: Promise<Cache>},
+    deps: MarketAccess & {cache?: Promise<Cache>; comparison?: VenueAccess; local?: boolean},
 ) {
-    const data = await briefing(url, fetcher, now, deps, await deps.cache?.catch(() => undefined));
-    return Object.values(data).some(Boolean) ? json(data) : error("unavailable", 503);
+    const {comparison, db} = deps;
+    const [base, samples] = await Promise.all([
+        briefing(url, fetcher, now, deps, await deps.cache?.catch(() => undefined)),
+        comparison?.sources.length && db && usesMapae(deps)
+            ? readVenues(db, fetcher, now, comparison, deps.local === true).catch(() => [])
+            : null,
+    ]);
+    const detail = comparison && samples ? compareMarkets(comparison.sources, samples, base.mapae) : undefined;
+    if (!Object.values(base).some(Boolean) && !detail?.checked) return error("unavailable", 503);
+    return json({...base, comparison: detail});
 }

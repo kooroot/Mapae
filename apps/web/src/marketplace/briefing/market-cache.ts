@@ -14,9 +14,15 @@ const intervals = {
     reference: MINUTE,
     history: DAY,
     fx: 60 * MINUTE,
+    coinmarketcap: 5 * MINUTE,
+    coingecko: 5 * MINUTE,
+    bitstamp: 5 * MINUTE,
+    binance: 5 * MINUTE,
+    kraken: 5 * MINUTE,
+    hyperliquid: 5 * MINUTE,
 };
-const extraPerDay = {upbit: 0, quotes: 2, mood: 2, week: 12, upbitBTC: 12, upbitETH: 12, reference: 0, history: 12, fx: 4};
 type Series = keyof typeof intervals;
+const extraPerDay: Partial<Record<Series, number>> = {quotes: 2, mood: 2, week: 12, upbitBTC: 12, upbitETH: 12, history: 12, fx: 4};
 type Row = {metric: Series; checked: number; next_at: number; retries: number; sample: string | null};
 type Fetch = Service["fetcher"];
 type Sample<T> = {checked: number; value: T} | null;
@@ -33,7 +39,7 @@ export async function marketReader(
     db: MarketDb,
     fetcher: Fetch,
     now: number,
-    table: "market_brief_sources" | "market_brief_index" = "market_brief_sources",
+    table: "market_brief_sources" | "market_brief_index" | "market_brief_venues" = "market_brief_sources",
 ) {
     const rows = (await db.prepare(`SELECT * FROM ${table}`).all<Row>()).results;
     return async function shared<T>(metric: Series, collect: (read: Fetch) => Promise<T | null>): Promise<Sample<T>> {
@@ -43,7 +49,7 @@ export async function marketReader(
             const start = now - (now % interval);
             const boundary = start + interval;
             const retries = row && row.checked >= now - (now % DAY) ? row.retries + Number(row.checked >= start) : 0;
-            const canRetry = retries < extraPerDay[metric];
+            const canRetry = retries < (extraPerDay[metric] ?? 0);
             // A stopped Worker must not lock a series until the next day. A late
             // completion can only write its own reservation.
             const claim = await db
@@ -63,6 +69,7 @@ export async function marketReader(
                     // A 200 response can still contain an incomplete or invalid daily series.
                     retryable =
                         response.status === 200 || response.status === 429 || response.status === 408 || response.status >= 500;
+                    if (response.status === 429 && table === "market_brief_venues") waitUntil = Math.max(waitUntil, now + interval);
                     if (response.status !== 200)
                         waitUntil = Math.max(waitUntil, retryAfter(response.headers.get("Retry-After"), now));
                     return response;

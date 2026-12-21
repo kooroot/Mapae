@@ -119,6 +119,15 @@ CREATE TABLE IF NOT EXISTS market_brief_sources (
     sample TEXT
 );
 
+-- One replaceable comparison per venue, shared across page views. Never an alert baseline.
+CREATE TABLE IF NOT EXISTS market_brief_venues (
+    metric TEXT PRIMARY KEY CHECK (metric IN ('coinmarketcap','coingecko','bitstamp','binance','kraken','hyperliquid')),
+    checked INTEGER NOT NULL,
+    next_at INTEGER NOT NULL,
+    retries INTEGER NOT NULL,
+    sample TEXT
+);
+
 -- Fixed OP block observations. Only the rolling windows and daily BTC/ETH samples are retained.
 CREATE TABLE IF NOT EXISTS market_brief_points (
     at INTEGER PRIMARY KEY,

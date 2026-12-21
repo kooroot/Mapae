@@ -90,8 +90,8 @@ export function MarketCards({
                     const title = mapae
                         ? local
                             ? ko
-                                ? "원화 환산"
-                                : "Converted"
+                                ? "원화"
+                                : "Won"
                             : ko
                               ? "달러"
                               : "Dollar"
@@ -132,8 +132,8 @@ export function MarketCards({
                             ? "환율 확인 불가 · 달러로 표시"
                             : "FX unavailable · USD only"
                         : ko
-                          ? "등락률은 달러 기준 · 5분마다 갱신"
-                          : "USD changes · Updated every 5 min"
+                          ? (krw ? "ECB 환율 적용 · " : "") + "등락률은 달러 기준 · 5분마다 갱신"
+                          : (krw ? "ECB exchange rate · " : "") + "USD changes · Updated every 5 min"
                     : !allowUsd
                       ? ko
                           ? "현재 글로벌 달러 시세를 제공하지 않습니다."

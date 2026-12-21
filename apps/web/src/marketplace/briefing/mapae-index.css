@@ -22,3 +22,4 @@
     .brief .brief-mapae .brief-price-line svg{width:64px}
     .brief-mapae .brief-change{gap:4px}
 }
+.brief-mapae>.brief-unavailable{grid-column:1/-1;border:0}

@@ -13,6 +13,8 @@ const routes = {
 };
 export type Metric = keyof typeof routes;
 
+export const cmcQuotesPath = "/v3/" + routes.quotes;
+
 export async function fetchMetric(metric: Metric, fetcher: Service["fetcher"], key: string | undefined) {
     if (!key) return null;
     const base = "https://pro-api.coinmarketcap.com/v3/";

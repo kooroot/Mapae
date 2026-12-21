@@ -15,6 +15,8 @@ interface __BaseEnv_Env {
 	MARKETPLACE_SERVICE_TOKEN?: string;
 	MARKET_TASK_KEY?: string;
 	CMC_PRO_API_KEY?: string;
+	COINGECKO_PRO_API_KEY?: string;
+	MARKET_COMPARISON_SOURCES?: string;
 	UPBIT_KRW_DISPLAY?: string;
 	MARKETPLACE_DEV_UPSTREAM?: string;
 }
@@ -52,6 +54,8 @@ declare namespace Cloudflare {
 		MARKETPLACE_SERVICE_TOKEN?: string;
 		MARKET_TASK_KEY?: string;
 		CMC_PRO_API_KEY?: string;
+		COINGECKO_PRO_API_KEY?: string;
+		MARKET_COMPARISON_SOURCES?: string;
 		UPBIT_KRW_DISPLAY?: string;
 		GIWA_SEPOLIA_RPC_URL?: string;
 	}

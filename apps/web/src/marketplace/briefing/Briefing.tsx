@@ -14,6 +14,7 @@ import {SOURCES, asksSentiment, priceCurrency, quoteCoins, type Topic} from "./t
 import "./briefing.css";
 
 import {IndexMethod, wonRate} from "./MapaePrices";
+import {MarketComparison} from "./MarketComparison";
 import {Giwa, Prices} from "./MarketSummary";
 import {UpbitTrends} from "./UpbitTrends";
 import {showKrw, useMarketChoice} from "./MarketChoice";
@@ -178,7 +179,7 @@ export function BriefingReply({topic, request}: {topic: Topic; request: string})
                             <p role="status">
                                 {index !== undefined && !upbit
                                     ? ko
-                                        ? "현재 원화 환산가를 확인할 수 없습니다. "
+                                        ? "현재 원화로 표시할 수 없습니다. "
                                         : "KRW conversion unavailable. "
                                     : ko
                                       ? "업비트 원화 시세를 확인할 수 없습니다. "
@@ -223,7 +224,15 @@ export function BriefingReply({topic, request}: {topic: Topic; request: string})
                         ) : (
                             <UpbitTrends market={data.upbit?.value} reply />
                         ))}
-                    {topic !== "giwa" && topic !== "market" && topic !== "trends" && <Issues data={data} topic={topic} />}
+                    {topic === "comparison" &&
+                        (data.comparison ? (
+                            <MarketComparison data={data.comparison} />
+                        ) : (
+                            <p role="status">{ko ? "현재 거래소 비교 자료가 없습니다." : "Market comparisons are unavailable."}</p>
+                        ))}
+                    {topic !== "giwa" && topic !== "market" && topic !== "trends" && topic !== "comparison" && (
+                        <Issues data={data} topic={topic} />
+                    )}
                 </>
             )}
             <a

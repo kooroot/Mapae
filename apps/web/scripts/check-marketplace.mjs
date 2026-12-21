@@ -54,8 +54,8 @@ async function checkMapaeIndex(page, ko) {
     const periods = {BTC:{d7:2.5,d30:-8,d90:16,line:[100,103,101,99,94,97,98,102.5]}};
     const fx = {date:new Date(at).toISOString().slice(0,10), usd:1.2,krw:1560};
     const index = {at,block:123456789,coins,periods,breadth:{up:9,down:9,flat:1,score:50},fx};
-    const refresh = async mapae => {
-        await page.route("**/api/marketplace/briefing", route => route.fulfill({json:{mapae,mood:null,ko:null,en:null,btc:null,eth:null,status:null}}), {times:1});
+    const refresh = async (mapae, comparison) => {
+        await page.route("**/api/marketplace/briefing", route => route.fulfill({json:{mapae,comparison,mood:null,ko:null,en:null,btc:null,eth:null,status:null}}), {times:1});
         await page.locator(".brief-refresh").click();
     };
     await refresh(index);
@@ -64,6 +64,7 @@ async function checkMapaeIndex(page, ko) {
     const viewport=page.viewportSize();
     await page.setViewportSize({width:320,height:viewport.height});
     const krw=prices.getByRole("radio",{name:/KRW/}), usd=prices.getByRole("radio",{name:/USD/});
+    assert.equal(await prices.locator(".brief-market-card strong").first().innerText(),ko ? "원화" : "Won");
     await krw.check();
     assert.equal(await prices.locator(".brief-coin b").first().innerText(),"₩123,500,000");
     assert.ok(await prices.locator(".brief-coin b > span").evaluateAll(([btc, eth]) => {
@@ -84,6 +85,45 @@ async function checkMapaeIndex(page, ko) {
     assert.equal(await prices.locator(".brief-coin b").first().innerText(),"$95,000.00");
     await prices.locator(".brief-method summary").click();
     assert.match(await prices.locator(".brief-method").innerText(),/USDT/);
+    const sources=["coinmarketcap","coingecko","bitstamp","binance","kraken","hyperliquid"];
+    const evidence=sources.slice(0,3).map((venue,i)=>({venue,day:5+i}));
+    const board={up:1,flat:0,down:18,differences:[{symbol:"SOL",mapae:7,spot:-0.11}],gainers:[{symbol:"LTC",value:6,evidence}],losers:[{symbol:"ETH",value:-2,evidence:evidence.map(({venue})=>({venue,day:-2}))}]};
+    const range={low:"kraken",high:"bitstamp",gap:0.08,count:4};
+    await refresh(index,{
+        checked:at,sources,unavailable:[],agreement:{count:3,total:19,mixed:[],board},
+        changes:sources.slice(0,4).map(venue=>({venue,up:1,count:19,BTC:-1,ETH:-2})),
+        btc:{day:-1,range},eth:{day:-2,range},perps:[{coin:"BTC",funding:-0.00125,interest:1234567890,basis:-0.01}],
+    });
+    const comparison=prices.locator(".brief-comparison");
+    await comparison.waitFor();
+    assert.match(await comparison.innerText(),/Hyperliquid/);
+    assert.match(await comparison.locator(".brief-basis-gap").innerText(),/SOL[\s\S]*\+7\.00%[\s\S]*-0\.11%/);
+    assert.match(await comparison.innerText(),/-0.00125%/);
+    assert.match(await prices.locator(".brief-breadth").innerText(),/18/);
+    assert.equal(await prices.locator(".brief-score b").innerText(),"50");
+    const rank=prices.locator(".brief-rankings button").first();
+    assert.match(await rank.innerText(),/LTC/);
+    await rank.click();
+    assert.equal(await rank.getAttribute("aria-expanded"),"true");
+    assert.equal(await prices.locator(".brief-rank-details a").count(),3);
+    await comparison.locator("summary").click();
+    assert.equal(await comparison.locator(".brief-venue-table tbody tr").count(),4);
+    assert.match(await comparison.innerText(),/Binance/);
+    assert.match(await comparison.innerText(),/Kraken/);
+    assert.ok(await prices.evaluate(el=>[...el.querySelectorAll(".brief-comparison,.brief-venue-grid section,.brief-rank-details td,.brief-venue-table td")].every(node=>node.scrollWidth<=node.clientWidth+1)));
+    await krw.check();
+    assert.match(await comparison.innerText(),/-0.00125%/);
+    await usd.check();
+    await rank.press("Enter");
+    assert.equal(await prices.locator(".brief-rank-details").count(),0);
+    await refresh(index,{
+        checked:at,sources:["hyperliquid"],unavailable:[],changes:[],agreement:null,
+        btc:{day:null,range:null},eth:{day:null,range:null},perps:[{coin:"BTC",funding:-0.00125,interest:1234567890,basis:-0.01}],
+    });
+    await comparison.locator("summary").getByText(ko ? "출처 및 산출 기준" : "Source and method").waitFor();
+    assert.equal(await comparison.locator(".brief-venue-table,.brief-venue-missing").count(),0);
+    assert.equal(await prices.locator(".brief-rankings button").count(),0);
+    assert.match(await comparison.innerText(),/Hyperliquid/);
     await refresh({...index,fx:null,breadth:null});
     await prices.locator(".brief-index [role=status]").waitFor();
     assert.equal(await prices.locator(".brief-rankings").count(),0);

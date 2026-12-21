@@ -1,6 +1,8 @@
 import {Collapsible} from "@base-ui/react/collapsible";
 import {ChevronDown} from "lucide-react";
-import type {ReactNode} from "react";
+import {Fragment, useState, type ReactNode} from "react";
+import type {SpotBoard} from "./comparison";
+import {VenueLink} from "./MarketComparison";
 import {useLocale} from "../../lib/locale";
 import {Change, krwPrice, percent} from "./presentation";
 import {PROXIES} from "./proxies";
@@ -91,15 +93,28 @@ export function Breadth({trends}: {trends: Pick<Trends, "up" | "flat" | "down">}
 
 export const feedUrl = (coin: Coin) => "https://optimistic.etherscan.io/address/" + PROXIES[coin] + "#readContract";
 type Movers = Pick<Trends, "gainers" | "losers"> & {movers: Trends["gainers"]};
-export function Rankings({trends}: {trends: Trends | Movers}) {
+export function Rankings({trends, board}: {trends: Trends | Movers; board?: SpotBoard | null}) {
+    const [expanded, setExpanded] = useState<string>();
     const ko = useLocale().locale === "ko";
     const mapae = "movers" in trends;
-    const columns = [mapae ? trends.movers : trends.turnover, trends.gainers, trends.losers];
+    const columns = [mapae ? trends.movers : trends.turnover, (board ?? trends).gainers, (board ?? trends).losers];
     const ranks = Math.max(1, ...columns.map((column) => column.length));
     return (
         <table
             className="brief-rankings"
-            aria-label={mapae ? (ko ? "마패 등락률 순위" : "MAPAE price rankings") : ko ? "원화마켓 순위" : "KRW market rankings"}
+            aria-label={
+                board
+                    ? ko
+                        ? "현물 등락률 순위"
+                        : "Spot return rankings"
+                    : mapae
+                      ? ko
+                          ? "마패 등락률 순위"
+                          : "MAPAE price rankings"
+                      : ko
+                        ? "원화마켓 순위"
+                        : "KRW market rankings"
+            }
         >
             <thead>
                 <tr>
@@ -126,32 +141,68 @@ export function Rankings({trends}: {trends: Trends | Movers}) {
                 </tr>
             </thead>
             <tbody>
-                {Array.from({length: ranks}, (_, i) => (
-                    <tr key={i}>
-                        <th scope="row">{i + 1}</th>
-                        {columns.map((column, j) => {
-                            const entry = column[i];
-                            return (
-                                <td key={j}>
-                                    {entry ? (
-                                        <Source href={mapae ? feedUrl(entry.symbol as Coin) : SOURCES.upbit + entry.symbol}>
-                                            <span>{entry.symbol}</span>
-                                            {!mapae && j === 0 ? (
-                                                <span title={krwPrice(entry.value)}>{turnover(entry.value, ko)}</span>
+                {Array.from({length: ranks}, (_, i) => {
+                    const detail = [board?.gainers[i], board?.losers[i]].find((r) => r && r.symbol === expanded);
+                    return (
+                        <Fragment key={i}>
+                            <tr>
+                                <th scope="row">{i + 1}</th>
+                                {columns.map((column, j) => {
+                                    const entry = column[i];
+                                    const median = j === 1 ? board?.gainers[i] : j === 2 ? board?.losers[i] : undefined;
+                                    return (
+                                        <td key={j}>
+                                            {median ? (
+                                                <button
+                                                    type="button"
+                                                    aria-expanded={expanded === median.symbol}
+                                                    onClick={() =>
+                                                        setExpanded(expanded === median.symbol ? undefined : median.symbol)
+                                                    }
+                                                >
+                                                    <span>{median.symbol}</span>
+                                                    <Change value={median.value} />
+                                                    <ChevronDown size={14} aria-hidden="true" />
+                                                </button>
+                                            ) : entry ? (
+                                                <Source
+                                                    href={mapae ? feedUrl(entry.symbol as Coin) : SOURCES.upbit + entry.symbol}
+                                                >
+                                                    <span>{entry.symbol}</span>
+                                                    {!mapae && j === 0 ? (
+                                                        <span title={krwPrice(entry.value)}>{turnover(entry.value, ko)}</span>
+                                                    ) : (
+                                                        <Change value={entry.value} />
+                                                    )}
+                                                </Source>
                                             ) : (
-                                                <Change value={entry.value} />
+                                                <span className="brief-rank-empty" title={ko ? "해당 종목 없음" : "No pair"}>
+                                                    —
+                                                </span>
                                             )}
-                                        </Source>
-                                    ) : (
-                                        <span className="brief-rank-empty" title={ko ? "해당 종목 없음" : "No pair"}>
-                                            —
-                                        </span>
-                                    )}
-                                </td>
-                            );
-                        })}
-                    </tr>
-                ))}
+                                        </td>
+                                    );
+                                })}
+                            </tr>
+                            {detail && (
+                                <tr className="brief-rank-details">
+                                    <td colSpan={4}>
+                                        <div>
+                                            <strong>
+                                                {detail.symbol} · 24{ko ? "시간" : "h"}
+                                            </strong>
+                                            {detail.evidence.map(({venue, day}) => (
+                                                <span key={venue}>
+                                                    <VenueLink venue={venue} /> <Change value={day} />
+                                                </span>
+                                            ))}
+                                        </div>
+                                    </td>
+                                </tr>
+                            )}
+                        </Fragment>
+                    );
+                })}
             </tbody>
         </table>
     );

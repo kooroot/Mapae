@@ -1,5 +1,6 @@
 import {recentTick} from "./tasks/scheduler";
 import {readMarketData} from "./data-api";
+import type {VenueAccess} from "./briefing/venue-settings";
 import {boundedJson, type Service} from "./service";
 import {isHash} from "viem";
 import {resolveSale} from "./sales";
@@ -69,6 +70,7 @@ export type MarketplaceApiDependencies = {
     jobs?: {send(message: string | number): Promise<unknown>};
     rpcUrl?: string;
     cmcKey?: string;
+    comparison?: VenueAccess;
     upbitDisplay?: boolean;
     defer?: (job: Promise<void>) => void;
     serviceToken?: string;
@@ -154,6 +156,7 @@ export async function marketplaceApi(request: Request, deps: MarketplaceApiDepen
                 const {briefingApi} = await import("./briefing/api");
                 return await briefingApi(url, service.fetcher, now, {
                     db: deps.db, cmcKey: deps.cmcKey, upbitDisplay: deps.upbitDisplay, cache: deps.cache,
+                    comparison: deps.comparison, local,
                 });
             }
             return await browse(url, slug !== undefined ? `/s/${slug}` : `/marketplace/shops${after ? `?after=${after}` : ""}`, target.name, service, deps.cache);

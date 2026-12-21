@@ -10,6 +10,7 @@ import {rankingApi} from "./arcade/ranking/api";
 import {shareApi} from "./arcade/share/api";
 import {faucetApi} from "./faucet/api";
 import {marketplaceApi} from "./marketplace/api";
+import {marketSettings} from "./marketplace/briefing/venue-settings";
 import type {ExecutionContext, MessageBatch, ScheduledController} from "@cloudflare/workers-types";
 import {
     createStartHandler,
@@ -80,7 +81,7 @@ const entry = createServerEntry({fetch: (request, options) => {
     if (path.startsWith("/api/marketplace/")) return marketplaceApi(request, {
         repo: profileRepository(env.ARCADE_DB), development: import.meta.env.DEV, cache: caches.open("mapae-marketplace"),
         db: env.ARCADE_DB, taskKey: env.MARKET_TASK_KEY, jobs: env.MARKET_JOBS, rpcUrl: env.GIWA_SEPOLIA_RPC_URL,
-        cmcKey: env.CMC_PRO_API_KEY, upbitDisplay: env.UPBIT_KRW_DISPLAY === "true",
+        ...marketSettings(env),
         defer: job => waitUntil(job), ai: env.AI, serviceToken: env.MARKETPLACE_SERVICE_TOKEN, devUpstream: env.MARKETPLACE_DEV_UPSTREAM,
     });
     if (path.startsWith("/api/arcade/profile")) {
@@ -98,8 +99,7 @@ const entry = createServerEntry({fetch: (request, options) => {
 function marketJobs(context: ExecutionContext) {
     return {
         db: env.ARCADE_DB, repo: profileRepository(env.ARCADE_DB), ai: env.AI, taskKey: env.MARKET_TASK_KEY,
-        cmcKey: env.CMC_PRO_API_KEY,
-        upbitDisplay: env.UPBIT_KRW_DISPLAY === "true",
+        ...marketSettings(env),
         jobs: env.MARKET_JOBS, rpcUrl: env.GIWA_SEPOLIA_RPC_URL, defer: (job: Promise<void>) => context.waitUntil(job),
     };
 }
