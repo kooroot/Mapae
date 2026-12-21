@@ -1,6 +1,6 @@
 import {briefingView, viewLink, type BriefView} from "./briefing/watch";
 import {MarketChoice} from "./briefing/MarketChoice";
-import {Clock3, ExternalLink, ReceiptText} from "lucide-react";
+import {ArrowRight, Clock3, ExternalLink, ReceiptText} from "lucide-react";
 import {lazy, Suspense, useEffect, useState} from "react";
 import {useAccount} from "wagmi";
 import {MOCK_USDC, toTokenAmount} from "@mapae/shared";
@@ -125,7 +125,7 @@ function MarketScreen() {
     return (
         <div className="mkt-page">
             <MarketHeader view={view} fragment={review ? review.hash : link ? `#buy/${link.slug}/${link.key}` : view === "market" ? "" : view === "tools" ? tools : view === "briefing" ? viewLink(brief) : "#" + view} />
-            <main className="mkt-main">
+            <main id="market-content" tabIndex={-1} className="mkt-main" aria-label={nav[view]}>
                 <div className="mkt-workspace" hidden={view !== "market"}>
                     {visible && <button type="button" className="mk-recent" data-pending={pending} onClick={() => setReceipt(true)}>
                         {pending ? <Clock3 size={16} /> : <ReceiptText size={16} />}{pending ? pay.pending : pay.last} · {visible.order.price} {MOCK_USDC.symbol} <ExternalLink size={14} />
@@ -133,25 +133,31 @@ function MarketScreen() {
                     {storageError && <p role="alert" className="mkt-error">{pay.errors.storage}</p>}
                     <AgentDesk configure={(id,message)=>{requestTool({route:"#tools/"+id,message});location.hash="tools/"+id;}} visible={view === "market"} select={select} task={value => {compose(value); location.hash = "tasks";}} budget={budget} setBudget={setBudget} spent={spent} />
                 </div>
-                {view === "tools" && <Suspense fallback={<p className="mk-loading" role="status">{nav.loading}</p>}><Tools key={tools} fragment={tools} request={toolRequest?.route===tools?toolRequest.message:undefined}/></Suspense>}
+                {view === "tools" && <Suspense fallback={<p className="mk-loading" role="status">{nav.loading}</p>}><Tools fragment={tools} request={toolRequest?.route===tools?toolRequest.message:undefined}/></Suspense>}
                 {view === "briefing" && <Suspense fallback={<p className="mk-loading" role="status">{nav.loading}</p>}><BriefingPage section={brief}/></Suspense>}
                 {view === "developers" && <Suspense fallback={<p className="mk-loading" role="status">{nav.loading}</p>}><DeveloperLab/></Suspense>}
                 {view === "tasks" && <Suspense fallback={<p className="mk-loading" role="status">{nav.loading}</p>}><TasksPage draft={draft}/></Suspense>}
-                {(view === "sell" || view === "browse") && <section className="mkt-secondary" aria-labelledby="mk-secondary-title">
-                    <div className="mkt-intro">
-                        <p className="mkt-eyebrow"><span />GIWA SEPOLIA TESTNET</p>
+                {(view === "sell" || view === "browse") && <section className="mk-space mkt-secondary" aria-labelledby="mk-secondary-title">
+                    <header className="mk-space-head">
                         <h1 id="mk-secondary-title">{nav[view]}</h1>
-                        <p className="mkt-lead">{view === "browse" ? t.browse.intro : t.intro}</p>
-                        {view === "browse" && <p className="mkt-testnet">{t.testnet}</p>}
-                    </div>
-                    {view === "browse" && <HowToBuy locale={locale} />}
-                    <div className="mkt-tabs mkt-panel">
-                        {view === "sell" ? <Suspense fallback={<p role="status">{nav.loading}</p>}><Sell /></Suspense> : <Browse select={select} />}
-                    </div>
+                        <a className="mk-head-link" href={view === "browse" ? "#sell" : "#browse"}>
+                            {view === "browse" ? nav.sell : nav.browse}<ArrowRight size={16} aria-hidden="true" />
+                        </a>
+                    </header>
+                    {view === "sell" ? <Suspense fallback={<p role="status">{nav.loading}</p>}><Sell /></Suspense> :
+                        <div className="mkt-directory">
+                            <Browse select={select} />
+                            <aside className="mkt-purchase-guide">
+                                <h2 className="mkt-panel-title">{locale === "ko" ? "결제 안내" : "Before you buy"}</h2>
+                                <p>{t.browse.intro}</p>
+                                <p>{t.testnet}</p>
+                                <HowToBuy locale={locale} />
+                            </aside>
+                        </div>}
                 </section>}
             </main>
             <footer className="mkt-foot">
-                <span>{t.footer} · {nav.active}</span>
+                <span>{t.footer}</span>
                 <a href={localizeUrl(appUrl, locale)}>{t.nav.studio}</a>
                 <a href={localizeUrl(faucetUrl, locale)}>{t.nav.faucet}</a>
                 <a href={docsUrl} target="_blank" rel="noopener noreferrer">{t.nav.docs}</a>

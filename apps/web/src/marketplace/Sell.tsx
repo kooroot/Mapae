@@ -1,4 +1,4 @@
-import {ArrowUpRight, CircleAlert, LoaderCircle, Plus, RefreshCw} from "lucide-react";
+import {ArrowUpRight, ChevronDown, CircleAlert, LoaderCircle, Plus, RefreshCw} from "lucide-react";
 import {useCallback, useEffect, useState, type FormEvent, type ReactNode} from "react";
 import type {Address} from "viem";
 import {SellerInsights} from "./SellerInsights";
@@ -42,9 +42,38 @@ type Imports = {imported: ServerImport | null; onImported: (result: ServerImport
 const codeOf = (e: unknown): MarketPageError => e instanceof MarketError ? e.code : "unavailable";
 
 export function Sell() {
-    return <div className="mkt-sell"><Account>{(user, refresh) =>
-        <SellerHome key={user.owner} owner={user.owner} wallet={user.wallet} refresh={refresh}/>
-    }</Account></div>;
+    const {locale} = useLocale();
+    const ko = locale === "ko";
+    const t = MARKET_COPY[locale];
+    return (
+        <div className="mkt-sell">
+            <Account
+                guestIntro={
+                    <div>
+                        <h2 className="mkt-panel-title">{ko ? "내 상점 관리" : "Manage your shops"}</h2>
+                        <p className="mkt-quiet">{t.intro}</p>
+                    </div>
+                }
+                guest={
+                    <div className="mkt-sell-options">
+                        <section>
+                            <h2>{ko ? "상품 직접 등록" : "List individual products"}</h2>
+                            <p>{ko ? "상점 이름과 정산 주소를 등록한 뒤 상품 설명과 가격을 입력합니다. 결제가 끝나면 구매자에게 주문 코드가 발급됩니다." :
+                                "Choose a shop name and payout address, then add descriptions and prices. Buyers receive an order code after payment."}</p>
+                        </section>
+                        <section>
+                            <h2>{ko ? "내 서버의 API 연결" : "Connect your own API"}</h2>
+                            <p>{ko ? "서버에 공개한 mapae.json에서 유료 API 목록을 가져옵니다. 요청과 결제는 판매자 서버가 직접 처리합니다." :
+                                "Import paid endpoints from your server’s mapae.json. Your server handles requests and payments directly."}</p>
+                            <a className="mk-head-link" href="#developers">{ko ? "등록 파일 검사" : "Check your manifest"}<ArrowUpRight size={15} aria-hidden="true" /></a>
+                        </section>
+                    </div>
+                }
+            >
+                {(user, refresh) => <SellerHome key={user.owner} owner={user.owner} wallet={user.wallet} refresh={refresh}/>}
+            </Account>
+        </div>
+    );
 }
 
 function SellerHome({owner, wallet, refresh}: {owner: Address; wallet: boolean; refresh: () => void}) {
@@ -105,19 +134,19 @@ export function Dashboard({mine, owner, act, imported, onImported}: {mine: Mine;
                 : full
                     ? <p className="mkt-quiet">{t.shopLimit}</p>
                     : (
-                        <>
-                            <section className="mkt-card" aria-labelledby="mkt-new-shop">
-                                <h3 id="mkt-new-shop">{t.newShop}</h3>
+                        <div className="mkt-register">
+                            <details name="registration">
+                                <summary>{t.newShop}<ChevronDown size={17} aria-hidden="true" /></summary>
                                 {mine.settings.review === "on" && <p className="mkt-quiet">{t.review}</p>}
                                 <ShopForm initial={{slug: "", name: "", payTo: owner}} isNew submit={t.create} onSave={(shop) => act((o) => createShop(o, shop))} />
-                            </section>
-                            <section className="mkt-card" aria-labelledby="mkt-new-server">
-                                <h3 id="mkt-new-server">{t.server.title}</h3>
+                            </details>
+                            <details name="registration">
+                                <summary>{t.server.title}<ChevronDown size={17} aria-hidden="true" /></summary>
                                 {mine.settings.review === "on" && <p className="mkt-quiet">{t.review}</p>}
                                 <ServerGuide owner={owner} locale={locale} />
                                 <ServerForm act={act} taken={mine.shops.map((shop) => shop.slug)} onImported={onImported} />
-                            </section>
-                        </>
+                            </details>
+                        </div>
                     )}
         </>
     );

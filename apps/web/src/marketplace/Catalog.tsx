@@ -1,6 +1,6 @@
 import {useQueries} from "@tanstack/react-query";
 import {useHydrated} from "@tanstack/react-router";
-import {ArrowUpRight, BadgeCheck, ChevronDown, Search, X} from "lucide-react";
+import {ArrowRight, BadgeCheck, ChevronDown, Search, X} from "lucide-react";
 import {useState} from "react";
 import {toTokenAmount} from "@mapae/shared";
 import {useLocale} from "../lib/locale";
@@ -15,17 +15,17 @@ export type FreeService = (typeof FREE)[number];
 
 export const SERVICES = {
     ko: {
-        briefing: {name: "크립토 브리핑", description: "시세와 기와 소식을 보고 관심 코인 알림과 매일 브리핑을 설정해요."},
-        translate: {name: "한영 번역", description: "한국어와 영어 사이에서 문장의 자연스러운 표현을 찾아요."},
-        summarize: {name: "핵심 요약", description: "긴 글을 붙여 넣으면 중요한 내용만 짧게 정리해요."},
-        actions: {name:"회의록에서 할 일 찾기", description:"업무 메모에서 할 일과 담당자, 마감일을 정리해요."},
-        email: {name:"이메일 초안", description:"전달할 내용을 적으면 제목과 본문을 정중한 문장으로 다듬어요."},
-        extract: {name:"문서 속 주요 정보", description:"공고나 견적에서 날짜, 금액, 수량과 기관명을 찾아요."},
-        account: {name:"결제 계정 조회", description:"지갑에 연결된 결제 계정의 주소와 테스트 토큰 잔액을 확인해요."},
-        receipt: {name:"결제 영수증 조회", description:"거래 해시로 성공 여부와 테스트 토큰 송금 내역을 확인해요."},
-        flows: {name:"입출금 분석", description:"최근 1만 블록의 테스트 토큰 입금과 출금, 순증감을 계산해요."},
-        fees: {name:"가스 비용 계산", description:"현재 가스 가격을 기준으로 실행 비용을 계산해요."},
-        network: {name: "GIWA 네트워크 현황", description: "최신 블록과 트랜잭션 수, 가스 사용량을 바로 확인해요."},
+        briefing: {name: "크립토 브리핑", description: "시세, 기와 소식, 관심 코인 가격 알림"},
+        translate: {name: "한영 번역", description: "한국어는 영어로, 영어는 한국어로 번역합니다."},
+        summarize: {name: "핵심 요약", description: "긴 글에서 핵심 내용만 추려 읽어보세요."},
+        actions: {name:"회의록에서 할 일 찾기", description:"회의 메모를 담당자와 마감일이 있는 할 일 목록으로 바꿉니다."},
+        email: {name:"이메일 초안", description:"받는 사람과 용건을 적으면 제목과 본문을 작성합니다."},
+        extract: {name:"문서 속 주요 정보", description:"공고나 견적서에서 날짜, 금액, 수량, 기관명을 추립니다."},
+        account: {name:"결제 계정 조회", description:"지갑에 연결된 결제 주소와 테스트 토큰 잔액"},
+        receipt: {name:"결제 영수증 조회", description:"거래 해시로 결제 상태와 테스트 토큰 전송 내역을 확인하세요."},
+        flows: {name:"입출금 분석", description:"최근 1만 블록의 테스트 토큰 입금액, 출금액, 순증감"},
+        fees: {name:"가스 비용 계산", description:"현재 가스 가격으로 실행 비용을 미리 계산합니다."},
+        network: {name: "GIWA 네트워크 현황", description: "최신 블록 번호, 거래 건수, 가스 사용량"},
     },
     en: {
         briefing: {name: "Crypto briefing", description: "Follow prices, GIWA updates and blockchain news. Set alerts and daily briefings."},
@@ -36,7 +36,7 @@ export const SERVICES = {
         extract: {name:"Document facts", description:"Find dates, amounts, quantities and organizations in a document."},
         account: {name:"Payer account", description:"Find the payment account linked to a wallet and check its test token balance."},
         receipt: {name:"Payment receipt", description:"Check a transaction and its test token transfers on GIWA."},
-        flows: {name:"Account cash flow", description:"Compare incoming and outgoing test token over the last 10,000 blocks."},
+        flows: {name:"Account cash flow", description:"Compare test token transfers over the last 10,000 blocks."},
         fees: {name:"Gas calculator", description:"Estimate execution costs at the current gas price."},
         network: {name: "GIWA network report", description: "Check the latest block, transaction count and gas usage."},
     },
@@ -44,15 +44,15 @@ export const SERVICES = {
 const FILTERS = ["all", "free", "hosted", "external"] as const;
 const COPY = {
     ko: {
-        title: "서비스 마켓", search: "서비스 검색", reset: "검색어 지우기", sort: "정렬", order: ["기본순", "낮은 가격순", "높은 가격순"],
+        title: "마켓 둘러보기", search: "목록 검색", reset: "검색어 지우기", sort: "정렬", order: ["기본순", "낮은 가격순", "높은 가격순"],
         filters: {all: "전체", free: "무료 도구", hosted: "상점 상품", external: "외부 API"}, free: "무료", filter: "서비스 종류",
-        empty: "일치하는 서비스가 없어요. 다른 단어로 검색하거나 필터를 바꿔 보세요.", retry: "다시 불러오기",
-        error: "일부 상점 정보를 불러오지 못했어요.", more: "상점 더 불러오기", loading: "상점 상품을 불러오는 중", demo: "데모", official: "공식",
+        empty: "조건에 맞는 상품이나 도구가 없습니다.", retry: "다시 불러오기",
+        error: "일부 상점을 불러오지 못했습니다.", more: "상점 더 불러오기", loading: "상점 상품을 불러오는 중", demo: "데모", official: "공식",
     },
     en: {
-        title: "Service marketplace", search: "Search", reset: "Clear search", sort: "Sort services", order: ["Recommended", "Price, low to high", "Price, high to low"],
+        title: "Browse the market", search: "Search", reset: "Clear search", sort: "Sort services", order: ["Default", "Price, low to high", "Price, high to low"],
         filters: {all: "All", free: "Free", hosted: "Shop items", external: "APIs"}, free: "Free", filter: "Service type",
-        empty: "No matches. Try another search or filter.", retry: "Reload shops",
+        empty: "No matching products or tools.", retry: "Reload shops",
         error: "Some shop listings could not be loaded.", more: "Load more shops", loading: "Loading shop items", demo: "Demo", official: "Official",
     },
 };
@@ -114,7 +114,7 @@ export function Catalog({data, choose, select}: {data: CatalogData; choose: (ser
                     </select><ChevronDown size={15} aria-hidden="true" /></div>
                 </div>
             </div>
-            <div className="mk-filter" role="group" aria-label={t.filter}>
+            <div className="mk-subnav mk-filter" role="group" aria-label={t.filter}>
                 {FILTERS.map(name => <button key={name} type="button" disabled={!hydrated} aria-pressed={name === filter} onClick={() => setFilter(name)}>{t.filters[name]}</button>)}
             </div>
             <div className="mk-grid">
@@ -128,17 +128,28 @@ export function Catalog({data, choose, select}: {data: CatalogData; choose: (ser
                             {product?.shop.official && product.shop.slug.startsWith("demo-") && <span className="mk-demo">{t.demo}</span>}
                         </span>
                         <span className="mk-product-info">
-                            <span className="mk-provider"><bdi>{product?.shop.name ?? "Mapae"}</bdi>{(!product || product.shop.official) && <BadgeCheck size={15} aria-label={t.official} />}{product?.shop.kind === "external" && <em>API</em>}</span>
+                            {product && <span className="mk-provider">
+                                <bdi>{product.shop.name}</bdi>
+                                {product.shop.official && <BadgeCheck size={15} aria-label={t.official} />}
+                                {product.shop.kind === "external" && <em>API</em>}
+                            </span>}
                             <strong dir="auto">{name}</strong>
                             {description && <span className="mk-description" dir="auto">{description}</span>}
-                            <span className="mk-price"><span>{product ? MARKET_COPY[locale].price(product.item.price) : t.free}</span><ArrowUpRight size={19} aria-hidden="true" /></span>
+                            <span className="mk-price"><span>{product ? MARKET_COPY[locale].price(product.item.price) : t.free}</span><ArrowRight size={19} aria-hidden="true" /></span>
                         </span>
                     </button>;
                 })}
             </div>
             {data.loading && <p role="status" className="mkt-quiet">{t.loading}…</p>}
             {data.failed && <p role="alert" className="mkt-error">{t.error} <button className="mk-retry" type="button" onClick={data.retry}>{t.retry}</button></p>}
-            {!visible.length && !data.loading && !data.failed && <p className="mkt-quiet" role="status">{t.empty}</p>}
+            {!visible.length && !data.loading && !data.failed && (
+                <div className="mk-no-matches">
+                    <p role="status">{t.empty}</p>
+                    <button type="button" className="mkt-text-button" onClick={() => {setText(""); setFilter("all");}}>
+                        {locale === "ko" ? "전체 보기" : "Show all"}
+                    </button>
+                </div>
+            )}
             {data.more && <button className="mkt-action mkt-action-secondary mk-more" type="button" disabled={data.loading} onClick={data.loadMore}>{t.more}</button>}
         </section>
     );

@@ -1,5 +1,6 @@
 import {Menu} from "@base-ui/react/menu";
 import {Bell, Check, ChevronDown, Code2, ListChecks, LogOut, ShoppingBag, Store} from "lucide-react";
+import {useRef} from "react";
 import {useAccount, useDisconnect} from "wagmi";
 import {Lockup} from "../brand/marks";
 import {WalletPicker} from "../components/WalletPicker";
@@ -29,7 +30,6 @@ export const NAV = {
         sell: "판매자 센터",
         developers: "개발자",
         disconnect: "지갑 연결 해제",
-        active: "테스트넷 전용 · 실제 돈이 아니에요",
         loading: "불러오는 중…",
     },
     en: {
@@ -43,7 +43,6 @@ export const NAV = {
         sell: "Seller center",
         developers: "Developers",
         disconnect: "Disconnect wallet",
-        active: "Testnet only · No real money",
         loading: "Loading…",
     },
 };
@@ -54,6 +53,7 @@ export function MarketHeader({view, fragment}: {view: View; fragment: string}) {
     const {address, status} = useAccount();
     const {disconnect} = useDisconnect();
     const inbox = fragment === viewLink("inbox");
+    const navigating = useRef(false);
     return (
         <header className="mkt-header">
             <a className="mkt-home" href={localizeUrl(marketplaceUrl, locale)} aria-label="Mapae Marketplace">
@@ -65,14 +65,27 @@ export function MarketHeader({view, fragment}: {view: View; fragment: string}) {
                         {nav[name]}
                     </a>
                 ))}
-                <Menu.Root modal={false}>
+                <Menu.Root
+                    modal={false}
+                    onOpenChange={(_, details) => {
+                        navigating.current = details.reason === "item-press";
+                    }}
+                >
                     <Menu.Trigger type="button" className="mk-menu-trigger" data-active={MORE.some((name) => name === view)}>
                         {nav.more}
                         <ChevronDown size={15} aria-hidden="true" />
                     </Menu.Trigger>
                     <Menu.Portal>
                         <Menu.Positioner className="mk-menu-positioner" sideOffset={4} align="end" collisionPadding={12}>
-                            <Menu.Popup className="mk-menu" aria-label={nav.more}>
+                            <Menu.Popup
+                                className="mk-menu"
+                                aria-label={nav.more}
+                                finalFocus={() => {
+                                    if (!navigating.current) return true;
+                                    document.getElementById("market-content")?.focus({preventScroll: true});
+                                    return false;
+                                }}
+                            >
                                 {MORE.map((name) => {
                                     const Icon = ICONS[name];
                                     return (
@@ -109,7 +122,7 @@ export function MarketHeader({view, fragment}: {view: View; fragment: string}) {
                         className="mkt-action mkt-action-secondary mk-disconnect"
                         type="button"
                         title={nav.disconnect}
-                        aria-label={nav.disconnect}
+                        aria-label={`${shortAddress(address)} · ${nav.disconnect}`}
                         onClick={() => disconnect()}
                     >
                         <code>{shortAddress(address)}</code>

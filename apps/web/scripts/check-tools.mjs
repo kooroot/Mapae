@@ -120,6 +120,10 @@ export async function checkTools(local) {
         await page.getByRole("searchbox").fill("영수증");
         assert.equal(await page.locator(".kit-items a").count(), 1);
         await page.locator('.kit-items a[href="#tools/receipt"]').click();
+        await page.locator(".kit-back").click();
+        assert.equal(await page.getByRole("searchbox").inputValue(), "영수증");
+        assert.equal(await page.locator(".kit-items a").count(), 1);
+        await page.locator('.kit-items a[href="#tools/receipt"]').click();
         await page.locator(".kit-ocr select").selectOption("eng");
         const file = page.locator("input[type=file]");
         await file.setInputFiles({name: "receipt.png", mimeType: "image/png", buffer: image});

@@ -335,17 +335,8 @@
 .brief .mk-account .mkt-action{min-height:42px;border-radius:11px;font-size:14px;padding:9px 14px;box-shadow:none}
 .brief .mk-account .mkt-action-secondary{background:var(--brief-panel);border-color:var(--brief-line)}
 .brief .mk-account .mkt-action-secondary:hover{background:#f0ede5}
-.brief-page[data-section=inbox] .mk-account[data-guest]{
-    max-width:452px;margin:clamp(28px,8vh,80px) auto;display:grid;gap:26px;justify-items:center;padding:34px;
-    background:var(--brief-panel);border:1px solid var(--brief-line);border-radius:20px;
-}
-.brief-inbox-intro{text-align:center}
-.brief-inbox-intro>svg{display:block;margin-inline:auto;padding:13px;height:52px;width:52px;background:#f2ece0;border-radius:50%;color:var(--ink-2);stroke-width:1.65}
-.brief .brief-inbox-intro h2{margin:14px 0 6px;font-size:22px;font-weight:640;letter-spacing:-.04em}
-.brief-inbox-intro p,.brief-watch-intro p{font-size:14px;line-height:1.65;color:var(--brief-text)}
-.brief-inbox-intro p{max-width:306px}
-.brief-page[data-section=inbox] .mk-account[data-guest] .mk-buttons{display:grid;grid-template-columns:1fr;width:100%;max-width:330px}
-.brief-page[data-section=inbox] .mk-account[data-guest] .mkt-action{min-height:48px;font-size:15px}
+.brief-page[data-section=inbox] .mk-account[data-guest] {border-top:1px solid var(--brief-line);border-bottom:0;padding-top:24px;gap:20px 36px}
+.brief-inbox-intro p,.brief-watch-intro p {font-size:14px;line-height:1.7;color:var(--brief-text);text-wrap:pretty}
 .brief-page[data-section=watch] .mk-account{padding-top:0;border-bottom:0;margin-bottom:4px}
 .brief-watch{display:grid;grid-template-columns:minmax(0,1.14fr) minmax(0,1fr);gap:20px;align-items:start}
 .brief-pick,.brief-config{min-width:0;container-type:inline-size;border:1px solid var(--brief-line);border-radius:18px;padding:24px;background:var(--brief-panel)}
@@ -432,7 +423,6 @@ button.brief-list-row:focus-visible{outline-offset:-2px}
     .brief-pick,.brief-config{padding:17px}
     .brief .mk-account{gap:10px}
     .brief .mk-account .mkt-action{padding:9px;font-size:13px}
-    .brief-page[data-section=inbox] .mk-account[data-guest]{padding:26px 20px;margin-top:32px}
     .brief .brief-watch-intro p{font-size:13px}
     .brief .brief-subhead h2,.brief-toggle,.brief-rule h3{font-size:17px}
     .brief-watch{gap:14px}

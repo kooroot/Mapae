@@ -87,29 +87,31 @@ export function DocumentInput({
                         }}
                     />
                 </label>
-                <label>
-                    {ko ? "PDF 범위" : "PDF pages"}{" "}
+                <div className="kit-page-range">
+                    <label>
+                        {ko ? "PDF 범위" : "PDF pages"}{" "}
+                        <input
+                            type="number"
+                            data-page
+                            min={1}
+                            disabled={busy || disabled}
+                            value={first}
+                            aria-label={ko ? "시작 페이지" : "First page"}
+                            onChange={(e) => setFirst(e.target.value)}
+                        />
+                    </label>
+                    <span>–</span>
                     <input
                         type="number"
                         data-page
                         min={1}
                         disabled={busy || disabled}
-                        value={first}
-                        aria-label={ko ? "시작 페이지" : "First page"}
-                        onChange={(e) => setFirst(e.target.value)}
+                        value={last}
+                        placeholder={ko ? "끝" : "End"}
+                        aria-label={ko ? "마지막 페이지" : "Last page"}
+                        onChange={(e) => setLast(e.target.value)}
                     />
-                </label>
-                <span>–</span>
-                <input
-                    type="number"
-                    data-page
-                    min={1}
-                    disabled={busy || disabled}
-                    value={last}
-                    placeholder={ko ? "끝" : "End"}
-                    aria-label={ko ? "마지막 페이지" : "Last page"}
-                    onChange={(e) => setLast(e.target.value)}
-                />
+                </div>
                 {busy && (
                     <button
                         type="button"

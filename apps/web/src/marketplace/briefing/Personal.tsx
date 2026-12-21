@@ -32,11 +32,9 @@ export function Personal({section, data}: Props) {
             guestIntro={
                 inbox ? (
                     <div className="brief-inbox-intro">
-                        <BellRing aria-hidden="true" size={26} />
-                        <h2>{ko ? "내 알림 확인" : "Your notifications"}</h2>
                         <p>
                             {ko
-                                ? "로그인하면 가격 알림, 매일 브리핑, 도구 실행 결과를 확인할 수 있습니다."
+                                ? "로그인하면 가격 알림, 매일 브리핑, 예약한 도구의 실행 결과를 한곳에서 볼 수 있습니다."
                                 : "Sign in for price alerts, daily briefings and agent reports."}
                         </p>
                     </div>
@@ -44,8 +42,8 @@ export function Personal({section, data}: Props) {
                     <div className="brief-watch-intro">
                         <p>
                             {ko
-                                ? "관심 코인과 알림을 먼저 설정해 보세요. 저장하려면 로그인하세요."
-                                : "Try your watchlist and alerts before signing in to save."}
+                                ? "관심 코인을 선택한 뒤 로그인하면 알림 설정까지 저장할 수 있습니다."
+                                : "Choose your coins and alerts here. Sign in to save your settings."}
                         </p>
                     </div>
                 )

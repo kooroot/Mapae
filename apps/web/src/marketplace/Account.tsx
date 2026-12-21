@@ -23,7 +23,9 @@ async function confirmCredential(owner?: Address) {
 
 type Children = (account: AccountInfo, refresh: () => void) => ReactNode;
 
-type AccountProps = {children: Children; guest?: ReactNode; guestIntro?: ReactNode; prompt?: string};
+type AccountProps = {children: Children} & (
+    {guestIntro: ReactNode; guest?: ReactNode; prompt?: never} | {prompt: string; guestIntro?: never; guest?: never}
+);
 
 export function Account({children, ...props}: AccountProps) {
     const {address, status} = useAccount();
@@ -93,47 +95,31 @@ function Session({
     return (
         <>
             <section className="mk-account" data-guest={!active || undefined}>
-                {!active && matches && guestIntro ? (
-                    guestIntro
-                ) : (
+                {active ? (
                     <div>
-                        {!prompt && (
-                            <h2 className="mkt-panel-title">
-                                {active ? (
-                                    <>
-                                        <KeyRound size={17} /> <code>{shortAddress(active.owner)}</code>
-                                    </>
-                                ) : ko ? (
-                                    "내 계정 열기"
-                                ) : (
-                                    "Access your account"
-                                )}
-                            </h2>
-                        )}
+                        <h2 className="mkt-panel-title">
+                            <KeyRound size={17} aria-hidden="true" /> <code>{shortAddress(active.owner)}</code>
+                        </h2>
                         <p className="mkt-quiet">
-                            {!matches
+                            {active.wallet
                                 ? ko
-                                    ? "연결한 지갑과 로그인한 계정이 달라요. 지갑으로 다시 로그인해 주세요."
-                                    : "The connected wallet has changed. Sign in with that wallet."
-                                : prompt
-                                  ? prompt
-                                  : active?.wallet
-                                    ? ko
-                                        ? `지갑으로 로그인 · 패스키 ${active.keys}개`
-                                        : `Wallet sign-in · ${active.keys} passkeys`
-                                    : active
-                                      ? ko
-                                          ? "패스키로 로그인했어요. 새 작업 승인과 상점 수정에는 지갑이 필요해요."
-                                          : "Signed in with a passkey. Approving tasks and editing shops require your wallet."
-                                      : guest
-                                        ? ko
-                                            ? "개인 설정을 저장하려면 로그인하세요. 첫 로그인에는 지갑 서명만 필요합니다."
-                                            : "Sign in to save your settings. Your first sign-in only needs a wallet signature."
-                                        : ko
-                                          ? "처음에는 지갑으로 로그인하세요. 패스키를 등록하면 다음부터 지갑 없이도 작업과 정산 내역을 확인할 수 있어요."
-                                          : "Sign in with your wallet once. Add a passkey to check tasks and settlements without your wallet next time."}
+                                    ? `지갑으로 로그인 · 패스키 ${active.keys}개`
+                                    : `Wallet sign-in · ${active.keys} ${active.keys === 1 ? "passkey" : "passkeys"}`
+                                : ko
+                                  ? "패스키로 로그인했어요. 작업 승인과 상점 수정에는 지갑 로그인이 필요해요."
+                                  : "Signed in with a passkey. Use wallet sign-in to approve tasks or edit shops."}
                         </p>
                     </div>
+                ) : !matches ? (
+                    <p className="mkt-quiet">
+                        {ko
+                            ? "로그인한 계정과 연결한 지갑이 다릅니다. 연결한 지갑으로 다시 로그인하세요."
+                            : "The connected wallet has changed. Sign in with that wallet."}
+                    </p>
+                ) : prompt ? (
+                    <p className="mkt-quiet">{prompt}</p>
+                ) : (
+                    guestIntro
                 )}
                 <div className="mk-buttons">
                     {!address ? (
@@ -145,7 +131,9 @@ function Session({
                                 disabled={busy}
                                 className="mkt-action mkt-action-primary"
                                 onClick={() =>
-                                    void run(() => loginMarket(address, (message) => signMessageAsync({account: address, message})))
+                                    void run(() =>
+                                        loginMarket(address, (message) => signMessageAsync({account: address, message})),
+                                    )
                                 }
                             >
                                 <Wallet size={16} />

@@ -1,6 +1,6 @@
 import {toolIntent} from "./tools/intent";
 import {label as toolLabel,type Tool as KitTool} from "./tools/catalog";
-import {ArrowUp, ArrowUpRight, CircleDollarSign, LoaderCircle, PencilLine, Square, Trash2, X} from "lucide-react";
+import {ArrowRight, ArrowUp, ArrowUpRight, CircleDollarSign, LoaderCircle, PencilLine, Square, Trash2, X} from "lucide-react";
 import {useHydrated} from "@tanstack/react-router";
 import {lazy, Suspense, useEffect, useRef, useState} from "react";
 import {MOCK_USDC, toTokenAmount} from "@mapae/shared";
@@ -237,10 +237,10 @@ export function AgentDesk({visible, select, task, budget, setBudget, spent,confi
                 </form>
                 {(error || budgetError) && <p className="mkt-error" role="alert">{error || budgetError}</p>}
                 <nav className="mk-shortcuts" aria-label={locale === "ko" ? "바로가기" : "Shortcuts"}>
-                    <button type="button" disabled={!hydrated || busy} onClick={() => choose("ask")}>{t.tools.ask}</button>
+                    <button type="button" disabled={!hydrated || busy} onClick={() => prompt.trim() ? focusInput() : choose("ask")}>{prompt.trim() ? (locale === "ko" ? "요청 편집" : "Edit request") : t.tools.ask}</button>
                     <a href="#tools/giwa">{locale === "ko" ? "GIWA 점검" : "GIWA check"}</a>
                     <a href="#tools/orders">{locale === "ko" ? "예약 주문 검수" : "Order review"}</a>
-                    <a href="#tools">{locale === "ko" ? "전체 도구" : "All tools"}<ArrowUpRight size={14} aria-hidden="true" /></a>
+                    <a href="#tools">{locale === "ko" ? "전체 도구" : "All tools"}<ArrowRight size={14} aria-hidden="true" /></a>
                 </nav>
                 <p id="mk-privacy" className="mk-privacy">{t.privacy}</p>
             </div>

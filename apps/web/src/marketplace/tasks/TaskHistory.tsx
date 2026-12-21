@@ -297,7 +297,7 @@ export function TaskHistory({account, refresh}: {account: AccountInfo; refresh: 
     return (
         <>
             <div className="mk-line">
-                <h2 id="mk-history-title">{ko ? "실행 내역" : "Activity"}</h2>
+                <h2 id="mk-history-title">{ko ? "등록한 작업" : "Scheduled tasks"}</h2>
                 <div className="mk-buttons">
                     <button className="mk-refresh" type="button" onClick={() => void query.refetch()} disabled={query.isFetching}>
                         <RefreshCw size={15} />

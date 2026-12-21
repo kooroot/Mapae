@@ -1,73 +1,88 @@
-import {ClipboardList, Plus} from "lucide-react";
-import {useEffect, useState} from "react";
+import {ReceiptText} from "lucide-react";
+import {Activity, useEffect, useState} from "react";
 import {useLocale} from "../../lib/locale";
 import {Account} from "../Account";
 import type {Draft} from "./draft";
 import {TaskEditor} from "./TaskEditor";
 import {TaskHistory} from "./TaskHistory";
+import "./tasks.css";
 
 export function TasksPage({draft}: {draft?: Draft}) {
     const ko = useLocale().locale === "ko";
-    const [initial, setInitial] = useState(draft);
     const [history, showHistory] = useState(false);
     const [created, saved] = useState<string>();
-    useEffect(() => {
-        if (!created) return;
-        const handle = window.setTimeout(() => saved(undefined), 6000);
-        return () => window.clearTimeout(handle);
-    }, [created]);
+    const [notice, showNotice] = useState(false);
     const [busy, setBusy] = useState(false);
+    useEffect(() => {
+        if (!notice) return;
+        const handle = window.setTimeout(() => showNotice(false), 6000);
+        return () => window.clearTimeout(handle);
+    }, [notice]);
     return (
-        <section className="mk-space">
+        <section className="mk-space mk-tasks">
             <header className="mk-space-head">
-                <div>
-                    <p className="mkt-eyebrow">
-                        <span />
-                        MAPAE · GIWA SEPOLIA
-                    </p>
-                    <h1>{ko ? "작업 관리" : "Tasks"}</h1>
-                    <a className="mkt-text-button" href="#tools/orders">
-                        {ko ? "최근 7일 예약 주문 검수" : "Review the last 7 days of orders"}
-                    </a>
-                    <p>
-                        {ko
-                            ? "상품을 묶고 총예산을 정하세요. 한 번 실행하거나 정기적으로 구매할 수 있어요."
-                            : "Group purchases under one budget. Run once or on a schedule."}
-                    </p>
-                </div>
-                <div className="mk-switch">
-                    <button type="button" disabled={busy} aria-pressed={!history} onClick={() => showHistory(false)}>
-                        <Plus size={16} />
-                        {ko ? "새 작업" : "New task"}
-                    </button>
-                    <button type="button" disabled={busy} aria-pressed={history} onClick={() => showHistory(true)}>
-                        <ClipboardList size={16} />
-                        {ko ? "실행 내역" : "Activity"}
-                    </button>
-                </div>
+                <h1>{ko ? "작업 관리" : "Tasks"}</h1>
+                <a
+                    className="mk-head-link"
+                    href="#tools/orders"
+                    title={ko ? "최근 7일간의 예약 주문 확인" : "Check the last 7 days of orders"}
+                >
+                    <ReceiptText size={16} aria-hidden="true" />
+                    {ko ? "예약 주문 검수" : "Review orders"}
+                </a>
             </header>
-            {history ? (
-                <div className="mk-paper">
-                    {created && (
-                        <p role="status" className="mk-success">
-                            {ko
-                                ? "작업을 등록했어요. 각 회차의 결과와 정산을 여기에서 확인하세요."
-                                : "Task created. Track results and settlements below."}
-                        </p>
-                    )}
-                    <Account>{(account, refresh) => <TaskHistory key={account.owner} account={account} refresh={refresh} />}</Account>
-                </div>
-            ) : (
+            <div className="mk-subnav" role="group" aria-label={ko ? "작업 보기" : "Task view"}>
+                <button
+                    type="button"
+                    disabled={busy}
+                    aria-pressed={!history}
+                    onClick={() => {
+                        showNotice(false);
+                        showHistory(false);
+                    }}
+                >
+                    {ko ? "새 작업" : "New task"}
+                </button>
+                <button type="button" disabled={busy} aria-pressed={history} onClick={() => showHistory(true)}>
+                    {ko ? "실행 내역" : "Activity"}
+                </button>
+            </div>
+            <Activity mode={history ? "hidden" : "visible"} key={created}>
                 <TaskEditor
-                    draft={initial}
+                    draft={created ? undefined : draft}
                     setBusy={setBusy}
                     saved={(id) => {
-                        setInitial(undefined);
                         saved(id);
+                        showNotice(true);
                         showHistory(true);
                         window.scrollTo({top: 0});
                     }}
                 />
+            </Activity>
+            {history && (
+                <div className="mk-task-history">
+                    {notice && (
+                        <p role="status" className="mk-success">
+                            {ko
+                                ? "작업을 등록했습니다. 실행 결과는 여기에 표시됩니다."
+                                : "Task created. Results will appear here."}
+                        </p>
+                    )}
+                    <Account
+                        guestIntro={
+                            <div>
+                                <h2 className="mkt-panel-title">{ko ? "내 작업과 결제 내역" : "Your tasks and payments"}</h2>
+                                <p className="mkt-quiet">
+                                    {ko
+                                        ? "로그인하면 실행 결과와 남은 예산을 확인하고 다음 결제를 중단할 수 있습니다."
+                                        : "Sign in to see results, check your remaining budget or stop future purchases."}
+                                </p>
+                            </div>
+                        }
+                    >
+                        {(account, refresh) => <TaskHistory key={account.owner} account={account} refresh={refresh} />}
+                    </Account>
+                </div>
             )}
         </section>
     );

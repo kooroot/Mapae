@@ -287,18 +287,10 @@ export function DeveloperLab() {
     return (
         <section className="mk-space mk-lab">
             <header className="mk-space-head">
-                <div>
-                    <p className="mkt-eyebrow">
-                        <span />
-                        MAPAE · DEVELOPER
-                    </p>
-                    <h1>{ko ? "개발자 도구" : "Developer tools"}</h1>
-                    <p>
-                        {ko
-                            ? "등록된 API의 결제 조건을 검사하고 내 앱에서 마켓을 연결하세요."
-                            : "Test a listed API’s payment terms and connect your application to Mapae."}
-                    </p>
-                </div>
+                <h1>{ko ? "개발자 도구" : "Developer tools"}</h1>
+                <a className="mk-head-link" href={docsUrl} target="_blank" rel="noreferrer">
+                    {ko ? "개발 문서" : "Documentation"}<ArrowUpRight size={15} aria-hidden="true" />
+                </a>
             </header>
             <div className="mk-lab-grid">
                 <ProductProbe key={current ? key(current) : "loading"} product={current}>

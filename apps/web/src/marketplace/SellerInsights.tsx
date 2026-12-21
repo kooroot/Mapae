@@ -1,5 +1,5 @@
 import {MOCK_USDC} from "@mapae/shared";
-import {Download, RefreshCw} from "lucide-react";
+import {ChevronLeft, ChevronRight, Download, RefreshCw} from "lucide-react";
 import {useQuery} from "@tanstack/react-query";
 import {useState} from "react";
 import {type Address} from "viem";
@@ -18,38 +18,56 @@ const date = (at: number) => new Date(at).toISOString().slice(0, 10);
 function DailyBars({report, days}: {report: SalesReport; days: number}) {
     const ko = useLocale().locale === "ko";
     const values = new Map(report.daily.map((r) => [r.day, r]));
-    const end = Math.floor(Date.now() / dayMs),
-        max = Math.max(1, ...report.daily.map((row) => row.amount));
-    const [day, select] = useState<number>();
-    const label = (d: number) =>
-        `${date(d * dayMs)} UTC · ${amount(values.get(d)?.amount ?? 0)} ${MOCK_USDC.symbol} · ${values.get(d)?.orders ?? 0} ${ko ? "건" : "orders"}`;
+    const end = Math.floor(Date.now() / dayMs);
+    const start = end - days + 1;
+    const max = Math.max(1, ...report.daily.map((row) => row.amount));
+    const [index, select] = useState(days - 1);
+    const selected = values.get(start + index);
+    const orders = selected?.orders ?? 0;
+    const title = ko ? "날짜별 정산 금액" : "Daily settlements";
+    const label = `${date((start + index) * dayMs)} UTC · ${amount(selected?.amount ?? 0)} ${MOCK_USDC.symbol} · ${orders}${ko ? "건" : orders === 1 ? " order" : " orders"}`;
     return (
         <figure className="mk-revenue">
-            <figcaption>{day === undefined ? (ko ? "날짜별 정산 금액 · UTC" : "Daily settlements · UTC") : label(day)}</figcaption>
-            <div>
-                {Array.from({length: days}, (_, index) => {
-                    const d = end + index + 1 - days;
-                    const total = values.get(d)?.amount ?? 0;
+            <figcaption>
+                <div>
+                    <strong>{title}</strong>
+                    <span aria-live="polite">{label}</span>
+                </div>
+                <button type="button" aria-label={ko ? "전날" : "Previous day"} disabled={index === 0} onClick={() => select(index - 1)}>
+                    <ChevronLeft size={17} aria-hidden="true" />
+                </button>
+                <button type="button" aria-label={ko ? "다음 날" : "Next day"} disabled={index === days - 1} onClick={() => select(index + 1)}>
+                    <ChevronRight size={17} aria-hidden="true" />
+                </button>
+            </figcaption>
+            <div className="mk-daily-bars" data-days={days}>
+                {Array.from({length: days}, (_, i) => {
+                    const height = (100 * (values.get(start + i)?.amount ?? 0)) / max;
                     return (
-                        <button
-                            key={d}
-                            type="button"
-                            aria-label={label(d)}
-                            title={label(d)}
-                            onMouseEnter={() => select(d)}
-                            onFocus={() => select(d)}
-                            onClick={() => select(d)}
-                            aria-pressed={day === d}
-                        >
-                            <svg viewBox="0 0 10 100" width="100%" height="100%" preserveAspectRatio="none" aria-hidden="true">
-                                <rect x="0" y={100 - (100 * total) / max} width="10" height={(100 * total) / max} rx="1" fill="currentColor" />
+                        <span key={i} aria-hidden="true" data-selected={index === i}>
+                            <svg viewBox="0 0 10 100" preserveAspectRatio="none">
+                                <rect x="0" y={100 - height} width="10" height={height} rx="1" fill="currentColor" />
                             </svg>
-                        </button>
+                        </span>
                     );
                 })}
+                <input
+                    type="range"
+                    min={0}
+                    max={days - 1}
+                    value={index}
+                    aria-label={title}
+                    aria-valuetext={label}
+                    onChange={(e) => select(e.currentTarget.valueAsNumber)}
+                    onPointerMove={(e) => {
+                        if (e.pointerType !== "mouse" || e.buttons) return;
+                        const {left, width} = e.currentTarget.getBoundingClientRect();
+                        select(Math.max(0, Math.min(days - 1, Math.floor(((e.clientX - left) / width) * days))));
+                    }}
+                />
             </div>
             <small>
-                {date((end + 1 - days) * dayMs)}
+                {date(start * dayMs)}
                 <span>{date(end * dayMs)}</span>
             </small>
         </figure>
@@ -134,7 +152,7 @@ export function SellerInsights({owner, mine, wallet}: {owner: Address; mine: Min
                     {r.orders > 0 && <DailyBars key={slug + days} report={r} days={days} />}
                     <p className="mkt-quiet">
                         {ko
-                            ? "집계 시작 이후 웹 마켓과 예약 작업의 서명된 요청만 포함합니다. 같은 결제 계정이 기간 중 2회 이상 정산되면 재구매로 집계해요."
+                            ? "집계를 시작한 뒤 마켓과 예약 작업에서 서명한 요청만 포함합니다. 선택한 기간에 두 건 이상 정산된 결제 계정은 재구매로 집계합니다."
                             : "Includes signed web market and scheduled requests since tracking began. Repeat buyers have two or more settled orders in this period."}
                     </p>
                     {r.items.length > 0 && (

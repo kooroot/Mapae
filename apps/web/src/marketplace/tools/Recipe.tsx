@@ -21,7 +21,10 @@ export function Path({recipe: r, ko}: {recipe: Recipe; ko: boolean}) {
 }
 export function Share({recipe, ko}: {recipe: Recipe; ko: boolean}) {
     const [details, set] = useState(false);
-    const clean = recipeSchema.safeParse({...recipe, ...(details ? {} : {name: label(recipe.tool, recipe.locale), instruction: ""})});
+    const clean = recipeSchema.safeParse({
+        ...recipe,
+        ...(details ? {} : {name: label(recipe.tool, recipe.locale), instruction: ""}),
+    });
     const url = clean.success ? location.origin + location.pathname + shareFragment(clean.data) : "";
     return (
         <details className="kit-share">
@@ -31,7 +34,7 @@ export function Share({recipe, ko}: {recipe: Recipe; ko: boolean}) {
             </summary>
             <p className="kit-muted">
                 {ko
-                    ? "링크를 아는 사람이 아래 내용을 읽고 복사할 수 있어요. 입력한 자료, 주소, 실행 기록과 예약은 제외해요."
+                    ? "링크가 있으면 누구나 아래 내용을 보고 복사할 수 있습니다. 원본 자료, 주소, 실행 기록과 예약은 공유되지 않습니다."
                     : "Anyone with this link can read and copy the details below. Source inputs, addresses, run history and schedules are excluded."}
             </p>
             <label className="kit-check">
@@ -78,7 +81,7 @@ export function Workflow({recipe, ko, change}: {recipe: Recipe; ko: boolean; cha
             <div className="kit-steps">
                 {steps.map((step, i) => (
                     <div className="kit-step" key={i}>
-                        <span>{String(i + 2).padStart(2, "0")}</span>
+                        <span>{i + 2}</span>
                         <select
                             value={step}
                             aria-label={(ko ? "단계 " : "Step ") + (i + 2)}
@@ -115,7 +118,7 @@ export function Workflow({recipe, ko, change}: {recipe: Recipe; ko: boolean; cha
                             onChange={(e) => change({steps: [...steps, e.target.value as FollowUp]})}
                         >
                             <option value="" disabled>
-                                {ko ? "결과로 다음 작업 추가" : "Add a step using the result"}
+                                {ko ? "결과에 이어서 할 작업" : "Add a follow-up step"}
                             </option>
                             {options}
                         </select>
@@ -135,7 +138,10 @@ export function Workflow({recipe, ko, change}: {recipe: Recipe; ko: boolean; cha
                         {target && (
                             <label className="kit-field">
                                 {ko ? "대상 언어" : "Target language"}
-                                <select value={recipe.target} onChange={(e) => change({target: e.target.value as Recipe["target"]})}>
+                                <select
+                                    value={recipe.target}
+                                    onChange={(e) => change({target: e.target.value as Recipe["target"]})}
+                                >
                                     {Object.entries(languages).map(([k, v]) => (
                                         <option value={k} key={k}>
                                             {v}
@@ -146,7 +152,7 @@ export function Workflow({recipe, ko, change}: {recipe: Recipe; ko: boolean; cha
                         )}
                     </div>
                     <label className="kit-field">
-                        {ko ? "AI에 추가로 맡길 내용" : "Custom instructions"}
+                        {ko ? "추가 요청 (선택)" : "Custom instructions"}
                         <textarea
                             rows={3}
                             maxLength={600}

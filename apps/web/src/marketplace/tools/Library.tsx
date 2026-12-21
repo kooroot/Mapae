@@ -44,7 +44,7 @@ export function Agents({owner, ko, edit}: Props) {
             current.current++;
         };
     }, [refresh, ko]);
-    const title = ko ? "내 에이전트" : "My agents";
+    const Heading = edit ? "h1" : "h2";
     const run = async (id: string, fn: () => Promise<void>) => {
         if (busy) return;
         setBusy(id);
@@ -142,18 +142,18 @@ export function Agents({owner, ko, edit}: Props) {
                         />
                     )}
                     <div className="kit-line">
-                        <h1>
-                            {title} <small>{data.agents.length}/12</small>
-                        </h1>
+                        <Heading>
+                            {ko ? "저장한 에이전트" : "Saved agents"} <small>{data.agents.length}/12</small>
+                        </Heading>
                         {retry}
                     </div>
                     {!data.agents.length ? (
                         <div className="kit-empty">
                             <Clock3 size={30} />
-                            <h2>{ko ? "첫 에이전트를 만들어 보세요." : "Create your first agent"}</h2>
+                            <h2>{ko ? "아직 저장한 에이전트가 없습니다" : "No saved agents yet"}</h2>
                             <p>
                                 {ko
-                                    ? "도구를 선택하고 실행 조건을 저장하면 이곳에 결과가 쌓여요."
+                                    ? "자주 쓰는 도구를 에이전트로 저장하면 실행 기록을 비교할 수 있습니다."
                                     : "Choose a tool and save it to collect your reports here."}
                             </p>
                             <a className="kit-btn kit-primary" href="#tools">
@@ -207,7 +207,12 @@ export function Agents({owner, ko, edit}: Props) {
                                                     {a.paused ? (ko ? "예약 재개" : "Resume") : ko ? "예약 정지" : "Pause"}
                                                 </button>
                                             )}
-                                            <button type="button" className="kit-link" disabled={!!busy} onClick={() => ask(a.id)}>
+                                            <button
+                                                type="button"
+                                                className="kit-link"
+                                                disabled={!!busy}
+                                                onClick={() => ask(a.id)}
+                                            >
                                                 <Trash2 size={14} />
                                                 {ko ? "삭제" : "Delete"}
                                             </button>

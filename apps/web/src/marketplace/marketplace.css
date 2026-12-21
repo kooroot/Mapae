@@ -10,20 +10,30 @@
     word-break: keep-all;
     overflow-wrap: anywhere;
 }
-.mkt-secondary, .mkt-foot {width: min(100% - 96px, 1160px); margin-inline: auto}
-.mkt-main {flex: 1}
-.mkt-secondary {padding: 64px 0 88px}
-.mkt-secondary {display: grid; grid-template-columns: minmax(0, 380px) minmax(0, 1fr); grid-template-rows: auto 1fr; grid-template-areas: "intro tabs" "howto tabs"; column-gap: 72px; align-items: start}
-.mkt-intro {grid-area: intro; min-width: 0; padding-top: 18px}
-.mkt-eyebrow {display: flex; align-items: center; gap: 9px; margin: 0 0 24px; color: var(--ink-3); font: 500 10px/1.5 var(--mono); letter-spacing: .13em}
-.mkt-eyebrow>span {width: 6px; height: 6px; border-radius: 50%; background: var(--red)}
-.mkt-intro h1 {margin: 0; font: 500 clamp(34px, 3.6vw, 46px)/1.18 var(--sans); letter-spacing: -.04em}
-.mkt-lead {margin: 22px 0 0; color: var(--ink-2); font-size: 15px; line-height: 1.8; text-wrap: pretty}
-.mkt-testnet {margin: 18px 0 0; padding: 12px 14px; border: 1px solid var(--red-hair); border-radius: 8px; background: var(--red-wash); color: var(--red-ink); font-size: 12px; line-height: 1.65}
-.mkt-page :is(a, button, summary, input, [role=tab], [role=tabpanel]):focus-visible {outline: 2px solid var(--red); outline-offset: 3px}
+.mkt-foot {width: min(100% - 96px, 1160px); margin-inline: auto}
+.mkt-main {flex: 1; outline: none}
+.mkt-page :is(a, button, summary, input, select, textarea, [role=tab], [role=tabpanel]):focus-visible {outline: 2px solid var(--ink-2); outline-offset: 2px}
 
-.mkt-howto {grid-area: howto; min-width: 0; margin-top: 36px; padding-top: 28px; border-top: 1px solid var(--hair)}
-.mkt-howto h2 {margin: 0 0 14px; font: 600 15px/1.4 var(--sans)}
+.mkt-directory {display:grid;grid-template-columns:minmax(0,1.75fr) minmax(270px,1fr);gap:clamp(36px,6vw,88px);align-items:start}
+.mkt-purchase-guide {border-top:1px solid var(--hair-strong);padding-top:20px}
+.mkt-purchase-guide>p,.mkt-sell-options p {margin:10px 0 0;font:450 14px/1.7 var(--sans);color:var(--ink-2);text-wrap:pretty}
+.mkt-howto {border-block:1px solid var(--hair);margin-top:20px}
+.mkt-howto summary,.mkt-agent-path summary {
+    display:flex;align-items:center;gap:8px;list-style:none;cursor:pointer;
+    color:var(--ink-2);font:560 14px/1.4 var(--sans);min-height:46px;
+}
+.mkt-howto summary {justify-content:space-between}
+.mkt-howto summary::-webkit-details-marker,.mkt-agent-path summary::-webkit-details-marker {display:none}
+.mkt-howto[open]>summary svg,.mkt-agent-path[open]>summary svg {transform:rotate(180deg)}
+.mkt-howto[open]>summary {margin-bottom:10px}
+.mkt-agent-path summary {font-size:13px;min-height:40px}
+.mkt-agent-path:not([open]) {margin-bottom:-6px}
+.mkt-sell {border-top:1px solid var(--hair-strong)}
+.mkt-sell .mk-account {margin-bottom:0;padding-block:24px;gap:20px 40px}
+.mkt-sell .mk-account>div:first-child {max-width:550px}
+.mkt-sell-options {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(32px,6vw,88px);margin-top:34px}
+.mkt-sell-options h2 {margin:0;font:610 18px/1.4 var(--sans);letter-spacing:-.025em}
+.mkt-sell-options .mk-head-link {margin-top:8px;text-decoration:underline;text-underline-offset:4px;text-decoration-color:var(--hair-strong)}
 .mkt-howto ol {margin: 0; padding: 0; list-style: none; counter-reset: mkt-step; display: grid; gap: 12px}
 .mkt-howto li {position: relative; padding-left: 34px; color: var(--ink-2); font-size: 13px; line-height: 1.7; counter-increment: mkt-step}
 .mkt-howto li::before {content: counter(mkt-step); position: absolute; left: 0; top: 0; display: grid; place-items: center; width: 22px; height: 22px; border: 1px solid var(--hair-strong); border-radius: 50%; color: var(--ink-3); font: 500 10px/1 var(--mono)}
@@ -33,8 +43,6 @@
 .mkt-links>a>svg {flex: none; color: var(--ink-3); transition: transform .2s var(--ease)}
 .mkt-links>a:hover>svg {transform: translate(2px, -2px); color: var(--red)}
 
-.mkt-tabs {grid-area: tabs; min-width: 0; border: 1px solid var(--hair-strong); border-radius: 16px; background: var(--paper-0); box-shadow: 0 4px 8px -6px #14110d1f, 0 22px 50px -38px #14110d45}
-.mkt-panel {padding: 28px}
 .mkt-panel-title {margin: 0; font: 600 18px/1.4 var(--sans); letter-spacing: -.015em}
 .mkt-quiet {margin: 12px 0 0; color: var(--ink-3); font-size: 13px; line-height: 1.7}
 .mkt-error {display: flex; gap: 8px; align-items: flex-start; margin: 14px 0 0; padding: 12px; border: 1px solid var(--red-hair); border-radius: 8px; background: var(--red-wash); color: var(--red-ink); font-size: 13px; line-height: 1.6}
@@ -54,31 +62,31 @@
 .mkt-text-link:hover {color: var(--red-ink)}
 
 .mkt-badge {display: inline-flex; align-items: center; flex: none; margin-left: 8px; padding: 3px 7px; border: 1px solid var(--hair); border-radius: 5px; color: var(--ink-3); font: 500 10px/1.3 var(--sans); font-style: normal; white-space: nowrap; vertical-align: middle}
-.mkt-badge-official {background: var(--ink); border-color: var(--ink); color: var(--paper-0)}
+.mkt-badge-official {border:0;background:#e1ece4;color:#265742;font-size:11px;font-weight:600}
 .mkt-badge-external {border-color: var(--hair-strong); color: var(--ink-2)}
 .mkt-badge[data-state=listed] {background: var(--paper-1); color: var(--ink)}
 .mkt-badge[data-state=pending] {border-style: dashed; border-color: var(--hair-strong); color: var(--ink-2)}
 .mkt-badge[data-state=suspended] {background: var(--red-wash); border-color: var(--red-hair); color: var(--red-ink)}
-.mkt-price {flex: none; font: 500 14px/1.4 var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap}
+.mkt-price {flex: none; font: 550 14px/1.4 var(--sans); font-variant-numeric: tabular-nums; white-space: nowrap}
 
-.mkt-shops {display: grid; margin-top: 18px; border-top: 1px solid var(--hair)}
+.mkt-shops:not(:empty) {border-top:1px solid var(--hair-strong)}
 .mkt-browse>.mkt-action {margin-top: 18px}
 .mkt-shop {border-bottom: 1px solid var(--hair)}
-.mkt-shop>summary {display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 16px; align-items: center; min-height: 68px; padding: 14px 0; cursor: pointer; list-style: none}
+.mkt-shop>summary {display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 4px 18px; align-items: center; min-height: 68px; padding: 14px 0; cursor: pointer; list-style: none}
 .mkt-shop>summary::-webkit-details-marker {display: none}
-.mkt-shop>summary>svg {grid-column: 2; grid-row: 1 / span 2; color: var(--ink-3); transition: transform .2s var(--ease)}
+.mkt-shop>summary>svg {grid-column: 3; grid-row: 1 / span 2; color: var(--ink-3); transition: transform .2s var(--ease)}
 .mkt-shop[open]>summary>svg {transform: rotate(180deg)}
 .mkt-shop>summary:hover .mkt-shop-name strong {color: var(--red-ink)}
 .mkt-shop-name strong {font-size: 16px; font-weight: 600}
-.mkt-shop-meta {display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--ink-3); font-size: 12px}
+.mkt-shop>summary>code {grid-column:1;color:var(--ink-3)}
+.mkt-shop-meta {grid-column:2;grid-row:1/span 2;color:var(--ink-2);font-size:13px}
 .mkt-page code {font-family: var(--mono); font-size: 12px}
 .mkt-shop>.mkt-quiet, .mkt-shop>.mkt-error {margin: 0 0 18px}
 .mkt-items {list-style: none; margin: 0 0 20px; padding: 0; display: grid; gap: 10px}
-.mkt-item {padding: 16px; border: 1px solid var(--hair); border-radius: var(--mkt-radius); background: var(--paper-1)}
+.mkt-item {padding:18px 20px; border:1px solid var(--hair);border-radius:var(--mkt-radius);background:#fffefa}
 .mkt-item-head {display: flex; align-items: baseline; justify-content: space-between; gap: 12px}
 .mkt-item-head strong {font-size: 15px; font-weight: 600}
 .mkt-item-description {margin: 6px 0 0; color: var(--ink-2); font-size: 13px; line-height: 1.65}
-.mkt-say {margin: 14px 0 6px; color: var(--ink-3); font: 500 10px/1.5 var(--mono); letter-spacing: .08em; text-transform: uppercase}
 .mkt-prompt {margin: 0; padding: 10px 12px; border-left: 2px solid var(--red); background: var(--paper-0); color: var(--ink); font-size: 13px; line-height: 1.65; user-select: all}
 .mkt-path {display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin-top: 12px}
 .mkt-path>span {color: var(--ink-3); font-size: 12px}
@@ -86,20 +94,21 @@
 .mkt-copy-failed {flex-basis: 100%; color: var(--red-ink); font-size: 12px}
 .mkt-external-note {padding: 10px 12px; border-left: 2px solid var(--hair-strong); color: var(--ink-2); font-size: 12px; line-height: 1.65}
 
-.mkt-gate {display: grid; justify-items: start; gap: 4px}
-.mkt-gate>.mkt-action, .mkt-gate>button {margin-top: 16px}
-.mkt-wallet {display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin: -8px 0 16px; padding-bottom: 8px; border-bottom: 1px solid var(--hair)}
-.mkt-wallet-actions {display: inline-flex; gap: 16px}
-.mkt-chip {display: inline-flex; align-items: center; gap: 6px; min-height: 36px; font-size: 12px; color: var(--ink-3)}
-.mkt-chip i {width: 5px; height: 5px; border-radius: 50%; background: var(--ink)}
-.mkt-chip code {font-weight: 500; color: var(--ink)}
 .mkt-dash-head {display: flex; align-items: baseline; justify-content: space-between; gap: 12px}
 .mkt-dash-head h4 {margin: 0; font: 600 13px/1.5 var(--sans); color: var(--ink-2)}
-.mkt-quota {flex: none; color: var(--ink-3); font: 500 11px/1.5 var(--mono); font-variant-numeric: tabular-nums}
+.mkt-quota {flex: none; color: var(--ink-3); font: 500 13px/1.5 var(--sans); font-variant-numeric: tabular-nums}
 .mkt-notice {margin-top: 18px; padding: 14px; border: 1px solid var(--hair); border-radius: var(--mkt-radius); background: var(--paper-1); color: var(--ink-2)}
 .mkt-notice strong {display: block; margin-bottom: 4px; font-size: 14px; font-weight: 600}
 .mkt-notice p {margin: 0; font-size: 13px; line-height: 1.65}
-.mkt-card {margin-top: 18px; padding: 20px; border: 1px solid var(--hair); border-radius: var(--mkt-radius); background: var(--paper-1)}
+.mkt-register {margin-top:24px;border-top:1px solid var(--hair-strong)}
+.mkt-register details {border-bottom:1px solid var(--hair)}
+.mkt-register summary {display:flex;align-items:center;justify-content:space-between;list-style:none;cursor:pointer;min-height:58px;font:590 16px/1.5 var(--sans)}
+.mkt-register summary::-webkit-details-marker {display:none}
+.mkt-register summary svg {color:var(--ink-2)}
+.mkt-register details[open] summary svg {transform:rotate(180deg)}
+.mkt-register details[open] {padding-bottom:22px}
+.mkt-register .mkt-form {max-width:680px}
+.mkt-card {margin-top:18px;padding:22px;border:1px solid var(--hair);border-radius:14px;background:#fffefa}
 .mkt-card h3 {margin: 0; font: 600 16px/1.4 var(--sans)}
 .mkt-owned-head {display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap}
 .mkt-owned-actions {display: inline-flex; align-items: center; gap: 12px}
@@ -108,8 +117,14 @@
 .mkt-status-note[data-state=suspended] {background: var(--red-wash); color: var(--red-ink)}
 .mkt-owned>.mkt-dash-head {margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--hair)}
 .mkt-owned>.mkt-action {margin-top: 14px}
-.mkt-owned-items {list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 8px}
-.mkt-owned-item {padding: 14px; border: 1px solid var(--hair); border-radius: 8px; background: var(--paper-0)}
+.mkt-owned-items {list-style:none;margin:4px 0 0;padding:0}
+.mkt-owned-item {padding:16px 0;border-bottom:1px solid var(--hair)}
+.mkt-owned-item .mkt-form {margin:0}
+@media (min-width:760px) {
+    .mkt-owned-item:has(>.mkt-form-actions) {display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:30px}
+    .mkt-owned-item>.mkt-form-actions {grid-column:2;grid-row:1/4;margin:0;align-items:center}
+    .mkt-owned-item>.mkt-error {grid-column:1/-1}
+}
 .mkt-steps {margin: 14px 0 0; padding-left: 20px; display: grid; gap: 6px; color: var(--ink-2); font-size: 13px; line-height: 1.7}
 .mkt-snippet {display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin-top: 14px}
 .mkt-snippet>span {flex-basis: 100%; color: var(--ink-2); font-size: 12px; font-weight: 500}
@@ -118,11 +133,11 @@
 
 .mkt-form {display: grid; gap: 14px; margin-top: 16px}
 .mkt-field {display: grid; gap: 6px}
-.mkt-field>span {color: var(--ink-2); font-size: 12px; font-weight: 500}
+.mkt-field>span {color: var(--ink-2); font-size: 13px; font-weight: 550}
 .mkt-field>input {width: 100%; min-height: 44px; padding: 9px 12px; border: 1px solid var(--hair-strong); border-radius: 8px; background: var(--paper-0); color: var(--ink); font: 400 14px/1.4 var(--sans)}
 .mkt-field>input.mkt-mono {font-family: var(--mono); font-size: 13px}
 .mkt-field>input:hover {border-color: var(--ink-3)}
-.mkt-field>small {color: var(--ink-3); font-size: 11px; line-height: 1.55}
+.mkt-field>small {color: var(--ink-3); font-size: 12px; line-height: 1.55}
 .mkt-check {display: inline-flex; align-items: center; gap: 10px; min-height: 44px; color: var(--ink-2); font-size: 13px; cursor: pointer}
 .mkt-check>input {width: 18px; height: 18px; accent-color: var(--ink)}
 .mkt-form-actions {display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px}
@@ -135,27 +150,24 @@
 .mkt-foot a:hover {color: var(--ink)}
 
 @media (max-width: 1100px) {
-    .mkt-secondary, .mkt-foot {width: calc(100% - 64px)}
-    .mkt-secondary {grid-template-columns: minmax(0, 320px) minmax(0, 1fr); column-gap: 44px}
+    .mkt-foot {width: calc(100% - 64px)}
 }
 @media (max-width: 860px) {
-    .mkt-secondary, .mkt-foot {width: min(100% - 48px, 620px)}
-    .mkt-secondary {padding: 40px 0 56px}
-    .mkt-secondary {grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; grid-template-areas: "intro" "tabs" "howto"; row-gap: 32px}
-    .mkt-intro {padding-top: 0}
-    .mkt-howto {margin-top: 0}
+    .mkt-foot {width:calc(100% - 48px)}
+    .mkt-directory,.mkt-sell-options {grid-template-columns:minmax(0,1fr);gap:24px}
+    .mkt-sell-options {margin-top:24px}
+    .mkt-purchase-guide {border-top:none;padding-top:0}
+    .mkt-sell .mk-account {padding-block:18px}
     .mkt-foot {gap: 4px 20px}
     .mkt-foot>span {flex-basis: 100%; margin-bottom: 4px}
 }
 @media (max-width: 480px) {
-    .mkt-secondary, .mkt-foot {width: calc(100% - 40px)}
-    .mkt-eyebrow {font-size: 9px}
-    .mkt-panel {padding: 22px 18px}
+    .mkt-foot {width: calc(100% - 40px)}
     .mkt-card {padding: 16px}
     .mkt-item-head {flex-wrap: wrap}
 }
 @media (max-width: 360px) {
-    .mkt-secondary, .mkt-foot {width: calc(100% - 32px)}
+    .mkt-foot {width: calc(100% - 32px)}
 }
 @media (prefers-reduced-motion: reduce) {
     .mkt-page *, .mkt-page *::before, .mkt-page *::after {transition: none !important; animation: none !important}

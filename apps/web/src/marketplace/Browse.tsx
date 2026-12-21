@@ -30,14 +30,13 @@ export function Browse({select}: Selection) {
     const shops = useDirectory();
     const rows = shops.data?.pages.flatMap((page) => page.shops) ?? [];
     return (
-        <div className="mkt-browse">
-            <h2 className="mkt-panel-title">{t.browse.title}</h2>
+        <section className="mkt-browse" aria-label={t.browse.title}>
             {shops.isPending && <p className="mkt-quiet">{t.browse.loading}</p>}
             {shops.isError && <p className="mkt-error" role="alert">{ERROR_COPY[errorCode(shops.error)][locale]}</p>}
             {shops.isSuccess && rows.length === 0 && <p className="mkt-quiet">{t.browse.empty}</p>}
             <div className="mkt-shops">{rows.map((shop) => <ShopRow key={shop.slug} shop={shop} select={select} />)}</div>
             {shops.hasNextPage && <button type="button" className="mkt-action mkt-action-secondary" disabled={shops.isFetchingNextPage} onClick={() => void shops.fetchNextPage()}>{t.browse.more}</button>}
-        </div>
+        </section>
     );
 }
 
@@ -51,7 +50,8 @@ function ShopRow({shop, select}: {shop: ListedShop} & Selection) {
         <details className="mkt-shop" onToggle={(event) => setOpen(event.currentTarget.open)}>
             <summary>
                 <span className="mkt-shop-name"><strong>{shop.name}</strong>{shop.official && <em className="mkt-badge mkt-badge-official">{t.browse.official}</em>}{shop.kind === "external" && <em className="mkt-badge mkt-badge-external">{t.browse.external}</em>}</span>
-                <span className="mkt-shop-meta"><code>/s/{shop.slug}</code><span>{t.browse.items(shop.items)}</span></span>
+                <code>/s/{shop.slug}</code>
+                <span className="mkt-shop-meta">{t.browse.items(shop.items)}</span>
                 <ChevronDown size={18} aria-hidden="true" />
             </summary>
             {open && shelf.isPending && <p className="mkt-quiet">{t.browse.shelfLoading}</p>}
@@ -78,9 +78,11 @@ export function ShelfList({shelf, locale, select}: {shelf: Shelf; locale: Locale
                         {parseListingPrice(item.price) !== null && <button type="button" className="mkt-action mkt-action-primary mkt-action-small mk-buy" onClick={() => select(item)}>
                             {t.browse.review}<ArrowUpRight size={15} aria-hidden="true" />
                         </button>}
-                        <p className="mkt-say">{t.browse.say}</p>
-                        <p className="mkt-prompt">{t.browse.prompt(path)}</p>
-                        <div className="mkt-path"><span>{item.url ? t.browse.url : t.browse.path}</span><code>{path}</code><CopyButton value={path} label={item.url ? t.browse.copyUrl : t.browse.copy} locale={locale} /></div>
+                        <details className="mkt-agent-path">
+                            <summary>{t.browse.say}<ChevronDown size={15} aria-hidden="true" /></summary>
+                            <p className="mkt-prompt">{t.browse.prompt(path)}</p>
+                            <div className="mkt-path"><span>{item.url ? t.browse.url : t.browse.path}</span><code>{path}</code><CopyButton value={path} label={item.url ? t.browse.copyUrl : t.browse.copy} locale={locale} /></div>
+                        </details>
                     </li>
                 );
             })}
@@ -107,8 +109,8 @@ export function CopyButton({value, label, locale}: {value: string; label: string
 export function HowToBuy({locale}: {locale: Locale}) {
     const t = MARKET_COPY[locale].howTo;
     return (
-        <section className="mkt-howto" aria-labelledby="mkt-howto-title">
-            <h2 id="mkt-howto-title">{t.title}</h2>
+        <details className="mkt-howto">
+            <summary>{t.title}<ChevronDown size={16} aria-hidden="true" /></summary>
             <ol>{t.steps.map((step) => <li key={step}>{step}</li>)}</ol>
             <p>{t.note}</p>
             <div className="mkt-links">
@@ -116,6 +118,6 @@ export function HowToBuy({locale}: {locale: Locale}) {
                 <a href={localizeUrl(faucetUrl, locale)}>{t.faucet}<ArrowUpRight size={15} aria-hidden="true" /></a>
                 <a href={docsUrl} target="_blank" rel="noopener noreferrer">{t.docs}<ArrowUpRight size={15} aria-hidden="true" /></a>
             </div>
-        </section>
+        </details>
     );
 }

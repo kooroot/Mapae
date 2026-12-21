@@ -8,6 +8,77 @@ const item = {key: "tea", name: "Oolong", description: "A cup of tea", price: "0
 const receiptAddress = "0x0000000000000000000000000000000000000001";
 const listing = {...item, slug: shop.slug, shop: shop.name, payTo: receiptAddress, external: false, url: "https://seller.mapae.io/s/tea-house/tea"};
 
+async function checkSalesReport(context, ko) {
+    const page = await context.newPage();
+    const user = {owner: receiptAddress, wallet: false, keys: 1};
+    const owned = {...shop, status: "listed", payTo: user.owner, createdAt: Date.now(), items: [{...item, state: "listed"}]};
+    await page.route("**/api/marketplace/account", r => r.fulfill({json: {user}}));
+    await page.route("**/api/marketplace/mine", r => r.fulfill({json: {
+        shops: [owned], settings: {registration: "open", review: "off"}, limits: {shops: 3, items: 30},
+    }}));
+    await page.route("**/api/marketplace/report", r => r.fulfill({json: {
+        calls: 1, delivered: 1, orders: 1, buyers: 1, repeat: 0, amount: 750000, recent: [], items: [], inputs: [],
+        daily: [{day: Math.floor(Date.now() / 86400000) - 1, orders: 1, amount: 750000}],
+    }}));
+    await page.goto(market + (ko ? "/ko" : "/") + "#sell");
+    const slider = page.getByRole("slider", {name: ko ? "날짜별 정산 금액" : "Daily settlements"});
+    for (const days of [30, 7, 90]) {
+        await page.getByRole("button", {name: days + (ko ? "일" : "d"), exact: true}).click();
+        await page.locator('.mk-daily-bars[data-days="' + days + '"] input').waitFor();
+        await slider.press("ArrowLeft");
+        assert.match(await slider.getAttribute("aria-valuetext"), /0\.75 mUSDC/);
+        await page.getByRole("button", {name: ko ? "다음 날" : "Next day"}).click();
+        assert.equal(await slider.inputValue(), String(days - 1));
+    }
+    assert.equal(await page.locator(".mkt-register").count(), 0);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await page.close();
+}
+
+async function checkTaskPicker(context, ko) {
+    const page = await context.newPage();
+    const items = ["Mint", "Matcha", "Earl Grey", "Jasmine", "Darjeeling", "Assam"].map((name, i) => ({
+        ...item, key: "tea-" + i, name,
+    }));
+    await page.route("**/api/marketplace/shops", r => r.fulfill({json: {shops: [{...shop, items: items.length}], next: null}}));
+    await page.route("**/api/marketplace/shops/tea-house", r => r.fulfill({json: {...shop, items}}));
+    await page.route("**/api/marketplace/quote", r => {
+        const {key} = r.request().postDataJSON();
+        const offer = {...listing, ...items.find(it => it.key === key), url: "https://seller.mapae.io/s/tea-house/" + key};
+        return r.fulfill({json: {listing: offer, facilitators: [receiptAddress]}});
+    });
+    await page.goto(market + (ko ? "/ko" : "/") + "#tasks");
+    const search = page.getByRole("searchbox");
+    const choices = page.locator(".mk-pick");
+    const selected = page.locator(".mk-task-item");
+    await search.waitFor();
+    assert.equal(await choices.count(), 4);
+    await page.getByRole("button", {name: ko ? "상품 더 보기" : "Show more products"}).click();
+    assert.equal(await choices.count(), 6);
+    await search.fill("sencha");
+    assert.equal(await choices.count(), 0);
+    await search.fill("Assam");
+    await choices.click();
+    await page.waitForFunction(() => document.activeElement?.matches(".mk-task-item"));
+    assert.equal(await choices.filter({hasText: "Assam"}).count(), 0);
+    for (let i = 0; i < 3; i++) await choices.first().click();
+    assert.equal(await selected.count(), 4);
+    assert.equal(await choices.count(), 0);
+    await page.locator(".mk-total").fill("3");
+    const review = page.locator('button[form="mk-task-form"]');
+    await page.locator('button[form="mk-task-form"]:enabled').waitFor();
+    await page.getByRole("button", {name: /^(제거|Remove) Assam$/}).click();
+    await page.waitForFunction(() => document.activeElement?.matches(".mk-task-item"));
+    assert.equal(await selected.count(), 3);
+    await choices.filter({hasText: "Assam"}).click();
+    await review.click();
+    await page.locator(".mk-task-line").first().waitFor();
+    assert.equal(await page.locator(".mk-task-line").count(), 4);
+    assert.match(await page.locator(".mk-task-line").last().innerText(), /Assam/);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await page.close();
+}
+
 async function checkConditionalOrder(context,ko) {
     const page = await context.newPage();
     const vendor = {slug:"price-feed",name:"Price feed",kind:"external",items:1,official:false};
@@ -20,7 +91,7 @@ async function checkConditionalOrder(context,ko) {
         facilitators:[receiptAddress],
     }}));
     await page.goto(market + (ko ? "/ko" : "/") + "#tasks");
-    await page.locator(".mk-add-item select").selectOption("price-feed/market");
+    await page.getByRole("button", {name: /Market price.*Price feed.*0\.12/}).click();
     const cities = page.locator(".mk-inputs input");
     const review = page.locator('button[form="mk-task-form"]');
     await cities.first().fill("서울");
@@ -287,19 +358,24 @@ export async function checkMarketplace(marketplace, faucet) {
                 if (["font", "media"].includes(req.resourceType())) return route.abort();
                 return route.fulfill({response: await context.request.get(base + path + url.search, {maxRedirects: 0})});
             });
+            await checkSalesReport(context, ko);
             const page = await context.newPage();
             await page.goto(market + (ko ? "/ko" : "/"));
             const cards = page.locator(".mk-product");
             await cards.filter({hasText: item.name}).waitFor();
             const more = page.getByRole("button", {name: ko ? "더보기" : "More", exact: true});
             const openSection = async name => {
-                await more.click();
+                if (name === "tasks") await more.press("Enter");
+                else await more.click();
                 const menu = page.getByRole("menu");
                 await menu.waitFor();
                 assert.equal(await menu.getByRole("menuitem").count(), 4);
-                await menu.locator('a[href="#' + name + '"]').click();
+                const link = menu.locator('a[href="#' + name + '"]');
+                if (name === "tasks") await link.press("Enter");
+                else await link.click();
                 await menu.waitFor({state: "hidden"});
                 await page.waitForURL(url => url.hash === "#" + name);
+                await page.waitForFunction(() => document.activeElement === document.querySelector("main"));
             };
             assert.equal(await page.locator(".mk-tabs>a").count(), 3);
             await more.click();
@@ -307,6 +383,7 @@ export async function checkMarketplace(marketplace, faucet) {
             await page.keyboard.press("Escape");
             await page.getByRole("menu").waitFor({state: "hidden"});
             assert.ok(await more.evaluate(button => button === document.activeElement));
+            assert.ok(await more.evaluate(button => button.offsetHeight <= 48));
             assert.equal(await cards.count(), 13);
             assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
             await page.locator(".mk-filter button").nth(1).click();
@@ -369,7 +446,11 @@ export async function checkMarketplace(marketplace, faucet) {
             assert.equal(await fund.count(), 0);
             await page.locator(".mk-close").click();
             await openSection("browse");
-            await page.locator(".mkt-shop summary").click();
+            await page.locator(".mkt-shop > summary").click();
+            const agentDetails = page.locator(".mkt-agent-path").first();
+            assert.equal(await agentDetails.locator(".mkt-path").isVisible(), false);
+            await agentDetails.locator("summary").click();
+            assert.match(await agentDetails.locator(".mkt-prompt").innerText(), /\/s\/tea-house\/tea/);
             await page.locator(".mk-buy").first().click();
             await page.locator(".mk-totals").waitFor();
             await page.locator(".mk-close").click();
@@ -378,10 +459,27 @@ export async function checkMarketplace(marketplace, faucet) {
             assert.match(await page.locator(".lang-switch").getAttribute("href"), /#sell$/);
             assert.equal(await page.locator(".mkt-workspace").isVisible(), false);
             await openSection("tasks");
-            await page.locator(".mk-add-item select").selectOption("tea-house/tea");
-            await page.locator(".mk-total").fill("0.74");
+            await page.locator(".mk-empty-total").waitFor();
+            assert.equal(await page.locator(".mk-facts").count(), 0);
+            const startTime = page.locator('#mk-task-form input[type="datetime-local"]');
+            assert.equal(await startTime.count(), 0);
+            await page.getByRole("radio", {name: ko ? "시간 지정" : "Set a time"}).check();
+            await startTime.waitFor();
+            await page.getByRole("button", {name: /Oolong.*Tea House.*0\.75/}).click();
+            const taskName = page.locator('#mk-task-form input[type="text"]');
+            await taskName.fill("Morning tea");
+            await page.getByRole("button", {name: ko ? "실행 내역" : "Activity", exact: true}).click();
+            await page.locator(".mk-task-history .mk-account").waitFor();
+            await page.getByRole("button", {name: ko ? "새 작업" : "New task", exact: true}).click();
+            assert.equal(await taskName.inputValue(), "Morning tea");
+            assert.match(await page.locator(".mk-task-item").innerText(), /Oolong/);
+            assert.equal(await startTime.isVisible(), true);
             const review = page.locator('button[form="mk-task-form"]');
+            assert.equal(await review.isDisabled(), true);
+            await page.getByRole("radio", {name: ko ? "승인 직후" : "After approval"}).check();
+            await page.locator(".mk-total").fill("0.74");
             await page.locator(".mk-summary [role=alert]").waitFor();
+            assert.match(await page.locator(".mk-summary [role=alert]").innerText(), /0\.01 mUSDC/);
             assert.equal(await review.isDisabled(), true);
             await page.locator(".mk-total").fill("0.75");
             await review.click();
@@ -533,6 +631,7 @@ export async function checkMarketplace(marketplace, faucet) {
             assert.equal(await krw.isChecked(),true);
             await checkMapaeIndex(page,ko);
             await page.close();
+            await checkTaskPicker(context, ko);
             await checkConditionalOrder(context,ko);
             await context.unrouteAll({behavior: "wait"});
             assert.deepEqual(errors, []);

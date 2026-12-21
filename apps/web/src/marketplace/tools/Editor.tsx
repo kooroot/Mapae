@@ -4,7 +4,7 @@ import {ArrowLeft, Check, ChevronRight, Clock3, LoaderCircle, Play, Save} from "
 import {useState, useRef} from "react";
 import type {Address} from "viem";
 import {Account} from "../Account";
-import {catalog, groups, isAI, label, limit, type Tool} from "./catalog";
+import {catalog, isAI, label, limit, type Tool} from "./catalog";
 import {preview, save} from "./client";
 import {DocumentInput} from "./DocumentInput";
 import {failure, issue} from "./messages";
@@ -224,7 +224,8 @@ export function Editor({ko, tool, seed, owner, agent, shared, prepared}: Props) 
     };
     const needsCount = ["products", "competitors", "trends"].includes(tool);
     const mainLabel = addresses
-        ? (ko ? "공개 HTTPS 주소" : "Public HTTPS URL") + (multi ? (needsCount ? " · 2–5" : " · 1–5") : "")
+        ? (ko ? "공개 HTTPS 주소" : "Public HTTPS URL") +
+          (multi ? (needsCount ? (ko ? " (2~5개)" : " (2–5)") : ko ? " (최대 5개)" : " (up to 5)") : "")
         : input === "repository"
           ? ko
               ? "GitHub 소유자/저장소"
@@ -241,12 +242,24 @@ export function Editor({ko, tool, seed, owner, agent, shared, prepared}: Props) 
         : input === "repository"
           ? "ethereum/go-ethereum"
           : "0x…";
+    const title = agent?.plan.name ?? seed?.name ?? label(tool, lang);
     return (
         <div className="kit-editor">
-            <a className="kit-back" href={agent ? "#tools/agents" : "#tools"}>
-                <ArrowLeft size={15} /> {agent ? (ko ? "내 에이전트" : "My agents") : groups[group][t]}
+            <a className="kit-back" href={agent ? "#tools/agents" : seed && !shared ? "#tools/templates" : "#tools"}>
+                <ArrowLeft size={15} aria-hidden="true" />
+                {agent
+                    ? ko
+                        ? "내 에이전트"
+                        : "My agents"
+                    : seed && !shared
+                      ? ko
+                          ? "템플릿 목록"
+                          : "Templates"
+                      : ko
+                        ? "도구 목록"
+                        : "All tools"}
             </a>
-            <h1>{agent?.plan.name ?? seed?.name ?? label(tool, lang)}</h1>
+            <h1>{title}</h1>
             <p className="kit-lead">{hint[t]}</p>
             {prepared && (
                 <p className="kit-note">
@@ -266,9 +279,7 @@ export function Editor({ko, tool, seed, owner, agent, shared, prepared}: Props) 
                 <section className="kit-paper">
                     <fieldset disabled={!!busy}>
                         <div className="kit-line">
-                            <h2>
-                                <span className="kit-no">01</span> {label(tool, lang)}
-                            </h2>
+                            <h2>{title === label(tool, lang) ? (ko ? "입력" : "Input") : label(tool, lang)}</h2>
                             {sample.length > 0 && !source && !left && !compare && (
                                 <button
                                     className="kit-link"
@@ -334,9 +345,9 @@ export function Editor({ko, tool, seed, owner, agent, shared, prepared}: Props) 
                         )}
                         {addresses && (
                             <p className="kit-muted">
-                                {multi ? (ko ? "주소는 한 줄에 하나씩 입력해 주세요. " : "One URL per line. ") : ""}
+                                {multi ? (ko ? "한 줄에 주소 하나를 입력하세요. " : "One URL per line. ") : ""}
                                 {ko
-                                    ? "수집이 허용된 공개 주소를 사용하세요. 로그인과 자바스크립트 실행이 필요한 화면은 읽을 수 없어요."
+                                    ? "수집이 허용된 페이지만 확인합니다. 로그인, 리디렉션 또는 JavaScript가 필요한 페이지는 읽을 수 없습니다."
                                     : "Use permitted public URLs. No sign-in, redirects or page scripts."}
                             </p>
                         )}
@@ -368,10 +379,10 @@ export function Editor({ko, tool, seed, owner, agent, shared, prepared}: Props) 
                         <p className="kit-muted">
                             {ai
                                 ? ko
-                                    ? "실행하면 자료와 지시를 Cloudflare AI가 처리해요. 개인정보와 인증 정보는 지워 주세요."
+                                    ? "입력한 자료와 요청을 Cloudflare AI에 보냅니다. 개인정보와 인증 정보는 빼주세요."
                                     : "Running sends the source and instructions to Cloudflare AI. Remove personal data and credentials."
                                 : ko
-                                  ? "실행에는 결제나 지갑 서명이 필요하지 않아요."
+                                  ? "결제나 지갑 서명 없이 실행할 수 있습니다."
                                   : "Runs require no payment or spending approval."}
                         </p>
                         <button
@@ -391,6 +402,21 @@ export function Editor({ko, tool, seed, owner, agent, shared, prepared}: Props) 
                             </p>
                         )}
                     </div>
+                </section>
+                <aside className="kit-options">
+                    {(result || busy === "preview") && (
+                        <section className="kit-outputs" ref={report} tabIndex={-1} aria-label={ko ? "실행 결과" : "Result"}>
+                            <h2>{ko ? "실행 결과" : "Result"}</h2>
+                            {result ? (
+                                <Report key={result.at} result={result} ko={ko} />
+                            ) : (
+                                <p role="status" className="kit-muted">
+                                    {ko ? "처리 중…" : "Running…"}
+                                </p>
+                            )}
+                        </section>
+                    )}
+                    {draft.steps.length > 0 && <Path recipe={draft} ko={ko} />}
                     <details className="kit-save" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
                         <summary>
                             <Clock3 size={16} />
@@ -415,38 +441,35 @@ export function Editor({ko, tool, seed, owner, agent, shared, prepared}: Props) 
                                         setSchedule({...schedule, ...v});
                                     }}
                                 />
-                                {owner ? saveControls(owner) : <Account>{(a) => saveControls(a.owner)}</Account>}
+                                {owner ? (
+                                    saveControls(owner)
+                                ) : (
+                                    <Account
+                                        guestIntro={
+                                            <div>
+                                                <p className="mkt-quiet">
+                                                    {ko
+                                                        ? "설정과 실행 기록을 저장하려면 로그인하세요."
+                                                        : "Sign in to save these settings and keep a run history."}
+                                                </p>
+                                            </div>
+                                        }
+                                    >
+                                        {(a) => saveControls(a.owner)}
+                                    </Account>
+                                )}
                             </fieldset>
                         )}
                     </details>
                     <Share recipe={recipeOf(draft)} ko={ko} />
-                </section>
-                <section className="kit-outputs" ref={report} tabIndex={-1} aria-label={ko ? "실행 결과" : "Result"}>
-                    <h2>{ko ? "실행 결과" : "Result"}</h2>
-                    {result ? (
-                        <Report key={result.at} result={result} ko={ko} />
-                    ) : (
-                        <>
-                            <Path recipe={draft} ko={ko} />
-                            <p className="kit-muted" role="status">
-                                {busy === "preview"
-                                    ? ko
-                                        ? "자료를 확인하고 있어요."
-                                        : "Checking your inputs…"
-                                    : ko
-                                      ? "각 단계가 끝나면 이곳에서 결과를 확인하고 내보낼 수 있어요."
-                                      : "Run your steps to review and export their results here."}
-                            </p>
-                            {(addresses || group === "chain" || input === "repository") && (
-                                <p className="kit-note">
-                                    {ko
-                                        ? "지금 실행은 미리보기예요. 이전 결과와 비교하려면 에이전트를 저장한 뒤 내 에이전트에서 실행하세요."
-                                        : "Run now is a preview. Save an agent and run it from My agents to track changes across checks."}
-                                </p>
-                            )}
-                        </>
+                    {(addresses || group === "chain" || input === "repository") && (
+                        <p className="kit-muted">
+                            {ko
+                                ? "‘지금 실행’은 한 번만 확인합니다. 이전 결과와 비교하려면 에이전트로 저장한 뒤 ‘내 에이전트’에서 실행하세요."
+                                : "Run now checks once. To compare results over time, save the tool and run it from My agents."}
+                        </p>
                     )}
-                </section>
+                </aside>
             </div>
         </div>
     );
