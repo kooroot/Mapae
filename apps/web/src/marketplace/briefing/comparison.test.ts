@@ -5,7 +5,9 @@ import {briefing, type Briefing} from "./api";
 import {compareMarkets} from "./comparison";
 import {usesMapae} from "./metrics";
 import {marketSettings, venues, type Venue} from "./venue-settings";
-import {assets, readVenues, type Observation} from "./venues";
+import {readVenues} from "./venues";
+import {contextFrame, subscription} from "./hyperliquid-fixture";
+import {assets, type Observation} from "./venue-data";
 import {briefingTopic} from "./topics";
 import {MAPAE_INTERVAL} from "./watch";
 
@@ -41,7 +43,7 @@ const btcUsd = {
     volume: "3.5",
 };
 const btcUsdt = {symbol: "BTCUSDT", openTime: now - 86400000, closeTime: now, lastPrice: "91", openPrice: "100", count: 25};
-const context = {funding: "-0.0000125", openInterest: "32.25", markPx: "101", oraclePx: "100"};
+const contexts = [contextFrame("ETH", {funding: "0.00001"}), contextFrame("BTC")];
 const feeds: Record<string, unknown> = {
     "pro-api.coinmarketcap.com": ticker,
     "pro-api.coingecko.com": {bitcoin: btc},
@@ -49,7 +51,6 @@ const feeds: Record<string, unknown> = {
     "www.bitstamp.net": [btcUsd],
     "data-api.binance.vision": [btcUsdt],
     "api.kraken.com": {error: [], result: {XXBTZUSD: {c: ["100", "0.2"], o: "800"}}},
-    "api.hyperliquid.xyz": [{universe: [{name: "ETH"}, {name: "BTC"}]}, [{...context, funding: "0.00001"}, context]],
 };
 
 function sample(venue: Venue, day: number, at = now): Observation {
@@ -147,6 +148,7 @@ test("six fixed reads share a lease, keep venue units separate and expose derive
             async (target, init) => {
                 const url = new URL(target);
                 calls.push({url, init});
+                if (url.hostname === "api.hyperliquid.xyz") return subscription(contexts).response;
                 return Response.json(feeds[url.host]);
             },
             now,
@@ -162,10 +164,11 @@ test("six fixed reads share a lease, keep venue units separate and expose derive
         expect(headers.get("X-CMC_PRO_API_KEY")).toBe(url.host === "pro-api.coinmarketcap.com" ? "CMC-secret" : null);
         expect(headers.get("x-cg-pro-api-key")).toBe(url.host === "pro-api.coingecko.com" ? "GECKO-secret" : null);
         expect(headers.has("cookie") || headers.has("authorization") || url.search.includes("secret")).toBe(false);
+        expect(init?.body).toBeUndefined();
         if (url.host === "api.hyperliquid.xyz") {
-            expect(init?.method).toBe("POST");
-            expect(JSON.parse(String(init?.body))).toEqual({type: "metaAndAssetCtxs"});
-        } else expect(init?.body).toBeUndefined();
+            expect(url.pathname).toBe("/ws");
+            expect(headers.get("Upgrade")).toBe("websocket");
+        }
     }
     const result = compareMarkets([...venues], samples);
     expect(result.sources).toEqual([...venues]);
@@ -267,7 +270,7 @@ test("comparison credentials stay server-side and neither scheduled reports nor 
     expect(seen.sort()).toEqual(["pro-api.coingecko.com", "pro-api.coinmarketcap.com"]);
 });
 
-test("invalid symbols, duplicate pairs, old dates, non-rolling windows and delisted or misaligned perps are dropped", async () => {
+test("invalid symbols, duplicate pairs, old dates, non-rolling windows and foreign or invalid contracts are dropped", async () => {
     using state = marketTestDb();
     const bad: Record<string, unknown> = {
         "pro-api.coinmarketcap.com": {...ticker, data: [...ticker.data, ...ticker.data]},
@@ -287,15 +290,11 @@ test("invalid symbols, duplicate pairs, old dates, non-rolling windows and delis
             {...btcUsdt, symbol: "ETHUSDT", count: 0},
         ],
         "api.kraken.com": {error: ["EGeneral:Temporary lockout"], result: {XXBTZUSD: {c: ["100", "0.2"]}}},
-        "api.hyperliquid.xyz": [
-            {universe: [{name: "ETH", isDelisted: true}, {name: "BTC"}]},
-            [context, {...context, funding: "0.006"}],
-        ],
     };
-    const fetcher = async (target: string) => Response.json(bad[new URL(target).host]);
+    const fetcher = async (target: string) => new URL(target).host === "api.hyperliquid.xyz"
+        ? subscription([contextFrame("xyz:ETH"), contextFrame("BTC", {funding: "0.006"})]).response
+        : Response.json(bad[new URL(target).host]);
     expect(await readVenues(state.db, fetcher, now, {sources: [...venues]}, true)).toEqual(venues.map(() => null));
-    bad["api.hyperliquid.xyz"] = [{universe: [{name: "ETH"}, {name: "BTC"}]}, [context]];
-    expect(await readVenues(state.db, fetcher, now + MAPAE_INTERVAL, {sources: ["hyperliquid"]}, true)).toEqual([null]);
 });
 
 test("a cached coin expires independently and stale response dates, redirects and oversized bodies are never displayed", async () => {
@@ -346,7 +345,7 @@ test("concurrent reads share one request per source and a throttled source rejoi
                     return Response.json({bitcoin: {...btc, last_updated_at: at / 1000}});
                 }
                 perpCalls++;
-                return Response.json(feeds[host]);
+                return subscription(contexts).response;
             },
             at,
             {sources: ["coingecko", "hyperliquid"]},

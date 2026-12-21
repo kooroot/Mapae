@@ -1,4 +1,4 @@
-import {assets, majors, type Major, type Observation, type VenueResult} from "./venues";
+import {assets, majors, type Major, type Observation, type VenueResult} from "./venue-data";
 import type {MapaeIndex} from "./mapae-index";
 import type {Venue} from "./venue-settings";
 import {MAX_TIME_GAP, type Coin} from "./watch";

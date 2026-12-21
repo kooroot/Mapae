@@ -18,6 +18,33 @@ function Value({level, value, ko}: {level: ReturnType<typeof signalLevel>; value
     );
 }
 
+function Contract({row, ko}: {row: ReturnType<typeof signals>[number]; ko: boolean}) {
+    const {contract, premium, funding, spreadLevel, fundingLevel} = row;
+    if (!contract) return <p role="status">{ko ? "선물 시세를 기다리고 있습니다." : "Waiting for this contract."}</p>;
+    return (
+        <>
+            <div className="signals-quotes">
+                <span>
+                    {ko ? "현물" : "Spot"} <b>{price(contract.pair?.price)}</b>
+                </span>
+                <span>
+                    {ko ? "선물" : "Mark"} <b>{price(contract.mark)}</b>
+                </span>
+            </div>
+            <div className="signals-values">
+                <div>
+                    {ko ? "가격 차이" : "Premium"}
+                    <Value ko={ko} level={spreadLevel} value={premium} />
+                </div>
+                <div>
+                    {ko ? "시간당 펀딩비" : "Hourly funding"}
+                    <Value ko={ko} level={fundingLevel} value={funding} />
+                </div>
+            </div>
+        </>
+    );
+}
+
 function Returns({data: {matrix, agreement}, ko}: {data: Comparison; ko: boolean}) {
     if (!matrix.length) return null;
     const usdt = matrix.some((row) => row.usdt !== null);
@@ -97,6 +124,7 @@ export function SignalBoard({data, stale}: {data: Comparison; stale: boolean}) {
     const ko = useLocale().locale === "ko";
     const rows = signals(data);
     const paired = rows.some((row) => row.contract?.pair);
+    const limited = data.unavailable.some((item) => item.venue === "hyperliquid" && item.limited);
     const dollars = [
         ["BTC", data.btc],
         ["ETH", data.eth],
@@ -111,40 +139,31 @@ export function SignalBoard({data, stale}: {data: Comparison; stale: boolean}) {
                         <Stamp at={data.checked} time compact />
                     </small>
                 )}
-                {data.perps.length > 0 && (
+                {!stale && data.perps.length > 0 && (
                     <a href="#tools/signals">
                         {ko ? "조건 알림 설정" : "Set signal alerts"} <ArrowRight size={15} aria-hidden="true" />
                     </a>
                 )}
             </header>
-            {stale || !data.perps.length ? (
-                <p role="status">{ko ? "새 시세를 확인할 때까지 선물 비교를 보류합니다." : "Waiting for fresh perpetual data."}</p>
+            {!stale && limited ? (
+                <p role="status">
+                    {ko
+                        ? "Hyperliquid 요청 한도에 도달했습니다. 제한이 풀리면 선물 시세와 펀딩비를 다시 확인합니다."
+                        : "Hyperliquid request limit reached. Mark prices and funding will refresh automatically."}
+                </p>
+            ) : stale || !data.perps.length ? (
+                <p role="status">
+                    {ko ? "새 시세를 확인할 때까지 선물 비교를 보류합니다." : "Waiting for fresh perpetual data."}
+                </p>
             ) : (
                 <>
                     <div className="signals-grid">
-                        {rows.map(({coin, contract, premium, funding, spreadLevel, fundingLevel}) => (
-                            <section key={coin}>
+                        {rows.map((row) => (
+                            <section key={row.coin}>
                                 <h3>
-                                    {coin} <small>USDT</small>
+                                    {row.coin} <small>USDT</small>
                                 </h3>
-                                <div className="signals-quotes">
-                                    <span>
-                                        {ko ? "현물" : "Spot"} <b>{price(contract?.pair?.price)}</b>
-                                    </span>
-                                    <span>
-                                        {ko ? "선물" : "Mark"} <b>{price(contract?.mark)}</b>
-                                    </span>
-                                </div>
-                                <div className="signals-values">
-                                    <div>
-                                        {ko ? "가격 차이" : "Premium"}
-                                        <Value ko={ko} level={spreadLevel} value={premium} />
-                                    </div>
-                                    <div>
-                                        {ko ? "시간당 펀딩비" : "Hourly funding"}
-                                        <Value ko={ko} level={fundingLevel} value={funding} />
-                                    </div>
-                                </div>
+                                <Contract row={row} ko={ko} />
                             </section>
                         ))}
                     </div>

@@ -9,6 +9,7 @@ import {BRIEFING_URL} from "./topics";
 import {dailyReport, localDay, nextDaily} from "./daily";
 import {preferences, RETENTION, type Profile} from "./store";
 import {MAPAE_INTERVAL, MAPAE_SOURCE} from "./watch";
+import {readVenues} from "./venues";
 
 const MINUTE = 60_000;
 const BATCH = 10;
@@ -20,7 +21,13 @@ export async function scheduleBriefings(deps: MarketplaceApiDependencies, at: nu
     if (!db) return;
     const native = usesMapae(deps);
     const fetcher = deps.fetcher ?? ((url: string, init?: RequestInit) => fetch(url, init));
-    const index = native ? await mapaeIndex(deps, fetcher, deps.now ?? Date.now(), "alerts").catch(() => null) : null;
+    const now = deps.now ?? Date.now();
+    // The same D1 lease gates page loads, signal agents and this refresh. A slow
+    // subscription must not delay the index, price alerts or daily deliveries.
+    if (native && deps.comparison?.sources.includes("hyperliquid")) {
+        deps.defer?.(readVenues(db, fetcher, now, {sources: ["hyperliquid"]}, false).then(() => {}));
+    }
+    const index = native ? await mapaeIndex(deps, fetcher, now, "alerts").catch(() => null) : null;
     if (!jobs || !deps.taskKey) return;
     if (new Date(at).getUTCMinutes() === 27) {
         await db

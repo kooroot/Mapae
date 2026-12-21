@@ -8,7 +8,8 @@ import {controlAgent, listAgents, saveAgent} from "../tools/store";
 import {createPlan, defaults} from "../tools/templates";
 import {compareMarkets} from "./comparison";
 import {signals, signalLevel} from "./signals";
-import type {Observation} from "./venues";
+import type {Observation} from "./venue-data";
+import {contextFrame, subscription} from "./hyperliquid-fixture";
 import {MAX_TIME_GAP} from "./watch";
 
 const at = Date.parse("2026-12-21T00:02:23Z");
@@ -92,13 +93,10 @@ function runtime(state: ReturnType<typeof marketTestDb>) {
                     );
                 }
                 if (host !== "api.hyperliquid.xyz") throw new Error("unexpected source");
-                return Response.json([
-                    {universe: [{name: "BTC"}, {name: "ETH"}]},
-                    [
-                        {markPx: mark, funding, openInterest: "10", oraclePx: "99"},
-                        {markPx: "100", funding: "0", openInterest: "15", oraclePx: "99"},
-                    ],
-                ]);
+                return subscription([
+                    contextFrame("BTC", {markPx: mark, funding, openInterest: "10", oraclePx: "99"}),
+                    contextFrame("ETH", {markPx: "100", funding: "0", openInterest: "15", oraclePx: "99"}),
+                ]).response;
             },
         },
     };

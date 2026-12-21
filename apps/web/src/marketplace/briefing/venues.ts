@@ -5,17 +5,13 @@ import {boundedJson, type Service} from "../service";
 import {cmcQuotesPath, quotes} from "./coinmarketcap";
 import {marketReader} from "./market-cache";
 import type {MarketDb} from "../passkey-api";
-import {MAPAE_INTERVAL, symbols, type Coin} from "./watch";
+import {MAPAE_INTERVAL, type Coin} from "./watch";
+import {readHyperliquid} from "./hyperliquid";
+import {assets, majors, positive, price, type Readings, type VenueResult} from "./venue-data";
 import type {Venue, VenueAccess} from "./venue-settings";
 
-export const majors = ["BTC", "ETH"] as const;
-export type Major = (typeof majors)[number];
-export const assets = symbols.filter((s) => s !== "USDT");
-export type Perp = {mark: number; funding: number; interest: number; basis: number};
-export type Reading = {at: number; day?: number; usd?: number; usdt?: number; perp?: Perp};
-export type Readings = Partial<Record<Coin, Reading>>;
-export type Observation = {venue: Venue; checked: number; coins: Readings};
-export type VenueResult = Observation | {venue: Venue; limited: true} | null;
+type SpotVenue = Exclude<Venue, "hyperliquid">;
+type SpotRequest = {url: string; init?: RequestInit};
 
 const geckoIds = {
     BTC: "bitcoin",
@@ -45,12 +41,6 @@ const geckoPath =
     "&vs_currencies=usd&include_24hr_change=true&include_last_updated_at=true&precision=full";
 const binancePairs = assets.map((coin) => coin + "USDT");
 
-const positive = z.number().positive().max(1e14);
-const decimal = z
-    .string()
-    .regex(/^-?\d{1,16}(?:\.\d{1,22})?$/)
-    .transform(Number);
-const price = decimal.pipe(positive);
 const gecko = z.object({usd: positive, usd_24h_change: z.number().min(-100).max(100_000), last_updated_at: z.number().int()});
 const bitstamp = z.object({
     market_type: z.literal("SPOT"),
@@ -67,16 +57,9 @@ const binance = z.object({
     count: z.number().int().positive(),
 });
 const kraken = z.object({c: z.tuple([price, price])});
-// BTC and ETH are USDT-denominated. The native hourly rate is capped at 0.5%.
-const hyper = z.object({
-    funding: decimal.pipe(z.number().min(-0.005).max(0.005)),
-    openInterest: decimal.pipe(z.number().nonnegative()),
-    markPx: price,
-    oraclePx: price,
-});
 const change = (end: number, start: number) => 100 * (end / start - 1);
 
-function decode(venue: Venue, body: unknown, now: number, served: number): Readings {
+function decode(venue: SpotVenue, body: unknown, now: number, served: number): Readings {
     const result: Readings = {};
     if (venue === "coinmarketcap") {
         const market = quotes(body, now);
@@ -111,36 +94,11 @@ function decode(venue: Venue, body: unknown, now: number, served: number): Readi
             const {data} = kraken.safeParse(row);
             if (data) result[coin] = {at: served, usd: data.c[0]};
         }
-    } else if (venue === "hyperliquid" && Array.isArray(body) && body.length === 2) {
-        const [meta, contexts] = body;
-        if (
-            !object(meta) ||
-            !Array.isArray(meta.universe) ||
-            !Array.isArray(contexts) ||
-            meta.universe.length !== contexts.length
-        )
-            return {};
-        // Contexts are indexed by the adjacent universe, never by a hard-coded asset position.
-        for (const coin of majors) {
-            const ids = meta.universe.flatMap((v, i) => (object(v) && v.name === coin && v.isDelisted !== true ? [i] : []));
-            if (ids.length !== 1) continue;
-            const {data} = hyper.safeParse(contexts[ids[0]!]);
-            if (data)
-                result[coin] = {
-                    at: served,
-                    perp: {
-                        mark: data.markPx,
-                        funding: data.funding * 100,
-                        interest: data.openInterest * data.markPx,
-                        basis: change(data.markPx, data.oraclePx),
-                    },
-                };
-        }
     }
     return result;
 }
 
-function endpoint(venue: Venue, access: VenueAccess, local: boolean): {url: string; init?: RequestInit} | null {
+function endpoint(venue: SpotVenue, access: VenueAccess, local: boolean): SpotRequest | null {
     switch (venue) {
         case "coinmarketcap":
             if (access.cmcKey)
@@ -151,7 +109,10 @@ function endpoint(venue: Venue, access: VenueAccess, local: boolean): {url: stri
             return local ? {url: "https://pro-api.coinmarketcap.com/public-api" + cmcQuotesPath} : null;
         case "coingecko":
             if (access.geckoKey)
-                return {url: "https://pro-api.coingecko.com" + geckoPath, init: {headers: {"x-cg-pro-api-key": access.geckoKey}}};
+                return {
+                    url: "https://pro-api.coingecko.com" + geckoPath,
+                    init: {headers: {"x-cg-pro-api-key": access.geckoKey}},
+                };
             return local ? {url: "https://api.coingecko.com" + geckoPath} : null;
         case "bitstamp":
             return {url: "https://www.bitstamp.net/api/v2/ticker/"};
@@ -163,15 +124,6 @@ function endpoint(venue: Venue, access: VenueAccess, local: boolean): {url: stri
             };
         case "kraken":
             return {url: "https://api.kraken.com/0/public/Ticker?pair=XBTUSD,ETHUSD"};
-        case "hyperliquid":
-            return {
-                url: "https://api.hyperliquid.xyz/info",
-                init: {
-                    method: "POST",
-                    headers: {"Content-Type": "application/json"},
-                    body: JSON.stringify({type: "metaAndAssetCtxs"}),
-                },
-            };
     }
 }
 
@@ -184,31 +136,42 @@ function fresh(coins: Readings, now: number) {
     return Object.keys(coins).length > 0;
 }
 
+async function readSpot(venue: SpotVenue, req: SpotRequest, read: Service["fetcher"], now: number) {
+    const r = await read(req.url, {...req.init, redirect: "manual", signal: AbortSignal.timeout(3500)});
+    const served = Date.parse(r.headers.get("date") ?? "");
+    if (
+        r.status !== 200 ||
+        r.headers.get("content-type")?.split(";")[0]?.trim() !== "application/json" ||
+        (Number.isFinite(served) && !freshAt(served, now, MAPAE_INTERVAL))
+    ) {
+        await r.body?.cancel();
+        // Share the reason across page loads for the full Retry-After interval.
+        return r.status === 429 ? "limited" : null;
+    }
+    const coins = decode(venue, await boundedJson(r, 256 * 1024), now, Number.isFinite(served) ? served : now);
+    return fresh(coins, now) ? coins : null;
+}
+
+function collector(venue: Venue, access: VenueAccess, local: boolean, now: number) {
+    if (venue === "hyperliquid") return (read: Service["fetcher"]) => readHyperliquid(read, now);
+    const req = endpoint(venue, access, local);
+    return req && ((read: Service["fetcher"]) => readSpot(venue, req, read, now));
+}
+
 // Radar and its scheduled checks share the same observations. A failed venue is isolated and has no vote.
 export async function readVenues(db: MarketDb, fetcher: Service["fetcher"], now: number, access: VenueAccess, local: boolean) {
     const shared = await marketReader(db, fetcher, now, "market_brief_venues");
     return Promise.all(
         access.sources.map(async (venue): Promise<VenueResult> => {
-            const req = endpoint(venue, access, local);
-            if (!req) return null;
-            const sample = await shared<Readings | "limited">(venue, async (read) => {
-                const r = await read(req.url, {...req.init, redirect: "manual", signal: AbortSignal.timeout(3500)});
-                const served = Date.parse(r.headers.get("date") ?? "");
-                if (
-                    r.status !== 200 ||
-                    r.headers.get("content-type")?.split(";")[0]?.trim() !== "application/json" ||
-                    (Number.isFinite(served) && !freshAt(served, now, MAPAE_INTERVAL))
-                ) {
-                    await r.body?.cancel();
-                    // Share the reason across page loads for the full Retry-After interval.
-                    return r.status === 429 ? "limited" : null;
-                }
-                const coins = decode(venue, await boundedJson(r, 256 * 1024), now, Number.isFinite(served) ? served : now);
-                return fresh(coins, now) ? coins : null;
-            }).catch(() => null);
+            const collect = collector(venue, access, local, now);
+            if (!collect) return null;
+            const sample = await shared<Readings | "limited">(
+                venue,
+                collect,
+                (value) => venue === "hyperliquid" && value !== "limited" && majors.some((coin) => !value[coin]?.perp),
+            ).catch(() => null);
             if (sample?.value === "limited") return {venue, limited: true};
-            if (!sample || !freshAt(sample.checked, now, MAPAE_INTERVAL) || !fresh(sample.value, now))
-                return null;
+            if (!sample || !freshAt(sample.checked, now, MAPAE_INTERVAL) || !fresh(sample.value, now)) return null;
             return {venue, checked: sample.checked, coins: sample.value};
         }),
     );

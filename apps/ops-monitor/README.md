@@ -78,7 +78,13 @@ checks below. A 200 response can contain partial data. The Worker, `/status` and
 For a rate limit, the message gives the provider, HTTP 429 and the affected feature.
 Check `checked` and `next_at` on `market_brief_venues` before investigating a missed
 refresh. The market Worker shares one observation with the radar and scheduled agents.
-It honours the longer of five minutes and the provider's retry delay.
+The minute scheduler checks when the next Hyperliquid subscription is due.
+One WebSocket supplies both BTC and ETH every five minutes. An interrupted
+or incomplete snapshot can reconnect once after 45 seconds, with a shared
+limit of 12 additional attempts per UTC day. A 429 blocks all callers for
+the longer of five minutes and the provider's retry delay. Check `retries`
+for the extra attempts already spent today. A partial pair keeps its warning
+until the monitor observes both contracts in a fresh snapshot.
 
 Both Workers use `packages/shared/src/briefing.ts`. Measure the feed age at the OP
 block (21 minutes for BTC and ETH). Measure the age of that observation against
