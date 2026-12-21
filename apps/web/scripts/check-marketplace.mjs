@@ -66,6 +66,12 @@ async function checkMapaeIndex(page, ko) {
     const krw=prices.getByRole("radio",{name:/KRW/}), usd=prices.getByRole("radio",{name:/USD/});
     await krw.check();
     assert.equal(await prices.locator(".brief-coin b").first().innerText(),"₩123,500,000");
+    assert.ok(await prices.locator(".brief-coin b > span").evaluateAll(([btc, eth]) => {
+        const size = getComputedStyle(btc).fontSize;
+        return getComputedStyle(eth).fontSize === size && [btc, eth].every(el =>
+            el.clientHeight <= parseFloat(getComputedStyle(el).lineHeight) + 1 &&
+            parseFloat(getComputedStyle(el, "::first-letter").fontSize) < parseFloat(size));
+    }), "Mobile quotes should use equal-sized figures, a smaller currency sign and one line");
     assert.equal(await prices.locator(".brief-score b").innerText(),"50");
     assert.ok((await prices.innerText()).includes(ko ? "MAPAE 상승지수" : "MAPAE Breadth"));
     assert.doesNotMatch(await prices.innerText(),/CoinMarketCap|Upbit|업비트|USDT|공포/);

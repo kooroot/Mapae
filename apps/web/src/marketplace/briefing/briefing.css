@@ -13,7 +13,7 @@
 .brief a:hover{text-decoration:underline;text-underline-offset:3px}
 .brief svg{flex:none}
 .brief [role=status],.brief [role=alert]{padding:10px 0;font-size:14px;color:var(--ink-2)}
-.brief [data-sign]{font:500 14px var(--mono)}
+.brief :where([data-sign]){font:500 14px/1.4 var(--sans);font-variant-numeric:tabular-nums}
 .brief [data-sign="1"],.brief [data-ok=true]{color:var(--brief-green)}
 .brief [data-sign="-1"],.brief [data-ok=false]{color:var(--red-ink)}
 .brief-source,.brief-credits,.brief-credits>span {
@@ -25,7 +25,7 @@
 .brief-source a svg,.brief-credits a svg{width:12px;height:12px}
 .brief-top,.brief-heading{display:flex;align-items:center;gap:10px}
 .brief-top{margin-bottom:20px}
-.brief-top h1{font:650 clamp(26px,3vw,34px)/1.28 var(--sans);letter-spacing:-.04em}
+.brief-top h1{font:600 clamp(26px,3vw,32px)/1.28 var(--sans);letter-spacing:-.03em}
 .brief-top :is(.brief-back,.brief-refresh){
     border:0;flex:none;border-radius:50%;background:transparent;display:grid;place-content:center;
     color:var(--brief-text);width:44px;height:44px;cursor:pointer;
@@ -71,8 +71,8 @@
     appearance:none;position:absolute;inset:0;width:100%;height:100%;margin:0;
     border-radius:inherit;opacity:0;cursor:pointer;
 }
-.brief-market-card strong{font:620 14px/1.3 var(--sans);letter-spacing:-.02em}
-.brief-market-card span{font:500 12px/1 var(--mono);color:var(--brief-text)}
+.brief-market-card strong{font:600 14px/1.3 var(--sans);letter-spacing:-.015em}
+.brief-market-card span{font:500 12px/1 var(--sans);color:var(--brief-text)}
 .brief-market-card svg{margin-left:auto;border-radius:50%;border:1px solid #b7b3aa;color:transparent}
 .brief-market-card:has(:enabled):hover{border-color:var(--ink-3)}
 .brief-market-card:has(:checked){background:var(--ink);color:var(--brief-panel);border-color:var(--ink)}
@@ -85,7 +85,7 @@
     .brief-market-card:has(:checked){border:2px solid Highlight}
     .brief-market-card:has(input:not(:checked)) svg{visibility:hidden}
 }
-.brief-basis small,.brief-trade{font-size:12px;font-variant-numeric:tabular-nums;color:var(--brief-text)}
+.brief-basis small,.brief-trade{font-size:13px;font-variant-numeric:tabular-nums;color:var(--brief-text)}
 .brief-trade{display:block;margin-top:4px}
 .brief-krw-source{grid-column:1/-1;padding-bottom:3px}
 .brief-change{flex-wrap:wrap}
@@ -95,20 +95,21 @@
 .brief-coin+.brief-coin,.brief-mood{padding-left:clamp(18px,3vw,36px);border-left:1px solid var(--brief-line)}
 .brief-label,.brief-score,.brief-change{display:flex;align-items:center;gap:8px}
 .brief-label{min-height:27px;color:#312f2c}
-.brief-label strong{font-size:15px;font-weight:610;letter-spacing:-.025em}
+.brief-label strong{font-size:15px;font-weight:600;letter-spacing:-.015em}
 .brief-label small,.brief-change small,.brief-score small{font:480 13px/1.4 var(--sans);color:var(--brief-text)}
 .brief-label small{letter-spacing:.01em}
 .brief-coin-mark{display:grid;place-content:center;flex:none;background:#ed9429;color:white;width:27px;height:27px;border-radius:50%}
 .brief-coin-mark[data-coin=ETH]{background:#617fd7}
 .brief-coin b,.brief-mood b{
-    display:block;font:620 clamp(24px,2.8vw,34px)/1.2 var(--sans);font-variant-numeric:tabular-nums;
-    letter-spacing:-.035em;color:var(--ink);margin:12px 0 7px;
+    display:block;font:600 clamp(24px,2.8vw,34px)/1.2 var(--sans);font-variant-numeric:tabular-nums;
+    letter-spacing:-.025em;color:var(--ink);margin:12px 0 7px;
 }
 .brief-coin b{container-type:inline-size}
-/* Match Pretendard's digit width when a system font renders the price. */
+/* Fit nine-digit KRW quotes in narrow columns. The currency glyph has different ch metrics. */
 .brief-coin b>span{display:block;font-size:min(1em,14cqw);font-size-adjust:ch-width .62}
+.brief-coin b>span::first-letter{font-size-adjust:none;font-size:.86em;font-weight:550;margin-inline-end:.1em}
 .brief-change{gap:7px}
-.brief-change [data-sign]{font:580 15px/1.4 var(--sans);letter-spacing:-.02em}
+.brief-change [data-sign]{font:550 15px/1.4 var(--sans);font-variant-numeric:tabular-nums;letter-spacing:-.01em}
 .brief-mood{position:relative}
 .brief-score{align-items:baseline;gap:6px}
 .brief-score small{font-size:15px}
@@ -287,6 +288,9 @@
     .brief-week{position:static;width:100%}
     .brief-week small{font-size:11px}
     .brief-week svg{margin-bottom:0}
+    /* Give both prices the same container width, including the 1px divider. */
+    .brief-coin:first-child{padding-right:13px}
+    .brief-coin+.brief-coin{padding-left:12px}
     .brief-coin b{font-size:clamp(19px,6.5cqw,26px);margin:7px 0 4px}
     .brief-coin-mark{height:22px;width:22px}
     .brief-coin-mark svg{width:17px;height:17px}
@@ -316,8 +320,6 @@
     .brief-top .brief-watch-link svg{display:none}
     .brief .brief-prices{padding:14px 13px 10px}
     .brief .brief-coin b{font-size:clamp(15px,6.4cqw,20px)}
-    .brief-coin+.brief-coin{padding-left:12px}
-    .brief-coin:first-child{padding-right:9px}
     .brief-label small{display:none}
     .brief-page .brief-prices .brief-mood{column-gap:6px}
     .brief-news li time{margin-left:0}

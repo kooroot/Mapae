@@ -6,7 +6,7 @@
 .brief-method summary:hover{color:var(--red-ink)}
 .brief-method p{max-width:80ch;margin:5px 0 12px;overflow-wrap:anywhere}
 .brief-method p:first-of-type{font-weight:600;color:var(--ink)}
-.brief-index>small{display:block;margin-top:4px;font-size:12px;color:var(--brief-text)}
+.brief-index>small{display:block;margin-top:4px;font-size:13px;color:var(--brief-text)}
 @container(max-width:680px){
     .brief .brief-prices .brief-mood.brief-index{grid-template-columns:auto minmax(0,1fr)}
     .brief-index>small{display:none}

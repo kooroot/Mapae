@@ -1,6 +1,6 @@
 .brief .brief-price-line{
     display:flex;align-items:center;gap:8px;margin:9px 0 0;
-    font:550 12px/1.45 var(--sans);font-variant-numeric:tabular-nums;white-space:nowrap;
+    font:550 13px/1.45 var(--sans);font-variant-numeric:tabular-nums;white-space:nowrap;
 }
 .brief .brief-price-line svg{display:block;flex:0 1 auto;min-width:0;width:min(42%,86px)}
 .brief-price-line span span{color:var(--brief-text);font-weight:480}
@@ -35,7 +35,7 @@
 }
 button.brief-trend-head{cursor:pointer;touch-action:manipulation}
 .brief-trend-title{display:flex;align-items:baseline;gap:3px 12px;flex-wrap:wrap}
-.brief-trend-title strong{font:650 19px/1.35 var(--sans);letter-spacing:-.03em}
+.brief-trend-title strong{font:600 19px/1.35 var(--sans);letter-spacing:-.025em}
 .brief-trend-title small,.brief-trend-note{font-size:13px;color:var(--brief-text)}
 .brief-trend-action{
     display:inline-flex;align-items:center;justify-content:center;gap:6px;grid-column:3;justify-self:end;
