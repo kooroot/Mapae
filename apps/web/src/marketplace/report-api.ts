@@ -40,7 +40,8 @@ export async function sellerReport(request: Request, db: MarketDb, mine: Mine, n
     const slugs = mine.shops.filter((s) => !input.slug || s.slug === input.slug).map((s) => s.slug);
     if (!slugs.length) return error("not_found", 404);
     const shops = slugs.map(() => "?").join(",");
-    const match = `FROM market_sales WHERE slug IN (${shops}) AND created >= ? AND created <= ?`;
+    // A row is written before its request is sent. Without a delivery or a settlement it proves nothing.
+    const match = `FROM market_sales WHERE slug IN (${shops}) AND created >= ? AND created <= ? AND (delivered = 1 OR confirmed IS NOT NULL)`;
     const query = (select: string, tail = "") =>
         db.prepare(`SELECT ${select} ${match} ${tail}`).bind(...slugs, (Math.floor(now / DAY) - days + 1) * DAY, now);
     const money = "count(confirmed) AS orders, coalesce(sum(CASE WHEN confirmed IS NOT NULL THEN price ELSE 0 END),0) AS amount";

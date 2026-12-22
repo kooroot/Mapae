@@ -15,7 +15,7 @@ import {
 } from "@mapae/shared";
 import {MARKETPLACE_FACILITATOR_URL} from "@mapae/shared/marketplace";
 import {decodeDelegations} from "@metamask/smart-accounts-kit/utils";
-import {encodeAbiParameters, encodeEventTopics, erc20Abi, parseEventLogs, toHex} from "viem";
+import {encodeAbiParameters, encodeEventTopics, erc20Abi, keccak256, parseEventLogs, toHex} from "viem";
 import {generatePrivateKey, privateKeyToAccount} from "viem/accounts";
 import {profileRepository} from "../../arcade/profile/repository";
 import {deployment} from "../../lib/chain-client";
@@ -53,6 +53,27 @@ const listing = {
 };
 const offer = buildErc7710PaymentRequirements({payTo, amount: 750000n, facilitatorAddresses: [signer], delegationManager: manager});
 
+/** The transfer and the redemption one settlement leaves on chain. */
+const redemption = (signature: `0x${string}`) => [
+    {
+        address: asset,
+        data: toHex(750000n, {size: 32}),
+        topics: encodeEventTopics({abi: erc20Abi, eventName: "Transfer", args: {from: payer, to: payTo}}),
+    },
+    {
+        address: manager,
+        topics: encodeEventTopics({
+            abi: [REDEEMED_DELEGATION_EVENT],
+            eventName: "RedeemedDelegation",
+            args: {rootDelegator: payer, redeemer: signer},
+        }),
+        data: encodeAbiParameters(
+            [REDEEMED_DELEGATION_EVENT.inputs[2]],
+            [{delegate: signer, delegator: buyer.address, authority: toHex(42, {size: 32}), caveats: [], signature, salt: 1n}],
+        ),
+    },
+];
+
 async function scenario(
     state: ReturnType<typeof marketTestDb>,
     mode: "ok" | "loss" | "changed" | "balance" | "sensitive" | "revoked",
@@ -60,7 +81,7 @@ async function scenario(
     cities = ["서울", "부산"],
 ) {
     const {db, repo, sqlite} = state;
-    sqlite.run("INSERT INTO market_inputs VALUES (?,?,?,?)", [listing.slug, listing.key, url, '["city"]']);
+    sqlite.run("INSERT OR IGNORE INTO market_inputs VALUES (?,?,?,?)", [listing.slug, listing.key, url, '["city"]']);
     const runs = prices?.length ?? 1;
     const plan = parsePlan({
         id: crypto.randomUUID(),
@@ -116,34 +137,7 @@ async function scenario(
                 transactionHash: hash(),
                 status: "success",
                 blockNumber: 42n,
-                logs: [
-                    {
-                        address: asset,
-                        data: toHex(750000n, {size: 32}),
-                        topics: encodeEventTopics({abi: erc20Abi, eventName: "Transfer", args: {from: payer, to: payTo}}),
-                    },
-                    {
-                        address: manager,
-                        topics: encodeEventTopics({
-                            abi: [REDEEMED_DELEGATION_EVENT],
-                            eventName: "RedeemedDelegation",
-                            args: {rootDelegator: payer, redeemer: signer},
-                        }),
-                        data: encodeAbiParameters(
-                            [REDEEMED_DELEGATION_EVENT.inputs[2]],
-                            [
-                                {
-                                    delegate: signer,
-                                    delegator: buyer.address,
-                                    authority: toHex(42, {size: 32}),
-                                    caveats: [],
-                                    signature,
-                                    salt: 1n,
-                                },
-                            ],
-                        ),
-                    },
-                ],
+                logs: redemption(signature),
             };
         },
     } as unknown as Runtime["chain"];
@@ -208,6 +202,7 @@ async function scenario(
     return {
         rt,
         stats,
+        id: plan.id,
         run: () => runTask(rt, plan.id),
         read: async () => (await taskPage(db, key, buyer.address, 0)).tasks[0]!,
         output: (pos: number) => readResult(db, key, buyer.address, plan.id, pos),
@@ -393,38 +388,188 @@ test("a temporary listing outage delays only unsent work without consuming the c
     expect((await s.read()).state).toBe("done");
 });
 
-test("a scan publishes only task IDs and overlapping deliveries cannot pay twice", async () => {
+/** What each scan sent, without delivering any of it. */
+function outbox(rt: Runtime) {
+    const sent: string[] = [];
+    return {sent, scan: async () => (await dispatchDue(rt, async (id) => sent.push(id)), sent.splice(0))};
+}
+
+test("a scan publishes only task IDs, once while a message is on its way, and overlapping deliveries cannot pay twice", async () => {
     using state = marketTestDb();
     const s = await scenario(state, "ok");
-    const id = (await s.read()).plan.id;
-    const queue: string[] = [];
-    const send = async (id: string) => queue.push(id);
-    await dispatchDue(s.rt, send);
-    await dispatchDue(s.rt, send);
-    expect(queue).toEqual([id, id]);
+    const {scan} = outbox(s.rt);
+    expect(await scan()).toEqual([s.id]);
+    s.stats.time += 60_000;
+    expect(await scan()).toEqual([]);
     expect(s.stats.signed).toBe(0);
-    await Promise.all(queue.map((task) => runTask(s.rt, task)));
+    await Promise.all([s.run(), s.run()]);
+    await s.run();
     await Promise.all(s.stats.background);
     expect(s.stats.signed).toBe(2);
     expect(s.stats.receipts).toBe(2);
     expect(state.sqlite.query("SELECT count(confirmed) n, sum(delivered) ok FROM market_sales").get()).toEqual({n: 2, ok: 2});
+    expect(await scan()).toEqual([]);
 });
 
-test("a failed enqueue leaves work due and cancellation wins against a late message", async () => {
+test("a lost message is sent again once its mark runs out, and the late one arriving after all still pays once", async () => {
     using state = marketTestDb();
     const s = await scenario(state, "ok");
+    const {scan} = outbox(s.rt);
+    expect(await scan()).toEqual([s.id]);
+    s.stats.time += 3 * 60_000 - 1;
+    expect(await scan()).toEqual([]);
+    s.stats.time += 1;
+    expect(await scan()).toEqual([s.id]);
+    const release = Promise.withResolvers<void>();
+    const {fetcher} = s.rt.service;
+    s.rt.service.fetcher = async (target, init) => (await release.promise, fetcher(target, init));
+    const running = s.run();
+    await s.run();
+    // A run holds its task past the mark it took over: neither a scan nor a message starts another.
+    s.stats.time += 4 * 60_000;
+    expect(await scan()).toEqual([]);
+    await s.run();
+    release.resolve();
+    await running;
+    await s.run();
+    expect(s.stats.signed).toBe(2);
+    expect((await s.read()).state).toBe("done");
+});
+
+test("a failed enqueue leaves work due once its mark runs out and cancellation wins against a late message", async () => {
+    using state = marketTestDb();
+    const s = await scenario(state, "ok");
+    const {scan} = outbox(s.rt);
     await expect(
         dispatchDue(s.rt, async () => {
             throw new Error("offline");
         }),
     ).rejects.toThrow("task_processing_failed");
-    const sent: string[] = [];
-    await dispatchDue(s.rt, async (id) => sent.push(id));
-    expect(sent).toEqual([(await s.read()).plan.id]);
-    await controlTask(s.rt.db, buyer.address, "cancel", sent[0]!, s.rt.now());
-    await runTask(s.rt, sent[0]!);
+    s.stats.time += 3 * 60_000;
+    expect(await scan()).toEqual([s.id]);
+    await controlTask(s.rt.db, buyer.address, "cancel", s.id, s.rt.now());
+    await s.run();
     expect(s.stats.signed).toBe(0);
     expect((await s.read()).state).toBe("cancelled");
+});
+
+test("two due tasks of one wallet run one at a time, in order, and neither is lost", async () => {
+    using state = marketTestDb();
+    const first = await scenario(state, "ok"),
+        second = await scenario(state, "ok");
+    // The same seller, chain and clock serve both, so every payment is counted in one place.
+    const {rt, stats} = first;
+    const {scan} = outbox(rt);
+    const states = () =>
+        [first, second].map(({id}) => state.sqlite.query<{state: string}, string>("SELECT state FROM market_tasks WHERE id = ?").get(id)!.state);
+    const [head, other] = [first.id, second.id].sort() as [string, string];
+    expect(await scan()).toEqual([head]);
+    // Registration sends the second task's own message. It finds the first one's turn taken and changes nothing.
+    await runTask(rt, other);
+    expect(stats.signed).toBe(0);
+    const gate = Promise.withResolvers<void>();
+    const {fetcher} = rt.service;
+    rt.service.fetcher = async (target, init) => (await gate.promise, fetcher(target, init));
+    const running = runTask(rt, head);
+    await runTask(rt, other);
+    expect(await scan()).toEqual([]);
+    gate.resolve();
+    await running;
+    expect(stats.signed).toBe(2);
+    expect(await scan()).toEqual([other]);
+    await runTask(rt, other);
+    expect(stats.signed).toBe(4);
+    expect(states()).toEqual(["done", "done"]);
+});
+
+test("pausing or cancelling a queued task drops its message and frees the wallet for its next task", async () => {
+    for (const action of ["pause", "cancel", "stop-all"] as const) {
+        using state = marketTestDb();
+        const first = await scenario(state, "ok"),
+            second = await scenario(state, "ok");
+        const {rt, stats} = first;
+        const {scan} = outbox(rt);
+        const [head, other] = [first.id, second.id].sort() as [string, string];
+        expect(await scan()).toEqual([head]);
+        await controlTask(rt.db, buyer.address, action, head, rt.now());
+        await runTask(rt, head);
+        expect(stats.signed, action).toBe(0);
+        expect(await scan(), action).toEqual(action === "stop-all" ? [] : [other]);
+        if (action !== "pause") continue;
+        await runTask(rt, other);
+        await controlTask(rt.db, buyer.address, "resume", head, rt.now());
+        expect(await scan()).toEqual([head]);
+        await runTask(rt, head);
+        expect(stats.signed).toBe(4);
+    }
+});
+
+test("one scan queues fifty wallets, the longest waiting first, and one wallet's backlog takes a single place", async () => {
+    using state = marketTestDb();
+    const add = state.sqlite.prepare(
+        `INSERT INTO market_tasks(id,owner,payer,plan,created,expires,budget,state,next_at) VALUES (?,?,?,'sealed',1,?,1,'active',?)`,
+    );
+    for (let i = 0; i < 70; i++) {
+        const owner = i < 10 ? "busy" : "wallet-" + i;
+        add.run("task-" + String(i).padStart(2, "0"), owner, payer, start + WINDOW, start + i);
+    }
+    const {scan} = outbox({...(await scenario(state, "ok")).rt, now: () => start + 100});
+    const names = (from: number, to: number) => Array.from({length: to - from}, (_, i) => "task-" + String(from + i).padStart(2, "0"));
+    const [round, rest] = [await scan(), await scan()];
+    // The scenario's own wallet is due from the start, beside the busy one.
+    expect(round.filter((id) => id.startsWith("task-")).sort()).toEqual(["task-00", ...names(10, 58)]);
+    expect(round).toHaveLength(50);
+    expect(rest.sort()).toEqual(names(58, 70));
+    expect(await scan()).toEqual([]);
+});
+
+test("a scan settles six payments in doubt at once within one Worker invocation's D1 queries", async () => {
+    using state = marketTestDb();
+    const {rt} = await scenario(state, "ok");
+    const {sqlite} = state;
+    sqlite.run("UPDATE market_tasks SET state = 'paused'");
+    const signatures = Array.from({length: 7}, (_, i) => toHex(i + 1, {size: 65}));
+    for (const [i, signature] of signatures.entries()) {
+        const leaf = keccak256(signature);
+        sqlite.run(
+            `INSERT INTO market_tasks(id,owner,payer,plan,created,expires,budget,state,next_at) VALUES (?,?,?,'sealed',1,?,750000,'active',NULL)`,
+            ["doubt-" + i, "wallet-" + i, payer, start + WINDOW],
+        );
+        sqlite.run(
+            `INSERT INTO market_steps(task,pos,agent,leaf,pay_to,price,due,expires,state,started,block_start,checked)
+            VALUES (?,0,?,?,?,750000,?,?,'sent',?,'40',?)`,
+            ["doubt-" + i, signer, leaf, payTo, start, start + WINDOW, start, start + i],
+        );
+        sqlite.run("INSERT INTO market_sales(leaf,slug,item,price,pay_to,payer,created) VALUES (?,'news','api',750000,?,?,?)", [
+            leaf,
+            payTo,
+            payer,
+            start,
+        ]);
+    }
+    const receipts = signatures.map((signature, i) => ({transactionHash: toHex(i + 1, {size: 32}), status: "success", blockNumber: 41n, logs: redemption(signature)}));
+    let queries = 0;
+    const {prepare} = state.db;
+    const db = {...state.db, prepare: (sql: string) => (queries++, prepare(sql))};
+    const chain = {
+        ...rt.chain,
+        getLogs: async () =>
+            receipts.flatMap(({logs, transactionHash}) =>
+                parseEventLogs({abi: [REDEEMED_DELEGATION_EVENT], logs: logs as never}).map((log) => ({...log, transactionHash})),
+            ),
+        getTransactionReceipt: async ({hash}: {hash: string}) => receipts.find((r) => r.transactionHash === hash),
+    } as unknown as Runtime["chain"];
+    const clock = {now: start + 120_000};
+    const {scan} = outbox({...rt, db, chain, now: () => clock.now});
+    const settled = () =>
+        sqlite.query("SELECT sum(s.state = 'paid') paid, sum(t.state = 'done') done FROM market_steps s JOIN market_tasks t ON t.id = s.task WHERE t.id LIKE 'doubt-%'").get();
+    expect(await scan()).toEqual([]);
+    expect(settled()).toEqual({paid: 6, done: 6});
+    expect(sqlite.query("SELECT count(confirmed) n FROM market_sales").get()).toEqual({n: 6});
+    // The tools and briefing scans share the same invocation and its fifty queries.
+    expect(queries).toBeLessThanOrEqual(27);
+    await scan();
+    expect(settled()).toEqual({paid: 7, done: 7});
 });
 
 test("a four-API job including delivery, settlement and analysis stays within one D1 invocation", async () => {

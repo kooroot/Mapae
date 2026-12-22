@@ -94,6 +94,8 @@ async function readResource(response: Response, max: number): Promise<Uint8Array
 export async function relay(service: Service, listing: Listing, signature: string | null, values: Values | undefined, source: "checkout" | "task"): Promise<Response> {
     const destination = listing.external ? withValues(listing.url, values) : service.base + resourcePath(listing.slug, listing.key);
     const {db, defer} = service;
+    // Before the send, so a buyer who disconnects cannot lose a paid sale. Null only means "not counted":
+    // the seller and its facilitator judge the payment itself, and they refuse a bad one.
     const leaf = signature && db ? await noteSale(db, listing, signature, Date.now()).catch(() => null) : null;
     const upstream = await service.fetcher(destination, {
         ...PUBLIC_GET, headers: signature ? {[PAYMENT_SIGNATURE_HEADER]: signature} : {}, signal: AbortSignal.timeout(signature ? 50_000 : 12_000),

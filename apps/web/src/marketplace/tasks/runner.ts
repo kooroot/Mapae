@@ -17,7 +17,7 @@ import type {Result, StepRow, TaskRow} from "./model";
 import {checkWatch} from "./condition";
 import {taskRoot, type Permit} from "./authority";
 import {MINUTE, shouldRun, type Plan} from "./plan";
-import {availableOwner, claim, readResult, release, reserve, tag} from "./store";
+import {claim, enqueue, readResult, release, reserve, tag} from "./store";
 import type {Vault} from "./vault";
 
 export type Runtime = {
@@ -255,11 +255,9 @@ export async function runTask(rt: Runtime, id: string) {
 }
 
 /** Only read evidence after an uncertain send. Never sign again and never retry a payment. */
-export async function recover(rt: Runtime, step: StepRow) {
+async function recover(rt: Runtime, task: TaskRow, step: StepRow) {
     if (!step.block_start) return;
     const {chain, db} = rt;
-    const task = await db.prepare("SELECT * FROM market_tasks WHERE id = ?").bind(step.task).first<TaskRow>();
-    if (!task) return;
     const fromBlock = BigInt(step.block_start),
         head = await chain.getBlock();
     if (head.number < fromBlock) return;
@@ -298,7 +296,10 @@ export async function recover(rt: Runtime, step: StepRow) {
         .run();
 }
 
-/** A scan and each due job run in independent Worker invocations. Only opaque task IDs are dispatched. */
+/** A scan and each due job run in independent Worker invocations. Only opaque task IDs are dispatched.
+ * The scan shares its invocation, and the 50 D1 queries that has, with the tools and briefing scans.
+ * A recovery takes up to four of them. Eight brought the busiest minute to 49, so a scan makes six.
+ * A task whose message could not be sent is due again when its mark runs out. */
 export async function tick(rt: Runtime, dispatch: (id: string) => Promise<unknown>) {
     const now = rt.now(),
         {db} = rt;
@@ -306,23 +307,24 @@ export async function tick(rt: Runtime, dispatch: (id: string) => Promise<unknow
         await db
             .prepare(
                 `UPDATE market_steps SET checked = ? WHERE rowid IN
-        (SELECT rowid FROM market_steps WHERE state = 'sent' AND checked < ? ORDER BY checked LIMIT 4) RETURNING *`,
+        (SELECT rowid FROM market_steps WHERE state = 'sent' AND checked < ? ORDER BY checked LIMIT 6) RETURNING *`,
             )
             .bind(now, now - 90_000)
             .all<StepRow>()
     ).results;
-    const tasks = (
-        await db
-            .prepare(
-                `SELECT id FROM market_tasks WHERE state = 'active' AND next_at <= ? AND claimed_until <= ?
-        AND ${availableOwner}
-        AND id = (SELECT q.id FROM market_tasks q WHERE q.owner = market_tasks.owner
-           AND q.state = 'active' AND q.next_at IS NOT NULL ORDER BY q.next_at, q.created, q.id LIMIT 1)
-        ORDER BY next_at, created, id LIMIT 4`,
-            )
-            .bind(now, now, now)
-            .all<{id: string}>()
-    ).results;
-    const jobs = [...pending.map((s) => recover(rt, s)), ...tasks.map((t) => dispatch(t.id))];
+    const doubted = pending.length
+        ? (
+              await db
+                  .prepare(`SELECT * FROM market_tasks WHERE id IN (${pending.map(() => "?").join(",")})`)
+                  .bind(...pending.map((s) => s.task))
+                  .all<TaskRow>()
+          ).results
+        : [];
+    const queued = await enqueue(db, now);
+    const jobs = [
+        // One sent step per task at most.
+        ...doubted.map((task) => recover(rt, task, pending.find((s) => s.task === task.id)!)),
+        ...queued.map((id) => dispatch(id)),
+    ];
     if ((await Promise.allSettled(jobs)).some((r) => r.status === "rejected")) throw new Error("task_processing_failed");
 }

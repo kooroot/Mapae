@@ -80,7 +80,7 @@ describe("typed GET products", () => {
     });
 });
 describe("seller reporting", () => {
-    test("counts only confirmed revenue, separates delivery and repeats, excludes other shops and previous windows", async () => {
+    test("counts only calls with evidence and confirmed revenue, separates delivery and repeats, excludes other shops and previous windows", async () => {
         using state = marketTestDb();
         const transfer = (n: number, buyer: string, settled: boolean, when = now, shop = slug) =>
             state.sqlite.run(
@@ -101,14 +101,18 @@ describe("seller reporting", () => {
         transfer(1, "a", true);
         transfer(2, "a", true);
         transfer(3, "b", true);
+        // Neither delivered nor settled: anyone can sign such a request, so the seller is not shown it.
         transfer(4, "b", false);
+        // Delivered, with its settlement still unread.
+        transfer(7, "c", false);
         transfer(5, "b", true, now - 8 * 86_400_000);
         transfer(6, "a", true, now, "another");
         const report = await sellerReport(req({days: 7}), state.db, mine, now);
         const data = parseReport(await report.json());
-        expect(data).toMatchObject({calls: 4, delivered: 2, orders: 3, amount: 1500000, buyers: 2, repeat: 1});
+        expect(data).toMatchObject({calls: 4, delivered: 3, orders: 3, amount: 1500000, buyers: 2, repeat: 1});
         expect(data.daily).toHaveLength(1);
-        expect(data.items).toHaveLength(1);
+        expect(data.items).toMatchObject([{calls: 4, orders: 3}]);
+        expect(data.recent.filter((r) => !r.tx && !r.delivered)).toEqual([]);
         expect(ordersCsv(data).split("\r\n")).toHaveLength(5);
         expect((await sellerReport(req({days: 7, slug: "another"}), state.db, mine, now)).status).toBe(404);
         expect((await sellerReport(req({days: 300}), state.db, mine, now)).status).toBe(400);

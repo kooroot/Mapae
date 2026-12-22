@@ -127,12 +127,17 @@ export async function readResult(db: MarketDb, vault: Vault, owner: string, id: 
     return step?.result ? openResult(vault, owner, id, pos, step.result) : null;
 }
 
+/** Longer than a message normally waits in the queue. A lost one is sent again after it. */
+const MARK = 3 * MINUTE;
+/** A stopped task must not keep the wallet's next one waiting for a message that will do nothing. */
+const dropMark = "claimed_until = CASE WHEN lease = 'queued' THEN 0 ELSE claimed_until END";
+
 export async function controlTask(db: MarketDb, owner: string, action: Control, id: string, now: number) {
     if (action === "resume" || action === "pause") {
         const resume = action === "resume";
         const changed = await db
             .prepare(
-                `UPDATE market_tasks SET state = ?
+                `UPDATE market_tasks SET state = ?, ${dropMark}
             WHERE id = ? AND owner = ? AND state = ? AND expires > ? AND next_at IS NOT NULL RETURNING id`,
             )
             .bind(resume ? "active" : "paused", id, owner, resume ? "paused" : "active", now)
@@ -145,7 +150,7 @@ export async function controlTask(db: MarketDb, owner: string, action: Control, 
     await db.batch([
         db
             .prepare(
-                `UPDATE market_tasks SET state = 'cancelled', next_at = NULL
+                `UPDATE market_tasks SET state = 'cancelled', next_at = NULL, ${dropMark}
             WHERE ${filter} AND state IN ('active','paused')`,
             )
             .bind(...args),
@@ -162,21 +167,41 @@ export async function controlTask(db: MarketDb, owner: string, action: Control, 
     );
 }
 
-/** Serialise dispatches from the same wallet across all jobs. An uncertain settlement
- * holds later work until it is reconciled, so two jobs cannot spend the same reserve. */
-export const availableOwner = `NOT EXISTS (
+/** Serialise dispatches from the same wallet across all jobs. A run or a message on its way to
+ * another task takes the wallet's turn, while a task's own mark is what lets its message in.
+ * An uncertain settlement holds later work until it is reconciled, so two jobs cannot spend
+ * the same reserve. */
+const availableOwner = `NOT EXISTS (
     SELECT 1 FROM market_tasks other
     WHERE other.owner = market_tasks.owner
-      AND (other.claimed_until > ? OR EXISTS (
+      AND ((other.claimed_until > ? AND (other.id != market_tasks.id OR other.lease != 'queued')) OR EXISTS (
         SELECT 1 FROM market_steps s WHERE s.task = other.id AND s.state = 'sent'
       ))
 )`;
 
+/** Marks the first due task of each free wallet, so that no other scan sends it while its message
+ * is on the way. One write, and only the head of a wallet's line: a wallet never has two marks. */
+export async function enqueue(db: MarketDb, now: number) {
+    const {results} = await db
+        .prepare(
+            `UPDATE market_tasks SET lease = 'queued', claimed_until = ? WHERE id IN (
+            SELECT id FROM market_tasks WHERE state = 'active' AND next_at <= ? AND claimed_until <= ?
+            AND ${availableOwner}
+            AND id = (SELECT q.id FROM market_tasks q WHERE q.owner = market_tasks.owner
+               AND q.state = 'active' AND q.next_at IS NOT NULL ORDER BY q.next_at, q.created, q.id LIMIT 1)
+            ORDER BY next_at, created, id LIMIT 50) RETURNING id`,
+        )
+        .bind(now + MARK, now, now, now)
+        .all<{id: string}>();
+    return results.map(({id}) => id);
+}
+
+/** The first message to arrive replaces the mark with a lease of its own. Every later one finds it taken. */
 export async function claim(db: MarketDb, id: string, now: number) {
     return db
         .prepare(
             `UPDATE market_tasks SET lease = ?, claimed_until = ?
-        WHERE id = ? AND state = 'active' AND next_at <= ? AND claimed_until <= ?
+        WHERE id = ? AND state = 'active' AND next_at <= ? AND (claimed_until <= ? OR lease = 'queued')
         AND ${availableOwner} RETURNING *`,
         )
         .bind(crypto.randomUUID(), now + 6 * MINUTE, id, now, now, now)

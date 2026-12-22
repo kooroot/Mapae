@@ -1,4 +1,4 @@
-import {getAddress, isHash, keccak256, parseEventLogs, type Hex, type TransactionReceipt} from "viem";
+import {getAddress, isHash, keccak256, parseEventLogs, recoverTypedDataAddress, type Hex, type TransactionReceipt} from "viem";
 import {decodeDelegations} from "@metamask/smart-accounts-kit/utils";
 import {decodePaymentHeader, decodePaymentResponseHeader, MOCK_USDC, toTokenAmount} from "@mapae/shared";
 import {reconcileSettlementReceipt} from "@mapae/delegation/settlement-evidence";
@@ -8,6 +8,7 @@ import {deployment} from "../lib/chain-client";
 import {object} from "../lib/siwe-session";
 import type {Listing} from "./checkout";
 import type {MarketDb} from "./passkey-api";
+import {typed, walletSignature} from "./tasks/authority";
 
 export type SaleProof = {leaf: Hex; payer: Hex; pay_to: Hex; price: number};
 const manager = getAddress(deployment.environment.DelegationManager);
@@ -51,7 +52,9 @@ export async function confirmSale(db: MarketDb, receipt: TransactionReceipt, now
     return !!row;
 }
 
-/** Count each signed API call once, including uncertain submissions. Never retain the payment header. */
+/** Count each signed API call once, including uncertain submissions. Never retain the payment header.
+ * Only the root's delegate can sign the leaf, so a made-up header leaves no row. Whether that root is
+ * the payer's own is for the seller to find out: until it delivers or the payment settles, no report shows the row. */
 export async function noteSale(db: MarketDb, listing: Listing, signature: string, now: number) {
     const {payload} = decodePaymentHeader(signature);
     if (!("permissionContext" in payload) || getAddress(payload.delegationManager) !== manager) return null;
@@ -64,8 +67,9 @@ export async function noteSale(db: MarketDb, listing: Listing, signature: string
         chain.length !== 2 ||
         root.authority !== ROOT_AUTHORITY ||
         leaf.authority === ROOT_AUTHORITY ||
-        leaf.signature.length !== 132 ||
-        getAddress(payload.delegator) !== getAddress(root.delegator)
+        !walletSignature(leaf.signature) ||
+        getAddress(payload.delegator) !== getAddress(root.delegator) ||
+        (await recoverTypedDataAddress({...typed(leaf), signature: leaf.signature})) !== getAddress(root.delegate)
     )
         return null;
     const id = keccak256(leaf.signature);

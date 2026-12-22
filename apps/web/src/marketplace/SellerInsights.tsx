@@ -152,8 +152,8 @@ export function SellerInsights({owner, mine, wallet}: {owner: Address; mine: Min
                     {r.orders > 0 && <DailyBars key={slug + days} report={r} days={days} />}
                     <p className="mkt-quiet">
                         {ko
-                            ? "집계를 시작한 뒤 마켓과 예약 작업에서 서명한 요청만 포함합니다. 선택한 기간에 두 건 이상 정산된 결제 계정은 재구매로 집계합니다."
-                            : "Includes signed web market and scheduled requests since tracking began. Repeat buyers have two or more settled orders in this period."}
+                            ? "집계를 시작한 뒤 마켓과 예약 작업에서 결제를 서명한 요청 중 응답을 받았거나 정산이 확인된 것만 포함합니다. 선택한 기간에 두 건 이상 정산된 결제 계정은 재구매로 집계합니다."
+                            : "Includes signed web market and scheduled requests since tracking began, once they are delivered or settled. Repeat buyers have two or more settled orders in this period."}
                     </p>
                     {r.items.length > 0 && (
                         <details>

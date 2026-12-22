@@ -1,8 +1,8 @@
 import {describe, expect, test} from "bun:test";
-import {decodeDelegations} from "@metamask/smart-accounts-kit/utils";
-import {encodeAbiParameters, encodeEventTopics, erc20Abi, getAddress, toHex, zeroAddress, type Hex, type Log} from "viem";
+import {decodeDelegations, encodeDelegations} from "@metamask/smart-accounts-kit/utils";
+import {encodeAbiParameters, encodeEventTopics, erc20Abi, getAddress, parseSignature, serializeSignature, toHex, zeroAddress, type Hex, type Log} from "viem";
 import {generatePrivateKey, privateKeyToAccount} from "viem/accounts";
-import {buildErc7710PaymentRequirements, buildErc7710SupportedPayload, decodePaymentHeader, encodePaymentRequiredHeader,
+import {buildErc7710PaymentRequirements, buildErc7710SupportedPayload, decodePaymentHeader, encodePaymentHeader, encodePaymentRequiredHeader,
     GIWA_SEPOLIA_CAIP2, MOCK_USDC, PAYMENT_REQUIRED_HEADER, PAYMENT_RESPONSE_HEADER, PAYMENT_SIGNATURE_HEADER} from "@mapae/shared";
 import {MARKETPLACE_FACILITATOR_URL as FACILITATOR} from "@mapae/shared/marketplace";
 import {assembleRootPermission, prepareRootPermissionSigningRequest} from "@mapae/delegation/signing";
@@ -17,6 +17,8 @@ import {requestProduct} from "./charge";
 import {orderFields, type Order} from "./purchase-store";
 import {confirmsOrder} from "./settlement";
 import type {Service} from "./service";
+import {marketTestDb} from "./market-test-db";
+import {typed} from "./tasks/authority";
 
 const owner = privateKeyToAccount(generatePrivateKey());
 const agent = privateKeyToAccount(generatePrivateKey());
@@ -204,6 +206,49 @@ describe("single-purchase permission", () => {
         expect(response.headers.get("x-content-type-options")).toBe("nosniff");
         expect(response.headers.get(PAYMENT_RESPONSE_HEADER)).toBe("receipt");
         expect((await response.arrayBuffer()).byteLength).toBe(RESOURCE_BYTES + 1);
+    });
+    test("a sale is counted before the seller is asked, once, and only for a leaf the root's delegate really signed", async () => {
+        using state = marketTestDb();
+        const sales = () => state.sqlite.query("SELECT payer, delivered FROM market_sales").all();
+        const {permissionContext} = await root();
+        const provider = createMapaeDelegationProvider({
+            account: agent, parentPermissionContext: permissionContext, environment: deployment.environment, facilitatorAddresses: [signer],
+        });
+        const seen: unknown[][] = [], deferred: Promise<void>[] = [];
+        const upstream = service(shelf, () => {seen.push(sales()); return new Response("Tea");});
+        const shopping = {...upstream, db: state.db, defer: (job: Promise<void>) => {deferred.push(job);}};
+        const pay = async (signature: string) => {
+            const {status} = await marketplaceCheckout(post({listing, signature}), "purchase", shopping);
+            await Promise.all(deferred.splice(0));
+            return status;
+        };
+        let header = "";
+        await requestProduct(quote, provider, (async (_url, init) => {
+            const signature = new Headers(init?.headers).get(PAYMENT_SIGNATURE_HEADER);
+            if (!signature) return required();
+            header = signature;
+            return new Response("Tea");
+        }) as typeof fetch);
+        const payment = decodePaymentHeader(header);
+        if (!("permissionContext" in payment.payload)) throw new Error("no delegation");
+        const {payload} = payment;
+        const [leaf, parent] = decodeDelegations(payload.permissionContext) as [ReturnType<typeof decodeDelegations>[0], ReturnType<typeof decodeDelegations>[0]];
+        const forge = (signature: Hex, delegate = parent.delegate) => encodePaymentHeader({...payment,
+            payload: {...payload, permissionContext: encodeDelegations([{...leaf, signature}, {...parent, delegate}])}} as typeof payment);
+        const {r, s, yParity} = parseSignature(leaf.signature);
+        const order = 0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141n;
+        // The seller and the facilitator are the ones to refuse a payment. The relay only declines to count it.
+        for (const forged of [
+            forge(await owner.signTypedData(typed(leaf))),
+            forge(("0x" + "ab".repeat(65)) as Hex),
+            forge(leaf.signature, owner.address),
+            forge(serializeSignature({r, s: toHex(order - BigInt(s), {size: 32}), yParity: 1 - yParity})),
+        ]) expect(await pay(forged)).toBe(200);
+        expect(seen).toEqual([[], [], [], []]);
+        expect(await pay(header)).toBe(200);
+        expect(await pay(header)).toBe(200);
+        expect(seen.slice(4)).toEqual([[{payer, delivered: 0}], [{payer, delivered: 1}]]);
+        expect(sales()).toEqual([{payer, delivered: 1}]);
     });
 });
 

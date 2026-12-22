@@ -106,7 +106,9 @@
                     "queue": "mapae-market-jobs",
                     "max_batch_size": 1,
                     "max_batch_timeout": 1,
-                    "max_concurrency": 4,
+                    // The facilitator lets one address have eight payments in progress, and scheduled purchases may all reach it
+                    // under one: a ninth would be refused.
+                    "max_concurrency": 8,
                     "max_retries": 0
                 }]
             },
@@ -135,8 +137,6 @@
             "database_name": "mapae-arcade-profiles",
             "database_id": "4b131cc7-83a4-4980-b53e-1460f7706fc0"
         }
-    ]
-}
     ],
     // The limits of `landing`, for local dev. Environments do not inherit them.
     "ratelimits": [
@@ -146,3 +146,5 @@
         {"name": "RANKING_ALL_MISSES", "namespace_id": "7104", "simple": {"limit": 600, "period": 60}},
         {"name": "CARD_NETWORK_MISSES", "namespace_id": "7105", "simple": {"limit": 20, "period": 60}},
         {"name": "CARD_ALL_MISSES", "namespace_id": "7106", "simple": {"limit": 120, "period": 60}}
+    ]
+}
