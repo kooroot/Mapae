@@ -5,9 +5,11 @@ import type {OutingStatus} from '@mapae/arcade/outings';
 import {OutingStore, fingerprint, publicJob} from './store';
 import {ID, OutingError, parseStart, validatePermission} from './validation';
 import type {OutingRunner} from './runner';
+import type {GuardianReader} from '../guardians/types';
 
 export const OUTING_BODY_LIMIT = 65_536;
-export function createOutingApp(options: {token?: string; store?: OutingStore; runner?: OutingRunner;
+/** `guardians` checks the guardian of a new outing: the seller passes its player-facing reader, so starts never wait in the runner's line. */
+export function createOutingApp(options: {token?: string; store?: OutingStore; runner?: OutingRunner; guardians?: Pick<GuardianReader, 'inspect'>;
     now?: () => number; validate?: typeof validatePermission}) {
     const app = new Hono<{Variables: {owner: Address}}>();
     const now = options.now ?? Date.now, validate = options.validate ?? validatePermission;
@@ -40,7 +42,9 @@ export function createOutingApp(options: {token?: string; store?: OutingStore; r
         const start = parseStart(value), owner = c.get('owner'), prior = options.store.get(start.id);
         if (prior) {if (prior.fingerprint !== fingerprint(owner, start)) throw new OutingError('conflict'); return c.json(status(owner));}
         const permission = await validate(owner, start, options.runner.agent, now());
-        const guardian = await options.runner.guardians.inspect(start.tokenId);
+        // A full line or a node that does not answer is no fault of the database.
+        const guardian = await (options.guardians ?? options.runner.guardians).inspect(start.tokenId)
+            .catch(error => {throw error instanceof OutingError ? error : new OutingError('guardian_unavailable');});
         options.store.insert(owner, start, permission, options.runner.agent, now(), guardian);
         return c.json(status(owner), 201);
     });

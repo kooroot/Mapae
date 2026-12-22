@@ -3,10 +3,11 @@ import {mkdtempSync,rmSync} from 'node:fs';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {privateKeyToAccount} from 'viem/accounts';
-import {recoverTypedDataAddress,TransactionReceiptNotFoundError,type Address,type Hex,type Log} from 'viem';
+import {decodeFunctionData,encodeFunctionResult,multicall3Abi,recoverTypedDataAddress,TransactionReceiptNotFoundError,type Address,type Hex,type Log} from 'viem';
 import {emptyHonors,guardianHonorFromJson,guardianHonorsOf,guardianTraitsHash,guardianResultFromJson,guardianResultDomain,GUARDIAN_CLAIM_BATCH,GUARDIAN_HONOR_TYPES,GUARDIAN_RESULT_TYPES,type GuardianHonors,type GuardianSnapshot} from '@mapae/arcade/guardians';
 import {runArcadeSimulation} from '@mapae/arcade/simulation';
 import {ARCADE_RULESET_VERSION} from '@mapae/arcade';
+import {guardianAbi} from '@mapae/arcade/guardian-abi';
 import {kstDay,kstWeek,rankedSeed} from '@mapae/arcade/ranking';
 import {MOCK_USDC} from '@mapae/shared';
 import {TRANSFER_EVENT_TOPIC} from '@mapae/delegation';
@@ -14,7 +15,7 @@ import {ARCADE_PAY_TO} from '@mapae/arcade/tickets';
 import {OutingStore} from '../outings/store';
 import {OutingRunner} from '../outings/runner';
 import {createGuardianApp} from './routes';
-import {createGuardianClaims,createGuardianReader,readGuardianConfig,HONOR_CLOCK_MARGIN_MS,type GuardianClient} from './runtime';
+import {createGuardianClaims,createGuardianReader,guardianClient,GUARDIAN_WAITING,readGuardianConfig,HONOR_CLOCK_MARGIN_MS,type GuardianClient} from './runtime';
 import {emptyProgress,type GuardianReader,type GuardianToken} from './types';
 import {resultView} from './ledger';
 
@@ -250,6 +251,108 @@ describe('guardian chain runtime and routes',()=>{
         expect((await app.request('/01/claims',{method:'POST',headers})).status).toBe(400);
         expect((await app.request('/1/claims',{method:'POST',headers:{...headers,'X-Mapae-Owner':receiver}})).status).toBe(404);
         expect((await app.request('/1?before=-1',{headers})).status).toBe(400);
+    });
+});
+describe('what one player costs the node',()=>{
+    /** A JSON-RPC node over real HTTP. `sent` is one entry per request: its method, or the contract reads its eth_call carried. */
+    function node(claimed=new Set<string>()){
+        const sent:string[][]=[],gate={held:null as Promise<void>|null,only:undefined as string|undefined};
+        const read=(data:Hex):Hex=>{
+            const {functionName,args}=decodeFunctionData({abi:guardianAbi,data}),answer:Record<string,unknown>={
+                ownerOf:owner,ownershipEpoch:1n,birth:[seed,1n,true],mintedBy:3n,mintFee:1n,pendingMint:0n,resultSigner:config.signer.address,tokensOfOwner:[1n,2n,3n],
+                claimedPayments:claimed.has(String(args?.[0])),progress:{plays:0n,victories:0n,experience:0n,gamePlays:[0n,0n,0n],gameVictories:[0n,0n,0n],bestScores:[0,0,0],
+                    honorWeek:0,longestStreak:0,champion:[0,0,0],podium:[0,0,0],top10:[0,0,0]}};
+            sent.at(-1)!.push(functionName);
+            return encodeFunctionResult({abi:guardianAbi,functionName,result:answer[functionName]} as Parameters<typeof encodeFunctionResult>[0]);
+        };
+        const server=Bun.serve({port:0,hostname:'127.0.0.1',fetch:async request=>{
+            const {id,method,params}=await request.json() as {id:number;method:string;params:[{data:Hex;to:Address}]};
+            const reply=(result:unknown)=>Response.json({jsonrpc:'2.0',id,result});
+            if(!gate.only||gate.only===method)await gate.held;
+            if(method!=='eth_call'){sent.push([method]);return reply(method==='eth_chainId'?'0x164ce':{number:'0x14',hash:blockHash});}
+            sent.push([]);const {data}=params[0];
+            if(!data.startsWith('0x82ad56cb'))return reply(read(data));
+            const [calls]=decodeFunctionData({abi:multicall3Abi,data}).args as [readonly {callData:Hex}[]];
+            return reply(encodeFunctionResult({abi:multicall3Abi,functionName:'aggregate3',result:calls.map(c=>({success:true,returnData:read(c.callData)}))}));
+        }});
+        servers.push(server);
+        const connect=(options={})=>guardianClient({...config,rpcUrl:server.url.href},{paceMs:0,...options});
+        return {client:connect(),connect,sent,claimed,gate};
+    }
+    const servers:ReturnType<typeof Bun.serve>[]=[];
+    afterEach(async()=>{for(const server of servers.splice(0))await server.stop(true);});
+    const bridge='private-bridge-token'.repeat(3),as=(who:Address)=>({headers:{Authorization:`Bearer ${bridge}`,'X-Mapae-Owner':who}});
+    const hash=(i:number)=>`0x${i.toString(16).padStart(64,'a')}` as Hex;
+    const tokenReads=['ownerOf','ownershipEpoch','birth','progress'];
+
+    test('a full page of unrecorded outings is checked in one request, and a claim shows as soon as the chain has it',async()=>{
+        const s=store(),chain=node();
+        for(let i=0;i<40;i++)await complete(s,`guardian-outing-${i}`,'1',hash(i));
+        const app=createGuardianApp({token:bridge,reader:createGuardianReader(config,chain.client),ledger:s.guardians});
+        const shown=async()=>(await (await app.request('/1',as(owner))).json() as {results:{claimed:boolean}[]}).results.filter(r=>r.claimed).length;
+        expect(await shown()).toBe(0);
+        expect(chain.sent).toEqual([['eth_chainId'],['eth_getBlockByNumber'],tokenReads,Array(40).fill('claimedPayments')]);
+        chain.claimed.add(hash(7));chain.sent.length=0;
+        expect(await shown()).toBe(1);
+        // The recorded one is remembered: only the other 39 are asked about again.
+        expect(await shown()).toBe(1);
+        const page=(open:number)=>[['eth_getBlockByNumber'],tokenReads,Array(open).fill('claimedPayments')];
+        expect(chain.sent).toEqual([...page(40),...page(39)]);
+    });
+    test('someone else\'s guardian is refused after its owner is read, and a malformed cursor before anything is',async()=>{
+        const s=store(),chain=node();await complete(s);
+        const app=createGuardianApp({token:bridge,reader:createGuardianReader(config,chain.client),ledger:s.guardians});
+        expect((await app.request('/1',as(receiver))).status).toBe(404);
+        expect(chain.sent).toEqual([['eth_chainId'],['eth_getBlockByNumber'],tokenReads]);
+        chain.sent.length=0;
+        expect((await app.request('/1?before=-1',as(owner))).status).toBe(400);expect(chain.sent).toEqual([]);
+    });
+    test('a roster of three guardians costs three requests',async()=>{
+        const chain=node(),reader=createGuardianReader(config,chain.client);await reader.token('1');chain.sent.length=0;
+        expect((await reader.roster(owner)).guardians).toHaveLength(3);
+        expect(chain.sent.map(reads=>reads.length)).toEqual([1,5,12]);
+    });
+    test('a claim batch asks about every waiting outing in one request',async()=>{
+        const s=store(),chain=node(new Set([hash(0),hash(33)]));
+        for(let i=0;i<34;i++)await complete(s,`guardian-outing-${i}`,'1',hash(i));
+        const batch=await createGuardianClaims(config,s.guardians,createGuardianReader(config,chain.client),noHonors,client())(owner,'1');
+        expect(chain.sent.filter(reads=>reads.includes('claimedPayments')).map(reads=>reads.length)).toEqual([34]);
+        expect(batch.claims.map(c=>c.result.paymentTx)).toEqual(Array.from({length:32},(_,i)=>hash(i+1)));
+        expect(s.guardians.unclaimed(collection,'1')).toHaveLength(32);
+    });
+    test('an overloaded guardian API answers 503 at once and never delays the runner',async()=>{
+        const s=store(),chain=node(),stuck=Promise.withResolvers<void>();chain.gate.held=stuck.promise;
+        const app=createGuardianApp({token:bridge,reader:createGuardianReader(config,chain.connect()),ledger:s.guardians});
+        const refused:number[]=[],asked=Array.from({length:GUARDIAN_WAITING+20},async(_,i)=>{
+            const response=await app.request('/1',as(owner));if(response.status===503)refused.push(i);return response;
+        });
+        // The node has answered nothing yet: one request is with it, the line behind it is full, and the rest are already refused.
+        while(refused.length<19)await Bun.sleep(1);
+        expect(await (await asked.at(-1)!).json()).toEqual({error:{code:'guardian_unavailable'}});
+        expect(refused).toHaveLength(19);
+        // The node is well again but still owes the API its first answer; the runner's own line does not wait for it.
+        chain.gate.held=null;
+        expect(await createGuardianReader(config,chain.connect()).inspect('1')).toEqual(snapshot());
+        stuck.resolve();
+        expect((await Promise.all(asked)).filter(response=>response.status===200)).toHaveLength(GUARDIAN_WAITING+1);
+    });
+    test('claims have a line of their own, with the same end',async()=>{
+        const s=store(),chain=node(),stuck=Promise.withResolvers<void>();
+        // The reads before this one leave together, as one request.
+        Object.assign(chain.gate,{held:stuck.promise,only:'eth_getBlockByNumber'});
+        const app=createGuardianApp({token:bridge,reader,ledger:s.guardians,claim:createGuardianClaims(config,s.guardians,reader,noHonors,chain.connect())});
+        const refused:number[]=[],asked=Array.from({length:GUARDIAN_WAITING+20},async(_,i)=>{
+            const response=await app.request('/1/claims',{method:'POST',...as(owner)});if(response.status===503&&chain.gate.held)refused.push(i);return response;
+        });
+        while(refused.length<19)await Bun.sleep(1);
+        expect(refused).toHaveLength(19);
+        chain.gate.held=null;stuck.resolve();await Promise.all(asked);
+    });
+    test('a wrong chain is refused every time, a right one asked once',async()=>{
+        let asked=0,chainId=1;const reader=createGuardianReader(config,client({getChainId:async()=>{asked++;return chainId;},getBlock:async()=>{throw Error('node down');}}));
+        for(let i=0;i<2;i++)await expect(reader.token('1')).rejects.toThrow('guardian_unavailable');
+        chainId=91342;for(let i=0;i<3;i++)await expect(reader.token('1')).rejects.toThrow('node down');
+        expect(asked).toBe(3);
     });
 });
 describe('ranked rows ride the settled-result transaction',()=>{

@@ -10,9 +10,21 @@ import type {OutingStart, OutingView, OutingResult} from '@mapae/arcade/outings'
 import {RANKED_GAMES, type RankedAttempt} from '@mapae/arcade/ranking';
 import {OutingError, type ValidatedPermission} from './validation';
 
-/** `ranked` is fixed when the admission is created, so a round that crosses midnight keeps the day it was drawn for. */
-export type Pending = {game: GameId; seed: number; header: string | null; transaction: Hex | null; ranked?: RankedAttempt};
+/**
+ * `ranked` is fixed when the admission is created, so a round that crosses midnight keeps the day it was drawn for.
+ * `broadcast` is a transaction the seller named for the header without a ticket; `transaction` is a charge the chain proved.
+ * `signedAt` is set with the header, and the age of its leaf is measured from it alone.
+ */
+export type Pending = {game: GameId; seed: number; header: string | null; signedAt?: number; transaction: Hex | null; broadcast?: Hex; ranked?: RankedAttempt};
 export type Job = Omit<OutingView, 'reservedAdmissions'> & {owner: Address; payer: Address; agent: Address; context: Hex; fingerprint: string; contextHash: Hex; stopRequested: boolean; pending: Pending | null; shopMemory?: ShopMemory};
+/** A signed header is out and no charge is proven: the one state in which nobody may assume either answer. */
+export const unresolved = (job: Job): boolean => !!job.pending?.header && !job.pending.transaction;
+/** The live store holds headers saved without `signedAt`: their row was last touched no earlier than the signing, and its next save keeps that time. */
+function read(data: string): Job {
+    const job = JSON.parse(data) as Job;
+    if (job.pending?.header) job.pending.signedAt ??= job.updatedAt;
+    return job;
+}
 export function publicJob(job: Job): OutingView {
     const {id, characterId, guardian, profile, locale, choice, status, admissions, spent, createdAt, updatedAt, expiresAt, error, results} = job;
     const charged = spent + (job.pending?.transaction ? 1 : 0);
@@ -38,8 +50,8 @@ export class OutingStore {
         if (this.db.query("SELECT id FROM arcade_outings WHERE state IN ('queued','running','paused') AND json_extract(data,'$.guardian') IS NULL LIMIT 1").get()) throw new Error('Drain previous mutable-character outings before guardian rollout');
         this.guardians = new GuardianLedger(this.db);
     }
-    get(id: string): Job | null {const row = this.db.query<{data: string}, [string]>('SELECT data FROM arcade_outings WHERE id=?').get(id); return row ? JSON.parse(row.data) as Job : null;}
-    list(owner: Address): Job[] {return this.db.query<{data: string}, [string]>("SELECT data FROM arcade_outings WHERE owner=? AND json_extract(data,'$.guardian') IS NOT NULL ORDER BY CASE WHEN state IN ('queued','running','paused') THEN 0 ELSE 1 END, updated_at DESC, id DESC LIMIT 24").all(owner.toLowerCase()).map(r => JSON.parse(r.data) as Job);}
+    get(id: string): Job | null {const row = this.db.query<{data: string}, [string]>('SELECT data FROM arcade_outings WHERE id=?').get(id); return row ? read(row.data) : null;}
+    list(owner: Address): Job[] {return this.db.query<{data: string}, [string]>("SELECT data FROM arcade_outings WHERE owner=? AND json_extract(data,'$.guardian') IS NOT NULL ORDER BY CASE WHEN state IN ('queued','running','paused') THEN 0 ELSE 1 END, updated_at DESC, id DESC LIMIT 24").all(owner.toLowerCase()).map(r => read(r.data));}
     save(job: Job): void {this.db.query('UPDATE arcade_outings SET updated_at=?, state=?, data=? WHERE id=?').run(job.updatedAt, job.status, JSON.stringify(job), job.id);}
     insert(owner: Address, start: OutingStart, permission: ValidatedPermission, agent: Address, now: number, guardian: GuardianSnapshot): Job {
         return this.db.transaction(() => {
@@ -52,7 +64,7 @@ export class OutingStore {
             // The Korean name is canonical for every stored profile: locale-independent and within the 12-character agent profile bound.
             const profile = {name: guardianName(start.tokenId, 'ko'), color: traits.color, temperament: traits.temperament, goal: start.goal, aptitudes: traits.aptitudes};
             this.expireUnsubmitted(now);
-            const tokenJobs = this.db.query<{data: string}, [string, string]>("SELECT data FROM arcade_outings WHERE lower(json_extract(data, '$.guardian.collection'))=? AND json_extract(data, '$.guardian.tokenId')=? AND state IN ('queued','running','paused')").all(guardian.collection.toLowerCase(), guardian.tokenId).map(row => JSON.parse(row.data) as Job);
+            const tokenJobs = this.db.query<{data: string}, [string, string]>("SELECT data FROM arcade_outings WHERE lower(json_extract(data, '$.guardian.collection'))=? AND json_extract(data, '$.guardian.tokenId')=? AND state IN ('queued','running','paused')").all(guardian.collection.toLowerCase(), guardian.tokenId).map(row => read(row.data));
             // Check every row first: an older recovery row must not hide the current
             // epoch's active operation from a second device.
             if (tokenJobs.some(previous => BigInt(previous.guardian.ownershipEpoch) > BigInt(guardian.ownershipEpoch))) throw new OutingError('owner_changed');
@@ -61,14 +73,16 @@ export class OutingStore {
                 // Transfer never makes the buyer depend on an unavailable old owner.
                 // Retain exact submitted payments with their actor; they may finish once,
                 // but cannot create another admission or acquire the buyer's authority.
+                // A submitted payment keeps its turn: repeated transfers must not postpone it.
                 previous.stopRequested = true;
                 if (!previous.pending?.header && !previous.pending?.transaction) {
-                    previous.status = 'stopped'; previous.context = '0x'; previous.pending = null;
+                    previous.status = 'stopped'; previous.context = '0x'; previous.pending = null; previous.updatedAt = now;
                 }
-                previous.error = 'owner_changed'; previous.updatedAt = now; this.save(previous);
+                previous.error = 'owner_changed'; this.save(previous);
             }
             const active = this.db.query<{n: number}, [string]>("SELECT COUNT(*) n FROM arcade_outings WHERE owner=? AND state IN ('queued','running','paused') AND json_extract(data,'$.stopRequested')=0").get(owner.toLowerCase())!.n;
-            const total = this.db.query<{n: number}, []>("SELECT COUNT(*) n FROM arcade_outings WHERE state IN ('queued','running','paused')").get()!.n;
+            // Stopped plans take no place, and the runner stops an expired one: they buy nothing more and only wait for the payment already sent.
+            const total = this.db.query<{n: number}, []>("SELECT COUNT(*) n FROM arcade_outings WHERE state IN ('queued','running','paused') AND json_extract(data,'$.stopRequested')=0").get()!.n;
             if (active >= 3 || total >= 256) throw new OutingError('busy');
             if (this.db.query('SELECT id FROM arcade_outings WHERE context_hash=?').get(permission.contextHash)) throw new OutingError('conflict');
             const job: Job = {id: start.id, owner, payer: permission.payer, agent, context: start.permissionContext, contextHash: permission.contextHash,
@@ -111,9 +125,11 @@ export class OutingStore {
         return this.db.query<{worker: string}, []>('SELECT worker FROM arcade_outing_lease WHERE id=1').get()?.worker === this.workerId;
     }
     release(): void {this.db.query('DELETE FROM arcade_outing_lease WHERE worker=?').run(this.workerId);}
-    next(): Job | null {
-        const row = this.db.query<{data: string}, []>("SELECT data FROM arcade_outings WHERE state IN ('running','queued') ORDER BY updated_at, id LIMIT 1").get();
-        return row ? JSON.parse(row.data) as Job : null;
+    /** The oldest work. A paused outing with a payment out, proven or not, takes its turn again without its owner once it was last touched by `deadline`. */
+    next(deadline: number): Job | null {
+        const row = this.db.query<{data: string}, [number]>(`SELECT data FROM arcade_outings WHERE state IN ('running','queued') OR (state='paused' AND updated_at<=?
+            AND json_extract(data,'$.pending.header') IS NOT NULL) ORDER BY updated_at, id LIMIT 1`).get(deadline);
+        return row ? read(row.data) : null;
     }
     result(jobId: string, result: OutingResult, now: number): void {
         this.db.transaction(() => {
@@ -121,8 +137,10 @@ export class OutingStore {
             const existing = job.results.find(r => r.id === result.id);
             if (existing) {if (JSON.stringify(existing) !== JSON.stringify(result)) throw new OutingError('conflict'); return;}
             this.guardians.insert(job, result);
-            job.results.push(result); if (result.outcome.shopMemory) job.shopMemory = result.outcome.shopMemory; job.spent = job.results.length; job.pending = null; job.updatedAt = now; job.error = null;
-            job.status = job.stopRequested ? 'stopped' : job.spent >= job.admissions ? 'complete' : 'queued';
+            job.results.push(result); if (result.outcome.shopMemory) job.shopMemory = result.outcome.shopMemory; job.spent = job.results.length; job.pending = null; job.updatedAt = now;
+            // Every admission played is complete, also when the last one settled after a stop or the expiry.
+            job.status = job.spent >= job.admissions ? 'complete' : job.stopRequested ? 'stopped' : 'queued';
+            job.error = job.status === 'stopped' && job.expiresAt <= now ? 'permission_expired' : null;
             if (job.status === 'complete' || job.status === 'stopped') job.context = '0x';
             this.save(job);
         }).immediate();

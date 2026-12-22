@@ -1,6 +1,7 @@
 import {createPublicClient, getAddress, isAddress, TransactionReceiptNotFoundError, type Address, type Hex, type PublicClient} from 'viem';
 import {privateKeyToAccount} from 'viem/accounts';
-import {throttledHttp, reconcileSettlementReceipt} from '@mapae/delegation';
+import {giwaSepolia as viemGiwaSepolia} from 'viem/chains';
+import {throttledHttp, reconcileSettlementReceipt, type ThrottledHttpOptions} from '@mapae/delegation';
 import {giwaSepolia, parseNodeRpcUrl, MOCK_USDC} from '@mapae/shared';
 import {ARCADE_RULESET_VERSION} from '@mapae/arcade';
 import {ARCADE_PAY_TO, ARCADE_REDEEMER, ARCADE_TICKET_AMOUNT} from '@mapae/arcade/tickets';
@@ -35,18 +36,37 @@ export function readGuardianConfig(env: Record<string,string | undefined> = proc
 }
 type Config = NonNullable<ReturnType<typeof readGuardianConfig>>;
 export type GuardianClient = Pick<PublicClient, 'readContract' | 'getBlock' | 'getTransactionReceipt' | 'getChainId'>;
+/**
+ * Requests one line lets wait. At the public endpoint's pace a longer line is not served before the web proxy gives up (20 s), so
+ * the next player gets a 503 at once.
+ */
+export const GUARDIAN_WAITING = 40;
+/**
+ * One serial line of requests to the node, with an end; nothing queued on one client delays another. Contract reads started together
+ * leave as one Multicall3 request, so a guardian, a roster or a page of claimed flags costs one place in the line and not one per read.
+ */
+export const guardianClient = (config: Config, options: ThrottledHttpOptions = {}): GuardianClient => createPublicClient({
+    chain: {...giwaSepolia, contracts: {multicall3: viemGiwaSepolia.contracts.multicall3}},
+    // The largest batch is the 96 claimed flags of one claim request, 36 bytes each.
+    batch: {multicall: {batchSize: 4096}},
+    transport: throttledHttp(config.rpcUrl, {maxWaiting: GUARDIAN_WAITING, ...options}, {timeout: 15_000, retryCount: 1}),
+});
 /** The season's close block for the hall of fame: a binary search over the chain on the guardian RPC, about 25 block reads once per season. */
-export function createCloseBlockReader(config: Config, client: Pick<GuardianClient, 'getBlock'> = createPublicClient({chain: giwaSepolia, transport: throttledHttp(config.rpcUrl, {}, {timeout: 15_000, retryCount: 1})})): CloseBlock {
+export function createCloseBlockReader(config: Config, client: Pick<GuardianClient, 'getBlock'> = guardianClient(config)): CloseBlock {
     return at => findCloseBlock(query => client.getBlock(query), at);
 }
 /** How far behind the wall clock honors are sealed: well past any lag between the chain head and this process. */
 export const HONOR_CLOCK_MARGIN_MS = 10 * 60_000;
-export function createGuardianReader(config: Config, client: GuardianClient = createPublicClient({chain: giwaSepolia, transport: throttledHttp(config.rpcUrl, {}, {timeout: 15_000, retryCount: 1})})): GuardianReader {
+export function createGuardianReader(config: Config, client: GuardianClient = guardianClient(config)): GuardianReader {
     const read = (functionName: string, args: readonly unknown[] = [], blockNumber?: bigint) => client.readContract({
         address: config.collection, abi: guardianAbi, functionName, args, ...(blockNumber === undefined ? {} : {blockNumber}),
     } as Parameters<GuardianClient['readContract']>[0]) as Promise<unknown>;
+    let chainChecked = false;
     async function block() {
-        if (await client.getChainId() !== 91342) throw new OutingError('guardian_unavailable');
+        if (!chainChecked) {
+            if (await client.getChainId() !== 91342) throw new OutingError('guardian_unavailable');
+            chainChecked = true;
+        }
         const b = await client.getBlock({blockTag: 'latest'}); if (b.number === null) throw new OutingError('guardian_unavailable'); return b.number;
     }
     async function token(tokenId: string, at?: bigint): Promise<GuardianToken> {
@@ -78,8 +98,7 @@ export function createGuardianReader(config: Config, client: GuardianClient = cr
             ]);
             const ids = owned as readonly bigint[];
             if (ids.length > 3 || getAddress(signer as Address) !== config.signer.address) throw new OutingError('guardian_unavailable');
-            const guardians: GuardianToken[] = [];
-            for (const id of ids) guardians.push(await token(String(id),n));
+            const guardians = await Promise.all(ids.map(id => token(String(id),n)));
             return {enabled:true,chainId:91342,collection:config.collection,signer:config.signer.address,mintFee:String(fee),minted:Number(minted),
                 pendingTokenId:BigInt(pending as bigint) === 0n ? null : String(pending),guardians};
         },
@@ -107,7 +126,7 @@ export async function safeReceipt(client: GuardianClient, row: StoredResult, saf
  * one entry: the web proxy gives up after 20 s, and the rest simply follow in the next batch.
  */
 export function createGuardianClaims(config: Config, ledger: GuardianLedger, reader: GuardianReader, honors: Pick<GuardianHonorBook, 'honor'>,
-    client: GuardianClient = createPublicClient({chain:giwaSepolia,transport:throttledHttp(config.rpcUrl, {}, {timeout:15_000,retryCount:1})}), budgetMs = 10_000) {
+    client: GuardianClient = guardianClient(config), budgetMs = 10_000) {
     return async (owner: Address, tokenId: string): Promise<GuardianClaimBatch> => {
         const deadline = Date.now() + budgetMs, token = await reader.token(tokenId);
         if (token.owner.toLowerCase() !== owner.toLowerCase()) throw new OutingError('not_found');
@@ -128,9 +147,10 @@ export function createGuardianClaims(config: Config, ledger: GuardianLedger, rea
             honor = {honor: json, signature: await config.signer.signTypedData({domain:guardianResultDomain(config.collection),types:GUARDIAN_HONOR_TYPES,primaryType:'Honor',message:guardianHonorFromJson(json)})};
         }
         const claims: GuardianClaimBatch['claims'] = [], cap = GUARDIAN_CLAIM_BATCH - (honor ? 1 : 0);
-        for (const row of ledger.unclaimed(config.collection, tokenId)) {
+        const rows = ledger.unclaimed(config.collection, tokenId), claimed = await Promise.all(rows.map(row => reader.claimed(row.result.paymentTx)));
+        for (const [i, row] of rows.entries()) {
+            if (claimed[i]) {ledger.markClaimed(row.result.resultId); continue;}
             if (claims.length === cap || (claims.length || honor) && Date.now() >= deadline) break;
-            if (await reader.claimed(row.result.paymentTx)) {ledger.markClaimed(row.result.resultId); continue;}
             // Recheck canonical provenance even when a previous signature exists.
             let evidence: ReceiptEvidence;
             try {evidence = await safeReceipt(client,row,safe);} catch (e) {if (e instanceof OutingError && e.code === 'receipt_unconfirmed') continue; throw e;}

@@ -24,12 +24,12 @@ export function createGuardianApp(options: {
     app.get('/:tokenId',async c=>{
         if(!options.reader || !options.ledger) throw new OutingError('disabled');
         const id=c.req.param('tokenId'); if(!validTokenId(id)) throw new OutingError('invalid_request');
-        const owner=c.get('owner'), token=await options.reader.token(id);
-        if(token.owner.toLowerCase()!==owner.toLowerCase()) throw new OutingError('not_found');
         const cursor=c.req.query('before');
         if (cursor !== undefined && !/^[1-9][0-9]{0,15}$/.test(cursor)) throw new OutingError('invalid_request');
+        const owner=c.get('owner'), token=await options.reader.token(id);
+        if(token.owner.toLowerCase()!==owner.toLowerCase()) throw new OutingError('not_found');
         const rows=options.ledger.list(options.reader.collection,id,cursor);
-        // A claimed payment stays claimed: only rows not yet seen claimed cost an RPC read.
+        // A claimed payment stays claimed: only rows not yet seen claimed are asked about, all in one request.
         const results=await Promise.all(rows.map(async r=>{
             const claimed=r.claimed??await options.reader!.claimed(r.result.paymentTx);
             if(claimed&&!r.claimed) options.ledger!.markClaimed(r.result.resultId);

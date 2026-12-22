@@ -98,7 +98,7 @@ bunx wrangler secret put GIWA_SEPOLIA_RPC_URL --env landing --config wrangler.js
 bunx wrangler secret put GIWA_SEPOLIA_RPC_URL --env app --config wrangler.jsonc
 ```
 
-`GIWA_SEPOLIA_RPC_URL`에는 seller·스폰서가 쓰는 것과 같은 **유료 전용 GIWA RPC** 주소(HTTPS)를 넣는다. 공개 RPC는 Cloudflare 출구 요청을 자주 거절해 이미지 API가 503이 된다(2026-10-12 운영 측정: 실제 토큰 4개 80회 중 54회 실패). 주소에 키가 들어 있을 수 있으므로 반드시 `secret put`으로만 넣고 `VITE_*`나 `wrangler.jsonc` `vars`로 만들지 않는다(`build-guards.ts`가 공개 번들의 비공개 RPC를 막는다). 값이 없으면 공개 RPC로 읽으며 이는 로컬 개발용이다.
+`GIWA_SEPOLIA_RPC_URL`에는 seller·스폰서가 쓰는 것과 같은 **유료 전용 GIWA RPC** 주소(HTTPS)를 넣는다. 공개 RPC는 Cloudflare 출구 요청을 자주 거절해 이미지 API가 503이 된다(2026-10-12 운영 측정: 실제 토큰 4개 80회 중 54회 실패). 주소에 키가 들어 있을 수 있으므로 반드시 `secret put`으로만 넣고 `VITE_*`나 `wrangler.jsonc` `vars`로 만들지 않는다(`build-guards.ts`가 공개 번들의 비공개 RPC를 막는다). 값이 없으면 공개 RPC로 읽으며 이는 로컬 개발용이다. 이미지 API는 캐시에 없을 때만 RPC를 읽고, 그 횟수는 네트워크당 분당 60회, 전체 분당 300회까지다(`wrangler.jsonc`의 `ratelimits` 바인딩이 Cloudflare 지역마다 따로, 대략 센다). 없는 토큰의 404는 30초, 공개 전 그림은 10초 캐시한다. 429는 한 네트워크의 호출이 많다는 뜻이고, 503이 섞이면 RPC 비밀, 전체 한도, 배포한 환경의 `ratelimits` 바인딩을 확인한다.
 
 두 `ARCADE_GUARDIAN_ADDRESS` 프롬프트에는 같은 **공개 NFT 프록시 주소**만 넣는다. 구현 주소를 넣지 않는다. 이 값은 Worker 런타임 binding으로 저장하며 비밀 키가 아니다. 주소를 `VITE_*`로 만들지 않는다. 기존 `ARCADE_RECEIPT_TOKEN`은 seller와 두 Worker가 공유하는 서버 전용 값으로 유지한다.
 
@@ -250,8 +250,8 @@ seller는 체인에서 기록됨을 확인한 결과를 DB에 표시해 두고 �
 오늘 순위와 시즌 점수를 X에 올릴 수 있게 1200×630 PNG 카드와 og 메타가 담긴 공유 페이지를 만든다. 계약·seller 저장소는 바뀌지 않는다: seller는 `/arcade/ranking/card/:game/:day/:tokenId`와 `/arcade/ranking/card/season/:tokenId`로 기존 순위표의 사실(JSON)을 주고, 같은 경로 뒤에 `/png`를 붙이면 `packages/arcade/src/share-card/`의 렌더러로 카드를 직접 그려 준다(외부 폰트·브라우저·이미지 서비스 없음). 웹 Worker는 `apps/web/src/arcade/share/`에서 페이지용 JSON을 검증해 그리고, 카드 PNG는 seller에서 받아 검증·캐시만 한다 — 그리기를 Worker에 두면 캐시 미스 한 번에 ~90ms CPU가 들어 Workers Free(요청당 10ms)에 맞지 않기 때문이다.
 
 - **경로.** 카드 `/api/arcade/share/g/:tokenId/:game/:day/card.png`·`/api/arcade/share/s/:tokenId/card.png`, 페이지 `/share/g/:tokenId/:game/:day`·`/share/s/:tokenId`(앞에 `/ko` 붙이면 한국어). 날짜는 오늘부터 365일 전까지, 그 밖의 날짜·쿼리 문자열·잘못된 형식은 404. 웹 버튼은 `https://x.com/intent/post?text=…&url=<페이지>`와 `카드 저장`(download) 두 가지이며 추적 매개변수는 붙이지 않는다.
-- **캐시.** 지난 날 카드와 봉인된 시즌 카드는 가장자리 1시간, 오늘 카드와 열린 시즌 카드는 60초이고, 브라우저에는 페이지와 카드 모두 60초다. 캐시 적중 응답은 존의 Browser Cache TTL(4시간)을 달고 돌아오므로 Worker가 브라우저 수명을 다시 붙인다(`apps/web/src/lib/edge-cache.ts`)(seller가 PNG에 `Cache-Control: public, max-age=3600|60`과 `"card-…"` ETag를 실어 보내고, Worker는 그 둘과 PNG 서명·1200×630 헤더를 확인한 뒤 자기 헤더로 다시 만들어 저장한다 — 그 밖의 응답은 503). 캐시 키에 `CARD_REVISION`이 들어가므로 카드 디자인을 바꿀 때는 `packages/arcade/src/share-card/contract.ts`의 `CARD_REVISION`을 올린다(X는 카드 이미지를 자체 캐시하므로 이미 올린 글의 미리 보기는 바뀌지 않는다). seller가 꺼져 있거나 응답이 검증에 걸리면 503 + `Retry-After: 5`(no-store), seller 404(그날 기록 없음)와 시즌 보드가 아직 없을 때의 시즌 카드(seller 400)는 30초 캐시되는 404. 발행 상한을 넘는 토큰 번호와 1년 밖의 날짜는 seller를 부르지 않고 404.
-- **CPU 예산.** Worker는 프록시만 한다(요청당 ~1ms, Workers Free 유지). seller가 캐시 미스마다 레이어 합성·인코드로 약 90ms의 동기 CPU를 쓰며 그동안 이벤트 루프를 잡는다 — 상한은 Worker의 캐시(라이브 카드 60초·확정 카드 1시간)와 IP 예산이고, 이 경로는 Worker만 부른다(bearer).
+- **캐시.** 지난 날 카드와 봉인된 시즌 카드는 가장자리 1시간, 오늘 카드와 열린 시즌 카드는 60초이고, 브라우저에는 페이지와 카드 모두 60초다. 캐시 적중 응답은 존의 Browser Cache TTL(4시간)을 달고 돌아오므로 Worker가 브라우저 수명을 다시 붙인다(`apps/web/src/lib/edge-cache.ts`)(seller가 PNG에 `Cache-Control: public, max-age=3600|60`과 `"card-…"` ETag를 실어 보내고, Worker는 그 둘과 PNG 서명·1200×630 헤더를 확인한 뒤 자기 헤더로 다시 만들어 저장한다 — 그 밖의 응답은 503). 캐시 키에 `CARD_REVISION`이 들어가므로 카드 디자인을 바꿀 때는 `packages/arcade/src/share-card/contract.ts`의 `CARD_REVISION`을 올린다(X는 카드 이미지를 자체 캐시하므로 이미 올린 글의 미리 보기는 바뀌지 않는다). seller가 꺼져 있거나 응답이 검증에 걸리면 503 + `Retry-After: 5`(no-store)다. seller가 `Retry-After`를 1~300초로 보내면 그 값을, 전체 분당 한도가 끝났으면 60초를 쓴다. 네트워크 한도가 끝난 요청은 `Retry-After: 60`인 429다. seller 404(그날 기록 없음)와 시즌 보드가 아직 없을 때의 시즌 카드(seller 400)는 가장자리와 브라우저에 각각 30초 캐시되는 404. 발행 상한을 넘는 토큰 번호와 1년 밖의 날짜는 seller를 부르지 않고 404.
+- **CPU 예산.** Worker는 프록시만 한다(요청당 ~1ms, Workers Free 유지). seller가 새 카드마다 레이어 합성·인코드로 약 90ms의 동기 CPU를 쓰며 그동안 이벤트 루프를 잡는다. 상한은 seller에 있다: 같은 카드는 한 번만 그리고 최근 32장을 메모리에 두며, 새 카드는 10초에 20장까지 그리고 넘으면 `Retry-After`와 함께 503이다. Worker의 캐시(라이브 카드 60초·확정 카드 1시간)와 카드 PNG 한도(캐시에 없는 요청 기준 네트워크당 분당 20회, 전체 120회. Cloudflare 지역마다 따로, 대략 센다)는 seller에 닿는 양을 줄인다. 이 경로는 Worker만 부른다(bearer).
 - **레이어 PNG.** seller는 `ARCADE_ART_DIR`(기본 `apps/web/public/arcade`, 저장소 기준)에서 `share/*.png` 36장(옷장·부적 WebP를 `apps/web/scripts/share-layers.sh`로 320px PNG로 바꾼 것, 약 4.9MB)과 `wardrobe/fit.json`을 첫 카드 때 한 번 읽어 메모리에 올린다(디코드 뒤 약 15MB). **mini에는 에셋 저장소의 `arcade/` 복사본이 그 경로에 있어야 한다**(`apps/web/public/arcade/`는 git 밖; CI도 같은 자리에 복사한다. Worker는 그 36장을 쓰지 않으므로 `apps/web/public/.assetsignore`가 `arcade/share/`를 배포에서 뺀다). 없으면 PNG 경로가 503이라 Worker 카드도 503이고, 파일을 넣으면 재시작 없이 다음 카드부터 읽는다. 테스트는 파일이 있을 때만 실제 레이어를 쓴다.
 - **배포 순서.** mini `git pull` → `bun install --frozen-lockfile` → 에셋 복사본 확인 → seller 재시작 → `deploy:landing`(`/share/*` 페이지는 랜딩 Worker가 받는다) → `deploy:app`. 재시작 전의 옛 seller는 `/card/…/png`에 404를 답하므로 새 Worker가 먼저 올라가면 카드가 30초짜리 404로 캐시된다 — seller를 먼저 올린다. 두 Worker 모두 `ARCADE_RECEIPT_TOKEN`이 있어야 seller를 읽는다. WAF나 봇 차단 규칙이 있다면 `Twitterbot`·`facebookexternalhit`·카카오 미리 보기 크롤러가 `/share/*`와 `/api/arcade/share/*`를 읽을 수 있어야 미리 보기가 뜬다.
 - **다음 단계.** 카드 글자는 영문 대문자 픽셀 폰트뿐이다. 한글 전령 이름을 카드에 올리려면 한글 글리프 아틀라스를 레이어처럼 에셋 저장소에 넣는 작업(3b)이 따로 필요하다.
@@ -261,7 +261,7 @@ seller는 체인에서 기록됨을 확인한 결과를 DB에 표시해 두고 �
 전령은 태어난 띠(seed의 첫 특성)대로 열두 팀 중 하나에 속하고, 같은 띠 전령의 점수를 더해 팀끼리 겨룬다. 계약·seller 저장소·테이블은 바뀌지 않는다: seller가 읽을 때마다 `arcade_guardian_ranked`를 한 번 훑어(`SEASON_TOTALS`, 시즌 보드와 같은 질의) `guardian_seed`로 띠를 유도해 묶는다(RPC 없음, seed→띠는 `packages/arcade/src/guardians.ts`의 `guardianZodiac`).
 
 - **계산 규칙.** 팀 점수 = 팀원 점수의 합. `week`는 이번 주 월–일 창의 일별 순위 점수만 더하고(출석 보너스 없음, 시즌과 무관하게 연중), `s<id>`는 시즌 보드의 점수(보너스 포함)를 그대로 묶는다. 순위는 합계로, 동점은 순위를 공유하고 띠 순서(쥐→돼지)로 보여 준다. 팀원은 그 창에 랭크 도전 기록이 한 번이라도 있는 전령이고, `top`은 그 팀에서 점수가 가장 높은 전령(동점이면 낮은 token). 12행이 항상 오고 0명 팀은 `members 0 · top null · points 0`. `/guardians/:ids`의 `weekPoints`는 같은 주간 합에서 내 전령의 몫이다.
-- **경로.** seller `GET /arcade/ranking/board/team/<week | s<id>>`(bearer, 페이지 없음, 시즌 전·다른 id는 400, reader 없음 503). 웹 프록시 `/api/arcade/ranking/board/team/<period>`는 보드와 같은 30초 가장자리 캐시·IP 예산이며 사본을 엄격히 검증한다(12띠 각 한 번, 합계 내림차순·순위 공유, `members ≤ points ≤ members×상한`, `top`의 seed가 그 띠, `Σmembers = entrants`). 검증에 걸리면 503.
+- **경로.** seller `GET /arcade/ranking/board/team/<week | s<id>>`(bearer, 페이지 없음, 시즌 전·다른 id는 400, reader 없음 503). 웹 프록시 `/api/arcade/ranking/board/team/<period>`는 보드와 같은 30초 가장자리 캐시와 한도(캐시에 없는 요청 기준 네트워크당 분당 120회, 전체 600회, Cloudflare 지역마다 따로, 대략 센다)이며 사본을 엄격히 검증한다(12띠 각 한 번, 합계 내림차순·순위 공유, `members ≤ points ≤ members×상한`, `top`의 seed가 그 띠, `Σmembers = entrants`). 검증에 걸리면 503.
 - **웹.** 랭킹 `#team` 탭(이번 주 | 시즌 N 토글, 시즌이 진행·종료면 시즌이 기본), "우리 팀" 표식과 내 기여 비율, 로비 도크의 "우리 호랑이팀 3위 · 1위까지 120점" 줄(시즌이 열려 있고 참가자가 있을 때만).
 - **배포 순서.** **seller 재시작이 먼저**, 그다음 `deploy:app`. 새 웹이 옛 seller를 읽는 동안은 `/guardians/:ids` 사본에 `weekPoints`가 없어 프록시가 503을 내므로 "내 전령의 자리"·도크의 순위 줄이 잠시 비고, 띠 팀전 탭도 503 안내를 띄운다. 공개 보드(`/board/...`)와 시즌 상태는 영향이 없다. 반대 순서(seller만 새것)는 옛 웹이 `weekPoints`를 무시하므로 안전하다.
 - **다음 단계.** 1위 팀 전령의 우승 팀 표식은 시즌 봉인 뒤 전당의 `teams`에서 유도해 웹이 그린다(아래). 표식을 NFT 특성으로 남기는 일은 계약 업그레이드 때로 미룬다. 팀 순위 ▲▼ 변동도 이번에는 넣지 않았다.
@@ -1069,3 +1069,24 @@ Foundry 78개와 타입·문서·보안·빌드 게이트를 통과했다. 앱 �
 시즌 날짜는 미정으로 유지했다. 새 계약 배포·에셋 갱신·지갑 서명·실제 결제·지급은
 실행하지 않았다. 비공개 복구본과 증거는
 `~/.mapae/backups/ranking-health-release-20261102-171604`에 보관했다.
+
+## 멈춘 외출의 자동 재확인 — 2026-12-22 코드, 미배포
+
+위 2026-11-02 기록의 `paused/payment_unresolved` 12건은 그때 코드로는 재시작해도 자동으로
+실행되지 않았다. 이 코드부터는 다르다. 서명한 지 6분이 지난 헤더는 더 정산될 수 없으므로
+판매자가 스스로 6분마다 결과를 다시 묻는다. 남아 있는 오래된 기록도 첫 재시작 직후부터
+한 건씩 확인한다. 새 서명이나 새 결제는 만들지 않는다.
+
+| 답 | 처리 |
+| --- | --- |
+| 티켓 또는 온체인에서 확인된 결제 | 게임 한 판을 진행하고 기록한다. 규칙 판이 바뀐 외출은 결제만 확정하고 `ruleset_changed`로 멈추며, 중지했거나 만료됐으면 정지한다 |
+| 청구되지 않음 | 헤더를 지운다. 중지했거나 권한이 만료된 외출은 끝낸다 |
+| 429·503·응답 없음 | 계속 기다린다 |
+| 그 밖의 답이고 거래 해시도 없음 | 서명 뒤 24시간이 지났고 중지·만료된 외출이면 `payment_unresolved`로 끝낸다. 헤더는 추적용으로 행에 남긴다 |
+
+재시작 순서:
+
+1. seller 저장소를 온라인 백업하고 `paused/payment_unresolved` 행의 id와 헤더를 따로 보관한다.
+2. facilitator를 먼저 새 코드로 재시작하고 `/health`가 준비됨인지 확인한다. seller가 먼저 뜨면
+   facilitator의 일시 오류가 24시간이 지난 기록의 마지막 답이 될 수 있다.
+3. seller를 재시작하고 몇 분 뒤 그 행들의 상태를 보관한 목록과 대조한다.

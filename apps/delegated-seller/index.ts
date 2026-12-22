@@ -162,11 +162,12 @@ app.route("/marketplace", createMarketplaceApp({token: MARKETPLACE_SERVICE_TOKEN
 
 const outingsConfig = readOutingConfig();
 const guardianConfig = readGuardianConfig();
+// Players' requests queue here. The runner checks a guardian's owner before each paid round over a line of its own, and claims have one too.
 const guardianReader = guardianConfig ? createGuardianReader(guardianConfig) : undefined;
 const outingStore = outingsConfig ? new OutingStore(STORE_PATH) : undefined;
-const outingRunner = outingsConfig && outingStore && guardianReader
-    ? new OutingRunner(outingStore, outingsConfig.account.address, createOutingPayment(outingsConfig, request => app.fetch(request)), guardianReader) : undefined;
-app.route("/arcade/outing", createOutingApp({token: ARCADE_RECEIPT_TOKEN, store: outingStore, runner: outingRunner}));
+const outingRunner = outingsConfig && outingStore && guardianConfig
+    ? new OutingRunner(outingStore, outingsConfig.account.address, createOutingPayment(outingsConfig, request => app.fetch(request)), createGuardianReader(guardianConfig)) : undefined;
+app.route("/arcade/outing", createOutingApp({token: ARCADE_RECEIPT_TOKEN, store: outingStore, runner: outingRunner, guardians: guardianReader}));
 const guardianHonors = outingStore && guardianReader ? new GuardianHonorBook(outingStore.db, guardianReader.collection) : undefined;
 app.route("/arcade/guardians", createGuardianApp({token: ARCADE_RECEIPT_TOKEN, reader: guardianReader, ledger: outingStore?.guardians, honors: guardianHonors,
     claim: guardianConfig && guardianReader && outingStore && guardianHonors ? createGuardianClaims(guardianConfig, outingStore.guardians, guardianReader, guardianHonors) : undefined}));
