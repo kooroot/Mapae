@@ -15,7 +15,7 @@ import {
 } from "@mapae/shared";
 import {MARKETPLACE_FACILITATOR_URL} from "@mapae/shared/marketplace";
 import {decodeDelegations} from "@metamask/smart-accounts-kit/utils";
-import {encodeAbiParameters, encodeEventTopics, erc20Abi, toHex} from "viem";
+import {encodeAbiParameters, encodeEventTopics, erc20Abi, parseEventLogs, toHex} from "viem";
 import {generatePrivateKey, privateKeyToAccount} from "viem/accounts";
 import {profileRepository} from "../../arcade/profile/repository";
 import {deployment} from "../../lib/chain-client";
@@ -240,6 +240,84 @@ test("after an uncertain handoff no other step is submitted, including after an 
     expect(s.stats.signed).toBe(1);
     expect((await s.read()).steps[0]?.reason).toBe("expired");
     expect((await s.read()).state).toBe("done");
+});
+
+/** The seller delivered, but the settlement cannot be proven yet: its receipt is not on this
+ * node, or the seller named no transaction. `find` lets the next scan see the redemption. */
+async function unproven(state: ReturnType<typeof marketTestDb>, missing: "receipt" | "hash") {
+    const s = await scenario(state, "ok", undefined, ["서울"]);
+    const {chain, service} = s.rt;
+    const {getTransactionReceipt} = chain;
+    if (missing === "receipt")
+        chain.getTransactionReceipt = async () => {
+            throw new Error("receipt not found");
+        };
+    else {
+        const {fetcher} = service;
+        service.fetcher = async (target, init) => {
+            const response = await fetcher(target, init);
+            return response.headers.has(PAYMENT_RESPONSE_HEADER) ? Response.json(await response.json()) : response;
+        };
+    }
+    await tick(s.rt);
+    return {
+        ...s,
+        find: async () => {
+            chain.getTransactionReceipt = getTransactionReceipt;
+            const {logs, transactionHash} = await getTransactionReceipt({hash: toHex(1, {size: 32})});
+            const events = parseEventLogs({abi: [REDEEMED_DELEGATION_EVENT], logs}).map((log) => ({...log, transactionHash}));
+            chain.getLogs = (async () => events) as unknown as typeof chain.getLogs;
+        },
+    };
+}
+
+test("content delivered before its settlement can be proven is kept and opens once the payment is found", async () => {
+    for (const missing of ["receipt", "hash"] as const) {
+        using state = marketTestDb();
+        const s = await unproven(state, missing);
+        // Not proven, so not shown: the step is still in doubt and holds later work.
+        expect((await s.read()).steps[0], missing).toMatchObject({state: "sent", available: false});
+        expect(await s.output(0)).toBeNull();
+        expect(JSON.stringify(state.sqlite.query("SELECT result FROM market_steps").all())).not.toContain("report");
+
+        await s.find();
+        s.stats.time += 120_000;
+        await tick(s.rt);
+        expect((await s.read()).steps[0], missing).toMatchObject({state: "paid", reason: null, available: true});
+        // The run ended without its summary, and the result says so rather than leaving it out.
+        expect(await s.output(0)).toEqual({text: '{"report":"서울 report"}', truncated: false, analysisUnavailable: true});
+        expect(s.stats.signed).toBe(1);
+        expect((await s.read()).state).toBe("done");
+    }
+});
+
+test("a scan that proves the payment while its slow seller is still answering does not cost the content", async () => {
+    using state = marketTestDb();
+    const s = await scenario(state, "ok", undefined, ["서울"]);
+    const {chain} = s.rt;
+    const {getTransactionReceipt} = chain;
+    chain.getTransactionReceipt = async (args) => {
+        chain.getTransactionReceipt = getTransactionReceipt;
+        const {logs, transactionHash} = await getTransactionReceipt(args);
+        const events = parseEventLogs({abi: [REDEEMED_DELEGATION_EVENT], logs}).map((log) => ({...log, transactionHash}));
+        chain.getLogs = (async () => events) as unknown as typeof chain.getLogs;
+        s.stats.time += 95_000;
+        await tick(s.rt);
+        expect((await s.read()).steps[0]).toMatchObject({state: "paid", reason: "delivery"});
+        return getTransactionReceipt(args);
+    };
+    await tick(s.rt);
+    expect((await s.read()).steps[0]).toMatchObject({state: "paid", reason: null, available: true});
+    expect((await s.output(0))?.text).toContain("서울 report");
+});
+
+test("content whose payment never settled is dropped with the step", async () => {
+    using state = marketTestDb();
+    const s = await unproven(state, "receipt");
+    s.stats.time += WINDOW + 90_000;
+    await tick(s.rt);
+    expect((await s.read()).steps[0]).toMatchObject({state: "failed", reason: "expired", available: false});
+    expect(state.sqlite.query("SELECT result FROM market_steps").all()).toEqual([{result: null}]);
 });
 
 test("changed prices, revoked permissions and a balance drop before the next leg prevent further payments", async () => {

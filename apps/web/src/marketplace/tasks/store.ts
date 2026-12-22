@@ -81,7 +81,7 @@ export async function taskPage(db: MarketDb, vault: Vault, owner: string, page: 
     const steps = (
         await db
             .prepare(
-                `SELECT task,pos,agent,price,due,state,reason,started,tx,(result IS NOT NULL) AS available
+                `SELECT task,pos,agent,price,due,state,reason,started,tx,(state = 'paid' AND result IS NOT NULL) AS available
         FROM market_steps WHERE task IN (${list.map(() => "?").join(",")}) ORDER BY pos`,
             )
             .bind(...list.map((r) => r.id))

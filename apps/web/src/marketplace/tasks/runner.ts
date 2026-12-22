@@ -41,20 +41,38 @@ export async function listed(service: Service, plan: Plan) {
     return true;
 }
 
+const sealResult = (rt: Runtime, task: TaskRow, step: StepRow, result: Result) =>
+    rt.vault.seal(tag(task.owner, task.id) + "|result|" + step.pos, result);
+
+/** Without a result of its own, a settlement found later keeps the one `keep` stored. */
 async function settle(rt: Runtime, task: TaskRow, step: StepRow, receipt: TransactionReceipt, result?: Result) {
     const proof = {leaf: step.leaf, payer: task.payer, pay_to: step.pay_to, price: step.price};
     if (!matchSale(proof, receipt)) return false;
-    const sealed = result ? await rt.vault.seal(tag(task.owner, task.id) + "|result|" + step.pos, result) : null;
+    const sealed = result ? await sealResult(rt, task, step, result) : null;
     const changed = await rt.db
         .prepare(
-            `UPDATE market_steps SET state = 'paid', tx = ?, result = ?, reason = ?
-        WHERE task = ? AND pos = ? AND state = 'sent' AND leaf = ? RETURNING pos`,
+            `UPDATE market_steps SET state = 'paid', tx = ?1, result = coalesce(?2, result),
+            reason = CASE WHEN coalesce(?2, result) IS NULL THEN 'delivery' END
+        WHERE task = ?3 AND pos = ?4 AND state = 'sent' AND leaf = ?5 RETURNING pos`,
         )
-        .bind(receipt.transactionHash, sealed, result ? null : "delivery", task.id, step.pos, step.leaf)
+        .bind(receipt.transactionHash, sealed, task.id, step.pos, step.leaf)
         .first();
     if (!changed) return false;
     await confirmSale(rt.db, receipt, rt.now()).catch(() => {});
     return true;
+}
+
+/** Only the call that paid ever holds what the seller delivered. When it cannot prove the
+ * settlement, the content waits on the sent step: `recover` opens it or drops it with the step.
+ * A slow seller can answer after `recover` has already found the payment and called it lost. */
+async function keep(rt: Runtime, task: TaskRow, step: StepRow, result: Result) {
+    await rt.db
+        .prepare(
+            `UPDATE market_steps SET result = ?, reason = NULL
+        WHERE task = ? AND pos = ? AND state IN ('sent','paid') AND result IS NULL AND leaf = ?`,
+        )
+        .bind(await sealResult(rt, task, step, result), task.id, step.pos, step.leaf)
+        .run();
 }
 
 /** Permit removal and reservation commit before the signed leg is sent. Any failure
@@ -93,15 +111,20 @@ async function pay(rt: Runtime, plan: Plan, task: TaskRow, step: StepRow) {
         }
         return relay(rt.service, listing, signature, values, "task");
     }) as typeof fetch);
-    if (!sent || !result.transaction) return false;
-    const receipt = await rt.chain.getTransactionReceipt({hash: result.transaction});
-    if (receipt.transactionHash !== result.transaction) return false;
+    if (!sent) return false;
     let output: Result | undefined;
     if (result.ok) {
         const text = typeof result.resource === "string" ? result.resource : JSON.stringify(result.resource);
         if (text) output = {text: text.slice(0, RESOURCE_BYTES), truncated: !!result.truncated || text.length > RESOURCE_BYTES};
     }
-    return settle(rt, task, step, receipt, output);
+    // A receipt this node does not have yet is an answer about the node, not about the payment.
+    const receipt = result.transaction && (await rt.chain.getTransactionReceipt({hash: result.transaction}).catch(() => null));
+    if (receipt && receipt.transactionHash === result.transaction && (await settle(rt, task, step, receipt, output).catch(() => false)))
+        return true;
+    // The slot stops here, so the summary it was bought for never runs.
+    const unanalyzed = plan.action !== "collect" && listing.external;
+    if (output) await keep(rt, task, step, unanalyzed ? {...output, analysisUnavailable: true} : output);
+    return false;
 }
 
 async function analyze(rt: Runtime, task: TaskRow, plan: Plan, first: number) {
@@ -256,7 +279,7 @@ export async function recover(rt: Runtime, step: StepRow) {
         if (!(await settle(rt, task, step, receipt))) return;
     } else if (Number(end.timestamp) * 1000 > step.expires + MINUTE) {
         await db
-            .prepare("UPDATE market_steps SET state = 'failed', reason = 'expired' WHERE task = ? AND pos = ? AND state = 'sent'")
+            .prepare("UPDATE market_steps SET state = 'failed', reason = 'expired', result = NULL WHERE task = ? AND pos = ? AND state = 'sent'")
             .bind(step.task, step.pos)
             .run();
     } else {
