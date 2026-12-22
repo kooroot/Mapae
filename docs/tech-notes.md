@@ -174,8 +174,9 @@ id가 이미 정산돼 있으면 `409 payment_identifier_settled`이고, 이쪽�
 
 호스팅 상점에서 표가 둘인 것도 질문이 둘이기 때문이다: `orders`는 "무엇이 팔렸는가"에 돈이
 옮겨진 뒤에 답하고, `payment_identifiers`는 "이것이 같은 결제인가"에 첫 시도부터 답한다.
-결제 전 식별자를 먼저 기록하고 미청구가 확정된 행만 해제한다. 미확정 5,000건에
-도달하면 새 식별자만 거절한다. 기존 결제의 첫 식별자는 시간이 지나도 유지하고
+결제 전 식별자를 먼저 기록하고 미청구가 확정된 행만 해제한다. 최근 10분 안에 묶인
+미확정이 5,000건이면 새 식별자만 거절한다. 더 오래된 미확정 건은 행을 남기되 이 수에
+들지 않는다. 기존 결제의 첫 식별자는 시간이 지나도 유지하고
 원장과 영수증을 대조한다. 스키마 7과 다른 운영 파일에서는 기동을 중단한다.
 원본과 WAL·SHM을 보존하고 별도 경로에서 백업 복원과 주문·티켓·정산 대사를
 검증한 뒤 일치하는 버전으로 재개한다. 재시드는 폐기 가능한 개발 DB에 한정한다.
@@ -433,7 +434,7 @@ Worker는 402 요청과 서명 제출 직전에 각각 등록 상태를 다시 �
 
 **[개발자 도구](https://marketplace.mapae.io/ko#developers).** 매니페스트와 서명 없는 402 제안을 검사하고
 Python과 JavaScript로 조회 및 결제 링크 생성을 시험한다. [셀러 가이드](seller-guide.md)에 동적 쿼리와 예제가 있다.
-판매 분석은 마켓을 거쳐 제출된 요청의 응답과 체인 정산을 구분하며, 기간별 재구매 지불 계정 수도 제공한다.
+판매 분석은 마켓을 거친 요청 중 응답을 받았거나 정산이 확인된 것만 세고 둘을 구분해 보여 주며, 기간별 재구매 지불 계정 수도 제공한다.
 
 [판매자 센터](https://marketplace.mapae.io/ko#sell)에서 가게를 등록하는 방법은 두 가지다.
 **호스팅 상점**은 지갑으로 로그인한 판매자가 가게(slug·이름·수취 주소)와 상품(이름·설명·
@@ -652,7 +653,10 @@ decode가 뒤에 덧붙은 바이트를 통과시키기 때문이다.
 
 서명은 의도적으로 오프라인에서 검증하지 않는다. 계정이 `HybridDeleGator`라
 ERC-1271로 검증되므로 오프라인 `ecrecover`는 계정과 조용히 어긋날 수 있다.
-서명의 권위는 브로드캐스트 전 시뮬레이션에서 EntryPoint가 돌려주는 `AA24`다.
+핀 모드에서 서명의 권위는 브로드캐스트 전 시뮬레이션에서 EntryPoint가 돌려주는
+`AA24`다. 스폰서드 모드에서는 계정 자신의 ERC-1271이며, 예치금이 이미 있는
+계정을 포함해 모든 제출에서 브로드캐스트 전에 묻는다. 이 모드의 릴레이어 가스는
+영구 저장되는 일일 예산으로 묶이고, `handleOps`의 가스 한도는 서명된 한도에서 계산한다.
 
 `judgeSubmissionReadiness`는 체인 상태에서 판정 가능한 거절 사유를 구분해
 반환한다 — `prefund_short`(payer는 설계상 ETH 0이라 예치금이 유일한 재원이며,
@@ -738,9 +742,9 @@ fork에서 owner를 impersonate해 `pause()`를 실행하면 `/health`가 `ok=fa
 `frameworkError=framework_paused`, `frameworkPaused=true`를 보고하고, 결제는
 판정이 아니라 준비 안 됨(`/verify` 503 `facilitator_not_ready`)으로 돌려보내져
 에이전트가 `SELLER_UNAVAILABLE`(자금 불변, 나중에 재시도)을 받는 것까지 수트가
-확인한다. 같은 답이 `/settle`에도 있다: 브로드캐스트 전 단계(시뮬레이션·가스
-견적·수수료 조회)에서 RPC가 끊기면 거절이 아니라 200 `facilitator_not_ready`로
-답하고 원장 행을 남기지 않는다 — 판정도, 청구도 없었기 때문이다. 브로드캐스트
+확인한다. 같은 답이 `/settle`에도 있다: 브로드캐스트 전 단계(nonce·시뮬레이션·
+가스 견적·수수료 조회·서명)에서 RPC가 끊기거나 노드가 자기 오류로 답하면 거절이 아니라
+200 `facilitator_not_ready`로 답하고 원장 행을 남기지 않는다 — 판정도, 청구도 없었기 때문이다. 브로드캐스트
 뒤의 실패는 해시를 실은 `settlement_pending`이다.
 
 ### 재현
@@ -838,9 +842,9 @@ root permission 아티팩트를 요구하므로, 배포된 계정을 소유한 �
 | `settlement_reverted` / `vendor_not_credited` | 거절이 아니라 채굴된 terminal 결과 — `describeFailure`가 아니라 영수증을 읽은 저널이 내고, 가스는 이미 썼다 |
 
 `delegation_rejected`는 거절 판정 중 §9 밖의 유일한 낱말이고, 그래서 정의가 좁다:
-facilitator가 라이브 상태로 위임을 검사했고 체인이 redeem을 거부했다 — 디코드된 시뮬레이션
-revert(노드가 `-32000`으로 보고해 viem에 revert 데이터가 없는 `ExecutionRevertedError`까지),
-또는 `MAX_REDEMPTION_GAS`를 넘는 가스. "viem 오류면 전부"가 아니다: 우리 인코딩 실수 같은
+facilitator가 라이브 상태로 위임을 검사했고 redeem이 되지 않거나 판매자에게 돈을 보내지
+않는다 — 시뮬레이션 revert, 시뮬레이션이나 가스 견적이 `MAX_REDEMPTION_GAS`에 들지 않음,
+또는 성공하지만 판매자 앞 정확한 금액의 `Transfer`가 없음. "viem 오류면 전부"가 아니다: 우리 인코딩 실수 같은
 다른 viem 오류는 `unexpected_*_error`다 — facilitator는 체인이 본 적 없는 위임을 거절됐다고
 말하지 않는다. 구매자를 재서명으로 보내는 마지막 판단은 판매자 사다리의 몫이고, 그쪽의
 `decideVerification`은 `/verify`의 `invalidReason`을 세 갈래로 읽는다: `rate_limited`와
@@ -871,7 +875,7 @@ facilitator를 직접 부르는 쪽이 낱말 하나를 받았을 때 무엇을 
 | `delegation_rejected` | 아니오 | 체인이 이 위임을 시뮬레이션에서 받아들이지 않았다. 이유는 답에 실리지 않는다 — 한도·총액 소진, leaf나 권한의 만료, 회수, 지불 계정의 토큰 잔액 부족, 다른 redeemer나 수취인을 가리키는 leaf, facilitator의 가스 상한 초과가 모두 이 낱말이다. 해당하는 것을 고친 뒤 새 leaf로 낸다(한도가 원인이면 주기가 돌아오거나 권한을 다시 서명한 뒤) |
 | `invalid_transaction_state` | 앞선 정산의 결과를 따른다 | 이 leaf의 정산은 이미 온체인에서 실패로 끝났고 같은 leaf로는 다시 낼 수 없다. 같은 본문으로 `/settle`을 불러 앞선 결과를 받는다 — `settlement_reverted`면 새 leaf로 내고, `vendor_not_credited`면 다시 내지 않는다 |
 | `rate_limited` · `facilitator_not_ready` | 아니오 | 판정이 내려지지 않았고 아무것도 브로드캐스트되지 않았다. 같은 결제를 그대로 다시 보낸다 — `facilitator_not_ready`는 잠시 뒤, `rate_limited`는 주소당 한 시간 창이 지난 뒤 |
-| `budget_exhausted` · `payer_budget_exhausted` | 아니오 | 릴레이어의 그날 가스 예산에 이 결제가 들어갈 자리가 없다 — `budget_exhausted`는 하루 전체, `payer_budget_exhausted`는 이 지불자의 몫이다(다른 지불자는 영향이 없다). 예산은 UTC 날짜가 바뀌면 새로 열리고, 진행 중인 정산이 예약보다 적게 끝나면 그 전에도 자리가 난다 |
+| `budget_exhausted` · `payer_budget_exhausted` | 아니오 | 릴레이어의 그날 가스 예산에 이 결제가 들어갈 자리가 없다 — `budget_exhausted`는 하루 전체 또는 공용 몫(목록 밖 판매자의 결제와 터널로 들어온 결제가 함께 쓰는 몫), `payer_budget_exhausted`는 이 지불자의 몫 또는 요청을 보낸 IP의 몫이다(다른 IP의 다른 지불자는 영향이 없다). 예산은 UTC 날짜가 바뀌면 새로 열리고, 진행 중인 정산이 예약보다 적게 끝나면 그 전에도 자리가 난다 |
 | `unexpected_verify_error` | 아니오 | facilitator 쪽 결함이다. 같은 결제를 그대로 다시 보낸다. 그 사이 leaf가 만료되면 새로 서명한다 |
 | `unexpected_settle_error` | 이 facilitator에서는 아니오 | 브로드캐스트 전에 난 facilitator 쪽 결함이다. 같은 결제를 그대로 다시 보낸다. 그 사이 leaf가 만료되면(`delegation_rejected`) 새 leaf를 서명해도 안전하다 — 이 facilitator는 앞선 leaf로 아무것도 보내지 않았다 |
 | `settlement_pending` | 모른다 — 청구됐을 수 있다 | `transaction`의 해시를 탐색기에서 확인하거나, 같은 본문으로 `/settle`을 다시 부른다. 같은 결제는 두 번 정산되지 않는다 — 결과가 나왔으면 원래 거래의 결과로, 아직이면 다시 `settlement_pending`으로 답한다. 그 거래가 채굴될 수 없다고 확정된 뒤라면 새 시도로 처리되어 만료된 leaf는 `delegation_rejected`를 받는다(청구되지 않았고, 이때는 새 leaf가 안전하다). 그 답을 받기 전에는 새 leaf를 서명하지 않는다 |
@@ -1150,7 +1154,7 @@ facilitator와 같은 공개 호스트는 `/bootstrap` 경로로 온보딩 스�
 | 비인가 relayer | leaf의 `RedeemerEnforcer`와 402 `facilitatorAddresses` 교집합 강제 |
 | 온보딩 그리핑 (배포 요청 반복) | IP당 시간 제한(과속방지턱) + 일일 가스 예산 + 소액 전용 스폰서 지갑 — 소진 시 그날의 온보딩만 멈추고 정산·자금과 무관 |
 | 테스트넷 faucet 파밍 (지갑·계정을 바꿔 가며 받기) | faucet.mapae.io 오리진의 SIWE + Turnstile + HMAC한 IP·서브넷 한도 + 지갑당 창; ETH는 스마트 계정 거절, 하루 wei 상한, 바닥 잔액 — 별도 faucet 지갑이라 정산·배포 키와 무관 |
-| 정산 그리핑 (무료 tUSDC로 자기 자신에게 결제 반복) | IP당 시간 제한 + payer별 일일 가스 몫(`RELAYER_PAYER_DAILY_WEI`)을 총 예산보다 먼저 잡는다 — 한 payer가 제 몫을 다 써도 다른 판매자는 그날 계속 정산된다. 거부된 정산 행은 원장에 7일·최신 5만 건까지만 남긴다(부팅 때와 매시간 정리) — sqlite 파일이 거절만으로 끝없이 자라지 않는다 |
+| 정산 그리핑 (무료 tUSDC로 자기 자신에게 결제 반복) | IP당 시간 제한 + payer별·IP별 일일 가스 몫(`RELAYER_PAYER_DAILY_WEI`, `RELAYER_IP_DAILY_WEI`)을 총 예산과 함께 잡는다. `RELAYER_RESERVED_SELLERS`를 두면 목록에 있는 판매자가 루프백으로 부른 결제만 남겨 둔 몫을 쓴다. 목록 밖 판매자의 결제와 터널로 들어온 모든 결제는 `payTo`와 상관없이 공용 몫(`RELAYER_OPEN_DAILY_WEI`)까지만 쓴다. 판매자에게 정확한 금액을 보내지 않는 redeem은 채굴 전에 거절한다. 남는 위험: 무료 mUSDC를 든 실제 payer가 충분히 많고 IP도 여럿이면 호스티드 상점에서 목록에 있는 판매자의 상품을 사는 것만으로 하루를 다 쓸 수 있고, 목록이 없으면 예산을 나누지 않는다. 거부된 정산 행은 원장에 9일·최신 5만 건까지만 남긴다(부팅 때와 매시간 정리) — sqlite 파일이 거절만으로 끝없이 자라지 않는다 |
 | 배포 대상 주소 지명 | 요청 본문은 `{permissionContext}`뿐 — owner는 서명에서 복원, 계정은 `CREATE2(owner)`이며 delegator와 일치해야 함 |
 | 비-canonical 서명 (high-s, `v ∉ {27,28}`) | 오프라인 canonical 검사 후에만 배포 — viem은 수락하지만 OZ `ECDSA`는 revert하므로, 검사 없이는 모든 grant가 revert하는 계정을 돈 내고 배포하게 된다 |
 | 취약 의존성 | `bun audit`을 게이트에서 실행. 모든 발견은 수정하거나, 재측정 가능한 증명을 붙여 수용 |

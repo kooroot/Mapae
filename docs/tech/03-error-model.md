@@ -56,9 +56,9 @@
 | `settlement_reverted` / `vendor_not_credited` | 거절이 아니라 채굴된 terminal 결과 — `describeFailure`가 아니라 영수증을 읽은 저널이 내고, 가스는 이미 썼다 |
 
 `delegation_rejected`는 거절 판정 중 §9 밖의 유일한 낱말이고, 그래서 정의가 좁다:
-facilitator가 라이브 상태로 위임을 검사했고 체인이 redeem을 거부했다 — 디코드된 시뮬레이션
-revert(노드가 `-32000`으로 보고해 viem에 revert 데이터가 없는 `ExecutionRevertedError`까지),
-또는 `MAX_REDEMPTION_GAS`를 넘는 가스. "viem 오류면 전부"가 아니다: 우리 인코딩 실수 같은
+facilitator가 라이브 상태로 위임을 검사했고 redeem이 되지 않거나 판매자에게 돈을 보내지
+않는다 — 시뮬레이션 revert, 시뮬레이션이나 가스 견적이 `MAX_REDEMPTION_GAS`에 들지 않음,
+또는 성공하지만 판매자 앞 정확한 금액의 `Transfer`가 없음. "viem 오류면 전부"가 아니다: 우리 인코딩 실수 같은
 다른 viem 오류는 `unexpected_*_error`다 — facilitator는 체인이 본 적 없는 위임을 거절됐다고
 말하지 않는다. 구매자를 재서명으로 보내는 마지막 판단은 판매자 사다리의 몫이고, 그쪽의
 `decideVerification`은 `/verify`의 `invalidReason`을 세 갈래로 읽는다: `rate_limited`와
@@ -89,7 +89,7 @@ facilitator를 직접 부르는 쪽이 낱말 하나를 받았을 때 무엇을 
 | `delegation_rejected` | 아니오 | 체인이 이 위임을 시뮬레이션에서 받아들이지 않았다. 이유는 답에 실리지 않는다 — 한도·총액 소진, leaf나 권한의 만료, 회수, 지불 계정의 토큰 잔액 부족, 다른 redeemer나 수취인을 가리키는 leaf, facilitator의 가스 상한 초과가 모두 이 낱말이다. 해당하는 것을 고친 뒤 새 leaf로 낸다(한도가 원인이면 주기가 돌아오거나 권한을 다시 서명한 뒤) |
 | `invalid_transaction_state` | 앞선 정산의 결과를 따른다 | 이 leaf의 정산은 이미 온체인에서 실패로 끝났고 같은 leaf로는 다시 낼 수 없다. 같은 본문으로 `/settle`을 불러 앞선 결과를 받는다 — `settlement_reverted`면 새 leaf로 내고, `vendor_not_credited`면 다시 내지 않는다 |
 | `rate_limited` · `facilitator_not_ready` | 아니오 | 판정이 내려지지 않았고 아무것도 브로드캐스트되지 않았다. 같은 결제를 그대로 다시 보낸다 — `facilitator_not_ready`는 잠시 뒤, `rate_limited`는 주소당 한 시간 창이 지난 뒤 |
-| `budget_exhausted` · `payer_budget_exhausted` | 아니오 | 릴레이어의 그날 가스 예산에 이 결제가 들어갈 자리가 없다 — `budget_exhausted`는 하루 전체, `payer_budget_exhausted`는 이 지불자의 몫이다(다른 지불자는 영향이 없다). 예산은 UTC 날짜가 바뀌면 새로 열리고, 진행 중인 정산이 예약보다 적게 끝나면 그 전에도 자리가 난다 |
+| `budget_exhausted` · `payer_budget_exhausted` | 아니오 | 릴레이어의 그날 가스 예산에 이 결제가 들어갈 자리가 없다 — `budget_exhausted`는 하루 전체 또는 공용 몫(목록 밖 판매자의 결제와 터널로 들어온 결제가 함께 쓰는 몫), `payer_budget_exhausted`는 이 지불자의 몫 또는 요청을 보낸 IP의 몫이다(다른 IP의 다른 지불자는 영향이 없다). 예산은 UTC 날짜가 바뀌면 새로 열리고, 진행 중인 정산이 예약보다 적게 끝나면 그 전에도 자리가 난다 |
 | `unexpected_verify_error` | 아니오 | facilitator 쪽 결함이다. 같은 결제를 그대로 다시 보낸다. 그 사이 leaf가 만료되면 새로 서명한다 |
 | `unexpected_settle_error` | 이 facilitator에서는 아니오 | 브로드캐스트 전에 난 facilitator 쪽 결함이다. 같은 결제를 그대로 다시 보낸다. 그 사이 leaf가 만료되면(`delegation_rejected`) 새 leaf를 서명해도 안전하다 — 이 facilitator는 앞선 leaf로 아무것도 보내지 않았다 |
 | `settlement_pending` | 모른다 — 청구됐을 수 있다 | `transaction`의 해시를 탐색기에서 확인하거나, 같은 본문으로 `/settle`을 다시 부른다. 같은 결제는 두 번 정산되지 않는다 — 결과가 나왔으면 원래 거래의 결과로, 아직이면 다시 `settlement_pending`으로 답한다. 그 거래가 채굴될 수 없다고 확정된 뒤라면 새 시도로 처리되어 만료된 leaf는 `delegation_rejected`를 받는다(청구되지 않았고, 이때는 새 leaf가 안전하다). 그 답을 받기 전에는 새 leaf를 서명하지 않는다 |

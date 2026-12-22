@@ -61,10 +61,10 @@ that classification — the journal writes it onto the terminal row from the rec
 | `settlement_reverted` / `vendor_not_credited` | Not a refusal but a mined terminal result — the journal produces it from the receipt, not `describeFailure`, and the gas is already spent |
 
 `delegation_rejected` is the one refusal word outside §9, and its definition is narrow for
-that reason: the facilitator examined the delegation against live state and the chain
-refused to redeem it — a decoded simulation revert (including the `ExecutionRevertedError`
-shape a node reports under a plain `-32000`, leaving viem no revert data to decode), or gas
-above `MAX_REDEMPTION_GAS`. It is not "any viem error": another viem error, such as an
+that reason: the facilitator examined the delegation against live state and the redemption
+fails or does not pay the seller — a simulation revert, a simulation or gas estimate that
+does not fit `MAX_REDEMPTION_GAS`, or a success without a `Transfer` of the exact amount to
+the seller. It is not "any viem error": another viem error, such as an
 encoding mistake of ours, is `unexpected_*_error` — the facilitator does not call a grant
 the chain never saw a rejected one. The last call on sending a buyer back to re-sign
 belongs to the seller's ladder, and its `decideVerification` reads a `/verify`
@@ -100,7 +100,7 @@ word, not on the status code.
 | `delegation_rejected` | No | The chain would not redeem the delegation as simulated. The answer does not say why: the cap or lifetime total is used up, the leaf or permission expired, the permission was revoked, the payer account lacks the token balance, the leaf names a different redeemer or recipient, or the redemption costs more gas than the facilitator allows — all are this word. Fix the one that applies, then pay with a new leaf (after the period resets or the permission is re-signed, if a limit was the cause) |
 | `invalid_transaction_state` | As the earlier settlement says | This leaf's settlement already ended on chain as a failure, and the same leaf cannot be paid again. Call `/settle` with the same body to get the earlier result: if it is `settlement_reverted`, pay with a new leaf; if it is `vendor_not_credited`, do not pay again |
 | `rate_limited` · `facilitator_not_ready` | No | No verdict was formed and nothing was broadcast. Send the same payment again, unchanged — shortly for `facilitator_not_ready`; for `rate_limited`, once the one-hour window per client address has passed |
-| `budget_exhausted` · `payer_budget_exhausted` | No | The relayer's gas budget for the day has no room for this payment — the whole day for `budget_exhausted`, this payer's share of it for `payer_budget_exhausted` (other payers are unaffected). The budget is new when the UTC date changes, and room can return sooner as in-flight settlements finish under their reservation |
+| `budget_exhausted` · `payer_budget_exhausted` | No | The relayer's gas budget for the day has no room for this payment — the whole day, or the open pool shared by unlisted sellers and every payment that arrives through the tunnel, for `budget_exhausted`; this payer's share, or the calling address's share, for `payer_budget_exhausted` (other payers calling from other addresses are unaffected). The budget is new when the UTC date changes, and room can return sooner as in-flight settlements finish under their reservation |
 | `unexpected_verify_error` | No | A fault on the facilitator's side. Send the same payment again, unchanged. If the leaf expires first, sign a new one |
 | `unexpected_settle_error` | Not on this facilitator | A fault on the facilitator's side before anything was broadcast. Send the same payment again, unchanged. If the leaf expires first (`delegation_rejected`), a new leaf is safe — this facilitator sent nothing for the old one |
 | `settlement_pending` | Unknown — it may have been | Look up the hash in `transaction` on the explorer, or call `/settle` again with the same body. The same payment is never settled twice: the answer is the original transaction's result once it is known, and `settlement_pending` again while it is not. If the facilitator has established that the transaction can never be mined, the call is treated as a fresh attempt, which for an expired leaf is `delegation_rejected` (not charged; a new leaf is then safe). Until one of those answers arrives, do not sign a new leaf |

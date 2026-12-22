@@ -101,7 +101,7 @@ facilitator와 같은 공개 호스트는 `/bootstrap` 경로로 온보딩 스�
 | 비인가 relayer | leaf의 `RedeemerEnforcer`와 402 `facilitatorAddresses` 교집합 강제 |
 | 온보딩 그리핑 (배포 요청 반복) | IP당 시간 제한(과속방지턱) + 일일 가스 예산 + 소액 전용 스폰서 지갑 — 소진 시 그날의 온보딩만 멈추고 정산·자금과 무관 |
 | 테스트넷 faucet 파밍 (지갑·계정을 바꿔 가며 받기) | faucet.mapae.io 오리진의 SIWE + Turnstile + HMAC한 IP·서브넷 한도 + 지갑당 창; ETH는 스마트 계정 거절, 하루 wei 상한, 바닥 잔액 — 별도 faucet 지갑이라 정산·배포 키와 무관 |
-| 정산 그리핑 (무료 tUSDC로 자기 자신에게 결제 반복) | IP당 시간 제한 + payer별 일일 가스 몫(`RELAYER_PAYER_DAILY_WEI`)을 총 예산보다 먼저 잡는다 — 한 payer가 제 몫을 다 써도 다른 판매자는 그날 계속 정산된다. 거부된 정산 행은 원장에 7일·최신 5만 건까지만 남긴다(부팅 때와 매시간 정리) — sqlite 파일이 거절만으로 끝없이 자라지 않는다 |
+| 정산 그리핑 (무료 tUSDC로 자기 자신에게 결제 반복) | IP당 시간 제한 + payer별·IP별 일일 가스 몫(`RELAYER_PAYER_DAILY_WEI`, `RELAYER_IP_DAILY_WEI`)을 총 예산과 함께 잡는다. `RELAYER_RESERVED_SELLERS`를 두면 목록에 있는 판매자가 루프백으로 부른 결제만 남겨 둔 몫을 쓴다. 목록 밖 판매자의 결제와 터널로 들어온 모든 결제는 `payTo`와 상관없이 공용 몫(`RELAYER_OPEN_DAILY_WEI`)까지만 쓴다. 판매자에게 정확한 금액을 보내지 않는 redeem은 채굴 전에 거절한다. 남는 위험: 무료 mUSDC를 든 실제 payer가 충분히 많고 IP도 여럿이면 호스티드 상점에서 목록에 있는 판매자의 상품을 사는 것만으로 하루를 다 쓸 수 있고, 목록이 없으면 예산을 나누지 않는다. 거부된 정산 행은 원장에 9일·최신 5만 건까지만 남긴다(부팅 때와 매시간 정리) — sqlite 파일이 거절만으로 끝없이 자라지 않는다 |
 | 배포 대상 주소 지명 | 요청 본문은 `{permissionContext}`뿐 — owner는 서명에서 복원, 계정은 `CREATE2(owner)`이며 delegator와 일치해야 함 |
 | 비-canonical 서명 (high-s, `v ∉ {27,28}`) | 오프라인 canonical 검사 후에만 배포 — viem은 수락하지만 OZ `ECDSA`는 revert하므로, 검사 없이는 모든 grant가 revert하는 계정을 돈 내고 배포하게 된다 |
 | 취약 의존성 | `bun audit`을 게이트에서 실행. 모든 발견은 수정하거나, 재측정 가능한 증명을 붙여 수용 |

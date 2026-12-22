@@ -193,7 +193,8 @@ second as `SETTLEMENT_UNKNOWN` for that reason.
 The hosted shop keeps two tables because it asks two questions: `orders` answers "what was
 sold" once money has moved, and `payment_identifiers` answers "is this the same payment"
 from the first attempt onwards. Bind the first identifier before verification. Only a confirmed
-refusal releases the initial claim. At 5,000 unresolved claims the shop refuses new ids.
+refusal releases the initial claim. While 5,000 claims bound within the last ten minutes are
+unresolved, the shop refuses new ids. Older unresolved claims stay on file and stop counting.
 Existing payments retain their original id pending reconciliation against the journal and
 receipts. Stop on any schema mismatch with version 7. Preserve the SQLite file and WAL/SHM,
 verify a restored backup separately, then reconcile orders, tickets and settlements before
@@ -458,7 +459,7 @@ Revoke all steps through active and upcoming permissions with a separate wallet 
 
 **[Developer tools](https://marketplace.mapae.io/#developers).** Inspect a manifest or a live unsigned 402 offer.
 Download Python and JavaScript clients for queries and checkout links. The [seller guide](seller-guide.md) covers dynamic queries and examples.
-Seller analytics separates API responses from verified settlements and counts returning payers over a selected period for submissions through this market.
+Seller analytics counts a call through this market once the seller has answered it or its settlement is confirmed, shows the two separately, and counts returning payers over a selected period.
 
 The [Seller center](https://marketplace.mapae.io/#sell) supports two kinds of shops. A **hosted shop** is opened by a seller who signs in with a wallet and enters a shop
 (slug, name, receiving address) and its items (name, description, a price from 0.01 to
@@ -699,8 +700,12 @@ a decode passes bytes appended at the end.
 
 The signature is deliberately not verified offline. The account is a
 `HybridDeleGator` and validates through ERC-1271, so an offline `ecrecover` can
-silently disagree with the account. The authority on the signature is the `AA24` the
-EntryPoint returns in pre-broadcast simulation.
+silently disagree with the account. In pinned mode the authority on the signature is the
+`AA24` the EntryPoint returns in pre-broadcast simulation. In sponsored mode it is the
+account's own ERC-1271 answer, asked before the broadcast on every submission, including
+one from an account that already holds a deposit. The relayer's gas in that mode is bounded
+by a daily budget kept on disk, and the `handleOps` gas limit is computed from the signed
+limits.
 
 `judgeSubmissionReadiness` returns, as distinct reasons, the refusals that can be
 judged from chain state — `prefund_short` (the payer holds ETH 0 by design, so the
@@ -801,10 +806,10 @@ that executing `pause()` on a fork with an impersonated owner has `/health` repo
 `ok=false`, `frameworkError=framework_paused` and `frameworkPaused=true`, and has
 the payment turned away as not-ready rather than judged (`/verify` 503
 `facilitator_not_ready`), so the agent receives `SELLER_UNAVAILABLE` — nothing
-charged, retry later. `/settle` gives the same answer: when the RPC dies in the
-pre-broadcast stage (simulation, gas estimate, fee query) it answers 200
-`facilitator_not_ready` and writes no ledger row — nothing was judged and nothing
-charged. A failure after the broadcast stays `settlement_pending`, with its hash.
+charged, retry later. `/settle` gives the same answer: when the RPC dies, or the
+node answers with an error of its own, in the pre-broadcast stage (nonce, simulation,
+gas estimate, fee query, signing) it answers 200 `facilitator_not_ready` and writes no
+ledger row — nothing was judged and nothing charged. A failure after the broadcast stays `settlement_pending`, with its hash.
 
 ### Reproduction
 
@@ -907,10 +912,10 @@ that classification — the journal writes it onto the terminal row from the rec
 | `settlement_reverted` / `vendor_not_credited` | Not a refusal but a mined terminal result — the journal produces it from the receipt, not `describeFailure`, and the gas is already spent |
 
 `delegation_rejected` is the one refusal word outside §9, and its definition is narrow for
-that reason: the facilitator examined the delegation against live state and the chain
-refused to redeem it — a decoded simulation revert (including the `ExecutionRevertedError`
-shape a node reports under a plain `-32000`, leaving viem no revert data to decode), or gas
-above `MAX_REDEMPTION_GAS`. It is not "any viem error": another viem error, such as an
+that reason: the facilitator examined the delegation against live state and the redemption
+fails or does not pay the seller — a simulation revert, a simulation or gas estimate that
+does not fit `MAX_REDEMPTION_GAS`, or a success without a `Transfer` of the exact amount to
+the seller. It is not "any viem error": another viem error, such as an
 encoding mistake of ours, is `unexpected_*_error` — the facilitator does not call a grant
 the chain never saw a rejected one. The last call on sending a buyer back to re-sign
 belongs to the seller's ladder, and its `decideVerification` reads a `/verify`
@@ -946,7 +951,7 @@ word, not on the status code.
 | `delegation_rejected` | No | The chain would not redeem the delegation as simulated. The answer does not say why: the cap or lifetime total is used up, the leaf or permission expired, the permission was revoked, the payer account lacks the token balance, the leaf names a different redeemer or recipient, or the redemption costs more gas than the facilitator allows — all are this word. Fix the one that applies, then pay with a new leaf (after the period resets or the permission is re-signed, if a limit was the cause) |
 | `invalid_transaction_state` | As the earlier settlement says | This leaf's settlement already ended on chain as a failure, and the same leaf cannot be paid again. Call `/settle` with the same body to get the earlier result: if it is `settlement_reverted`, pay with a new leaf; if it is `vendor_not_credited`, do not pay again |
 | `rate_limited` · `facilitator_not_ready` | No | No verdict was formed and nothing was broadcast. Send the same payment again, unchanged — shortly for `facilitator_not_ready`; for `rate_limited`, once the one-hour window per client address has passed |
-| `budget_exhausted` · `payer_budget_exhausted` | No | The relayer's gas budget for the day has no room for this payment — the whole day for `budget_exhausted`, this payer's share of it for `payer_budget_exhausted` (other payers are unaffected). The budget is new when the UTC date changes, and room can return sooner as in-flight settlements finish under their reservation |
+| `budget_exhausted` · `payer_budget_exhausted` | No | The relayer's gas budget for the day has no room for this payment — the whole day, or the open pool shared by unlisted sellers and every payment that arrives through the tunnel, for `budget_exhausted`; this payer's share, or the calling address's share, for `payer_budget_exhausted` (other payers calling from other addresses are unaffected). The budget is new when the UTC date changes, and room can return sooner as in-flight settlements finish under their reservation |
 | `unexpected_verify_error` | No | A fault on the facilitator's side. Send the same payment again, unchanged. If the leaf expires first, sign a new one |
 | `unexpected_settle_error` | Not on this facilitator | A fault on the facilitator's side before anything was broadcast. Send the same payment again, unchanged. If the leaf expires first (`delegation_rejected`), a new leaf is safe — this facilitator sent nothing for the old one |
 | `settlement_pending` | Unknown — it may have been | Look up the hash in `transaction` on the explorer, or call `/settle` again with the same body. The same payment is never settled twice: the answer is the original transaction's result once it is known, and `settlement_pending` again while it is not. If the facilitator has established that the transaction can never be mined, the call is treated as a fresh attempt, which for an expired leaf is `delegation_rejected` (not charged; a new leaf is then safe). Until one of those answers arrives, do not sign a new leaf |
@@ -1250,7 +1255,7 @@ griefing spread into a settlement outage.
 | Unauthorized relayer | The intersection of the leaf's `RedeemerEnforcer` and the 402's `facilitatorAddresses` is enforced |
 | Onboarding griefing (repeated deploy requests) | Hourly per-IP cap (a speed bump) + daily gas budget + a small dedicated sponsor wallet — exhaustion stops only that day's onboarding and never touches settlement or funds |
 | Testnet faucet farming (rotating wallets or accounts) | SIWE on the faucet.mapae.io origin + Turnstile + HMAC'd IP and subnet limits + a per-wallet window; ETH also refuses smart accounts and keeps a daily wei cap and a balance floor — a separate faucet wallet, unrelated to settlement or deploy keys |
-| Settlement griefing (paying oneself repeatedly with free tUSDC) | Hourly per-IP cap + a per-payer daily gas share (`RELAYER_PAYER_DAILY_WEI`) reserved before the day's total — one payer exhausting its share leaves every other seller settling for the rest of the day. Rejected settle rows are kept in the ledger for 7 days and at most the newest 50,000 (pruned at boot and hourly), so refusals alone cannot grow the sqlite file without bound |
+| Settlement griefing (paying oneself repeatedly with free tUSDC) | Hourly per-IP cap + daily gas shares per payer (`RELAYER_PAYER_DAILY_WEI`) and per address (`RELAYER_IP_DAILY_WEI`) beside the day's total. With `RELAYER_RESERVED_SELLERS` set, the reserved part is spent only on payments to a listed seller that calls over loopback. Unlisted sellers and every payment that arrives through the tunnel, whatever its `payTo`, share only `RELAYER_OPEN_DAILY_WEI`. A redemption that would not pay the seller the exact amount is refused before it is mined. What remains: with free mUSDC, enough real payers buying a listed seller's items through the hosted shop, from enough addresses, can still spend the day, and without the list the budget is not divided. Rejected settle rows are kept in the ledger for 9 days and at most the newest 50,000 (pruned at boot and hourly), so refusals alone cannot grow the sqlite file without bound |
 | Nominating the deploy target address | The request body is `{permissionContext}` only — the owner is recovered from the signature, and the account is `CREATE2(owner)`, which must match the delegator |
 | Non-canonical signatures (high-s, `v ∉ {27,28}`) | Deploy only after an offline canonical-form check — viem accepts them but OZ `ECDSA` reverts, so without the check we would pay to deploy an account whose every grant reverts |
 | Vulnerable dependencies | `bun audit` runs in the gate. Every finding is either fixed or accepted with a re-measurable proof attached |

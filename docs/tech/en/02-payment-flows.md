@@ -154,7 +154,8 @@ second as `SETTLEMENT_UNKNOWN` for that reason.
 The hosted shop keeps two tables because it asks two questions: `orders` answers "what was
 sold" once money has moved, and `payment_identifiers` answers "is this the same payment"
 from the first attempt onwards. Bind the first identifier before verification. Only a confirmed
-refusal releases the initial claim. At 5,000 unresolved claims the shop refuses new ids.
+refusal releases the initial claim. While 5,000 claims bound within the last ten minutes are
+unresolved, the shop refuses new ids. Older unresolved claims stay on file and stop counting.
 Existing payments retain their original id pending reconciliation against the journal and
 receipts. Stop on any schema mismatch with version 7. Preserve the SQLite file and WAL/SHM,
 verify a restored backup separately, then reconcile orders, tickets and settlements before
@@ -419,7 +420,7 @@ Revoke all steps through active and upcoming permissions with a separate wallet 
 
 **[Developer tools](https://marketplace.mapae.io/#developers).** Inspect a manifest or a live unsigned 402 offer.
 Download Python and JavaScript clients for queries and checkout links. The [seller guide](../../seller-guide.md) covers dynamic queries and examples.
-Seller analytics separates API responses from verified settlements and counts returning payers over a selected period for submissions through this market.
+Seller analytics counts a call through this market once the seller has answered it or its settlement is confirmed, shows the two separately, and counts returning payers over a selected period.
 
 The [Seller center](https://marketplace.mapae.io/#sell) supports two kinds of shops. A **hosted shop** is opened by a seller who signs in with a wallet and enters a shop
 (slug, name, receiving address) and its items (name, description, a price from 0.01 to
@@ -660,8 +661,12 @@ a decode passes bytes appended at the end.
 
 The signature is deliberately not verified offline. The account is a
 `HybridDeleGator` and validates through ERC-1271, so an offline `ecrecover` can
-silently disagree with the account. The authority on the signature is the `AA24` the
-EntryPoint returns in pre-broadcast simulation.
+silently disagree with the account. In pinned mode the authority on the signature is the
+`AA24` the EntryPoint returns in pre-broadcast simulation. In sponsored mode it is the
+account's own ERC-1271 answer, asked before the broadcast on every submission, including
+one from an account that already holds a deposit. The relayer's gas in that mode is bounded
+by a daily budget kept on disk, and the `handleOps` gas limit is computed from the signed
+limits.
 
 `judgeSubmissionReadiness` returns, as distinct reasons, the refusals that can be
 judged from chain state — `prefund_short` (the payer holds ETH 0 by design, so the
@@ -762,10 +767,10 @@ that executing `pause()` on a fork with an impersonated owner has `/health` repo
 `ok=false`, `frameworkError=framework_paused` and `frameworkPaused=true`, and has
 the payment turned away as not-ready rather than judged (`/verify` 503
 `facilitator_not_ready`), so the agent receives `SELLER_UNAVAILABLE` — nothing
-charged, retry later. `/settle` gives the same answer: when the RPC dies in the
-pre-broadcast stage (simulation, gas estimate, fee query) it answers 200
-`facilitator_not_ready` and writes no ledger row — nothing was judged and nothing
-charged. A failure after the broadcast stays `settlement_pending`, with its hash.
+charged, retry later. `/settle` gives the same answer: when the RPC dies, or the
+node answers with an error of its own, in the pre-broadcast stage (nonce, simulation,
+gas estimate, fee query, signing) it answers 200 `facilitator_not_ready` and writes no
+ledger row — nothing was judged and nothing charged. A failure after the broadcast stays `settlement_pending`, with its hash.
 
 ## Reproduction
 
