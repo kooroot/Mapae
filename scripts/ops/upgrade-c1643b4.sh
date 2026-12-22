@@ -8,6 +8,7 @@ FAC=""      # 정산 유닛        예: mapae-facilitator.service
 SEL=""      # 판매자 유닛
 REV=""      # 권한 회수 유닛
 BOOT=""     # 계정 생성 유닛
+BUILDER=""  # 패키지 설치와 빌드에 쓸 일반 계정. root는 쓸 수 없다. 소스 폴더 주인이 일반 계정이면 그 계정
 EXTRA=""    # 같은 소스나 DB를 쓰는 타이머·서비스를 공백으로 구분. 매시간 백업 타이머를 꼭 넣는다
 FAC_PORT=8081 SEL_PORT=3001 REV_PORT=8082 BOOT_PORT=8083
 DATA=""     # facilitator, seller, revocation, bootstrap 폴더가 들어 있는 DB 폴더의 절대 경로
@@ -19,6 +20,7 @@ OLD=d4ab19232d196d7eeee06ce547c0f6ded717abbf
 NEW=c1643b4dff58500161387ddbc06ba99d2f3be1b0
 REPO=${REPO:-https://github.com/kooroot/Mapae.git}
 STATE=$HOME/.mapae-upgrade-c1643b4
+cd /   # 실행한 폴더의 설정 파일이 끼어들지 않게
 FAC_DB=$DATA/facilitator/facilitator.sqlite SEL_DB=$DATA/seller/seller.sqlite
 
 say() { printf '\n== %s\n' "$*"; }
@@ -27,9 +29,33 @@ pid() { local p; p=$(systemctl show -p MainPID --value "$1"); [ "$p" != 0 ] || d
 active() { [ "$(systemctl is-active "$1" || true)" = active ]; }
 # 값 하나만 꺼낸다. 다른 환경 변수는 출력하지 않는다.
 env_of() { sudo cat "/proc/$(pid "$1")/environ" | tr '\0' '\n' | sed -n "s/^$2=//p"; }
-own() { sudo -u "$OWNER" -H "$@"; }
-at() { sudo -u "$OWNER" -H sh -c 'cd "$0" && exec "$@"' "$@"; }
+# 소스 폴더의 주인(root일 수 있다)은 git과 파일 복사만 한다. 패키지 코드는 BUILDER만 실행한다.
+# umask는 sudo 안에서 정한다. 서비스 계정이 새 파일을 읽을 수 있어야 한다.
+as() { sudo -u "$1" -H sh -c 'umask 022; shift; exec "$@"' sh "$@"; }
+own() { as "$OWNER" "$@"; }
+build() { as "$BUILDER" "$@"; }
+at() { build sh -c 'cd "$0" && exec "$@"' "$@"; }
 head_of() { own git -C "$DIR" rev-parse HEAD; }
+unchanged() { [ -z "$(own git -C "$DIR" status --porcelain --untracked-files=no --ignore-submodules=all)" ]; }
+# 설치와 빌드로 생기는 것 전부: 모든 node_modules와 판매자 라이브러리
+PARTS='cd "$0" && find . \( -path ./.git -o -path ./contracts \) -prune -o \( -name node_modules -o -path ./packages/seller/dist \) -prune -print0'
+# 계정 폴더
+listed() { as "$1" sh -c "$PARTS" "$2" | sort -z; }
+same_parts() { [ "$(listed "$1" "$2" | sha256sum)" = "$(listed "$OWNER" "$3" | sha256sum)" ] || die "$3 로 옮긴 폴더 목록이 $2 와 다릅니다"; }
+# 원본 대상. 내용을 복사하지 않고 하드 링크를 만들어 몇 초면 끝난다. 두 폴더 모두 소스 주인의 것이다.
+link_parts() {
+    own sh -c "$PARTS"' | xargs -0 cp -al --parents -t "$1"' "$1" "$2"
+    same_parts "$OWNER" "$1" "$2"
+}
+# 소스 폴더에서 실행 중인 프로세스와 그 유닛
+users_of() { sudo sh -c 'for p in /proc/[0-9]*; do d=$(readlink "$p/cwd") || continue; case "$d/" in "$0"/*) echo "$(cat "$p/comm")  $(sed -n "s/^0:://p" "$p/cgroup")";; esac; done 2>/dev/null' "$DIR" | sort -u; }
+# 폴더 버전. 판매자 라이브러리가 그 버전으로 만들어졌는지
+built_for() {
+    local n; n=$(own grep -c doubtful "$1/packages/seller/dist/index.js" || true)
+    if [ "$2" = "$NEW" ]; then [ "${n:-0}" -gt 0 ]; else [ "$n" = 0 ]; fi || die "$1 의 판매자 라이브러리가 ${2:0:7} 것이 아닙니다"
+}
+public_ok() { curl -fsS -m 10 "$PUBLIC_FAC/health" 2>/dev/null | grep -q '"ok":true'; }
+restarts() { systemctl show -p NRestarts --value "$1"; }
 healthy() { curl -fsS -m 8 "http://127.0.0.1:$1/health" 2>/dev/null | grep -q '"ok":true'; }
 # DB 파일의 소유자로, 읽기 전용으로 연다.
 q() {
@@ -41,7 +67,17 @@ paused() { q "$SEL_DB" "SELECT COUNT(*) FROM arcade_outings WHERE state='paused'
 # RPC 주소의 경로에 키가 들어 있을 수 있어 호스트 뒤를 지운다.
 logs() { sudo journalctl -u "$1" --since "$2" -o cat --no-pager | sed -E 's#(https?://[^/?\# "]+)[^ "]*#\1#g'; }
 # shellcheck source=/dev/null
-load() { [ -f "$STATE" ] || die "먼저 check를 실행하세요"; . "$STATE"; }
+load() {
+    [ -f "$STATE" ] || die "먼저 check를 실행하세요"; . "$STATE"
+    OWNER=$(sudo stat -c %U "$DIR/.git"); STAGE=$(dirname "$DIR")/mapae-upgrade-c1643b4
+}
+# 바꿀 버전. 서비스를 멈추기 전에, 전환이 실패할 이유가 없는지 먼저 본다.
+ready() {
+    own test -f "$STAGE/ready" || die "먼저 prepare를 끝내세요"
+    own test -w "$DIR/.git" -a -w "$DIR/packages/seller" || die "$OWNER 계정이 $DIR 에 쓸 수 없습니다"
+    [ -f "$STATE.switching" ] || unchanged || die "고친 파일이 있습니다. git status로 이유를 확인하세요"
+    built_for "$STAGE/${1:0:7}" "$1"
+}
 
 check() {
     say "네 서비스"
@@ -59,41 +95,47 @@ check() {
         systemctl show -p Requires,Wants,BindsTo,PartOf,TriggeredBy "$u" | grep -i mapae | sed 's/^/    /' || true
     done
     DIR=$first; OWNER=$(sudo stat -c %U "$DIR/.git"); BUN=$bun
-    own "$BUN" --version >/dev/null || die "$OWNER 계정이 $BUN 을 실행하지 못합니다"
+    build "$BUN" --version >/dev/null || die "$BUILDER 계정이 $BUN 을 실행하지 못합니다"
+    LC_ALL=C sudo -l -U "$BUILDER" | grep -q 'not allowed' || echo "주의: $BUILDER 에 sudo 권한이 있으면 패키지 코드가 root 권한을 얻을 수 있습니다. 권한 없는 계정을 쓰세요"
 
-    say "소스: $DIR (소유자 $OWNER)"
+    say "소스: $DIR (주인 $OWNER, 설치와 빌드는 $BUILDER)"
     [ "$(head_of)" = "$OLD" ] || die "현재 커밋이 d4ab192가 아닙니다: $(head_of)"
-    [ -z "$(own git -C "$DIR" status --porcelain --untracked-files=no --ignore-submodules=all)" ] || die "고친 파일이 있습니다. git status로 이유를 확인하세요"
+    [ -z "$(sudo find "$DIR/.git" ! -user "$OWNER" -print -quit)" ] || die "$DIR/.git 안에 $OWNER 것이 아닌 파일이 있습니다. sudo chown -R $OWNER: $DIR/.git 후 다시 실행하세요"
+    unchanged || die "고친 파일이 있습니다. git status로 이유를 확인하세요"
     echo "d4ab192, 고친 파일 없음"
 
     say "상태"
     healthy "$FAC_PORT" || die "정산 /health 실패(포트 $FAC_PORT)"; healthy "$SEL_PORT" || die "판매자 /health 실패(포트 $SEL_PORT)"
     healthy "$REV_PORT" || die "회수 /health 실패(포트 $REV_PORT)"; healthy "$BOOT_PORT" || die "계정 생성 /health 실패(포트 $BOOT_PORT)"
     echo "네 서비스 모두 정상"
+    public_ok && echo "공개 정산 주소 정상" || echo "주의: 이 서버에서 $PUBLIC_FAC/health 가 응답하지 않습니다. 교체 전에 터널을 확인하세요"
     echo "판매자의 FACILITATOR_URL: $(env_of "$SEL" FACILITATOR_URL | sed -E 's#(https?://[^/?\# ]+).*#\1#' | grep . || echo '환경에 없음(코드 기본값 127.0.0.1:8081)')"
     local n; n=$(unresolved); echo "미확정 결제 ID: $n (5000 이상이면 되돌릴 수 없음)"; [ "$n" -lt 5000 ] || die "되돌리기가 막힌 상태입니다"
     echo "결제 결과를 못 받은 외출: $(paused)"
     df -h "$DATA" "$DIR" | sed 's/^/    /'
 
     say "같은 소스를 쓰는 다른 프로세스와 타이머 (EXTRA에 넣을 것)"
-    sudo sh -c 'for p in /proc/[0-9]*; do d=$(readlink "$p/cwd") || continue; case "$d/" in "$0"/*) echo "$(cat "$p/comm")  $(sed -n "s/^0:://p" "$p/cgroup")";; esac; done 2>/dev/null' "$DIR" | sort -u
+    users_of
     systemctl list-timers --all --no-pager
     echo; echo "EXTRA 현재 값: ${EXTRA:-(비어 있음)}"
     # 모두 통과했을 때만 적는다. 새 버전에서 다시 실행해도 되돌리기에 쓸 값이 남는다.
-    printf 'DIR=%q\nOWNER=%q\nBUN=%q\n' "$DIR" "$OWNER" "$BUN" > "$STATE"
+    printf 'DIR=%q\nBUN=%q\n' "$DIR" "$BUN" > "$STATE"
 }
 
 prepare() {
-    load; rm -f "$STATE.prepared"; say "새 버전을 별도 폴더에서 준비 (서비스는 계속 실행)"
+    load; say "새 버전을 별도 폴더에서 준비 (서비스는 계속 실행)"
+    [ "$(head_of)" = "$OLD" ] && [ ! -f "$STATE.switching" ] || die "소스가 d4ab192가 아닙니다. 준비는 교체 전에만 할 수 있습니다"
+    own rm -rf "$STAGE"
     own git -C "$DIR" fetch --no-recurse-submodules origin
     own git -C "$DIR" cat-file -e "$NEW^{commit}"
-    sudo test -d "$PREP/.git" || { sudo install -d -o "$OWNER" "$PREP"; own git clone -q "$REPO" "$PREP"; }
-    own git -C "$PREP" checkout -q --detach "$NEW"
+    sudo test -d "$PREP/.git" || { sudo install -d -o "$BUILDER" "$PREP"; build git clone -q "$REPO" "$PREP"; }
+    [ "$(sudo stat -c %U "$PREP/.git")" = "$BUILDER" ] || die "$PREP 의 주인이 $BUILDER 가 아닙니다. 지우고 다시 실행하세요"
+    build git -C "$PREP" checkout -q --detach "$NEW"
     at "$PREP" "$BUN" install --frozen-lockfile
     at "$PREP" "$BUN" run build:seller
 
     say "정산 서버의 RPC가 새 버전에 필요한 기능을 주는지"
-    own tee "$PREP/apps/facilitator-erc7710/preflight.ts" >/dev/null <<'TS'
+    build tee "$PREP/apps/facilitator-erc7710/preflight.ts" >/dev/null <<'TS'
 import {giwaSepolia, redactForLog} from "@mapae/shared";
 import {throttledHttp} from "@mapae/delegation";
 import {createPublicClient} from "viem";
@@ -110,21 +152,40 @@ try {
 TS
     [ -n "$(env_of "$FAC" GIWA_SEPOLIA_RPC_URL)" ] || die "정산 프로세스 환경에 GIWA_SEPOLIA_RPC_URL이 없습니다. 어디서 읽는지 먼저 확인하세요"
     # 주소만 root로 읽어 표준 입력으로 넘긴다. 패키지 코드는 root로 실행하지 않는다.
-    env_of "$FAC" GIWA_SEPOLIA_RPC_URL | own sh -c 'IFS= read -r GIWA_SEPOLIA_RPC_URL && export GIWA_SEPOLIA_RPC_URL && cd "$0" && exec "$1" --no-env-file preflight.ts' \
+    env_of "$FAC" GIWA_SEPOLIA_RPC_URL | build sh -c 'IFS= read -r GIWA_SEPOLIA_RPC_URL && export GIWA_SEPOLIA_RPC_URL && cd "$0" && exec "$1" --no-env-file preflight.ts' \
         "$PREP/apps/facilitator-erc7710" "$BUN" || die "이 RPC로는 새 정산 서버가 켜지지 않습니다. 배포하지 마세요"
-    touch "$STATE.prepared"
+
+    say "교체와 되돌리기에 쓸 파일을 $STAGE 에 모으기"
+    local need free; need=$(sudo du -sk "$PREP" | cut -f1); free=$(df -Pk "$(dirname "$STAGE")" | awk 'NR==2 {print $4}')
+    [ "$free" -gt $((need + 512000)) ] || die "$(dirname "$STAGE") 에 $((need / 1024 + 500))MB가 필요합니다"
+    sudo install -d -o "$OWNER" -m 755 "$STAGE" "$STAGE/${OLD:0:7}" "$STAGE/${NEW:0:7}"
+    link_parts "$DIR" "$STAGE/${OLD:0:7}"; built_for "$STAGE/${OLD:0:7}" "$OLD"
+    # PREP은 BUILDER가 쓸 수 있는 폴더라 BUILDER만 읽는다. 소스 주인은 묶음을 받아 풀기만 한다.
+    build sh -c "$PARTS"' | tar -c --null -T -' "$PREP" | own tar -x --no-same-owner --no-same-permissions -C "$STAGE/${NEW:0:7}"
+    own chmod -R a+rX,go-w,u-s,g-s "$STAGE/${NEW:0:7}"
+    same_parts "$BUILDER" "$PREP" "$STAGE/${NEW:0:7}"; built_for "$STAGE/${NEW:0:7}" "$NEW"
+    local gone; gone=$(comm -z -23 <(listed "$OWNER" "$DIR") <(listed "$OWNER" "$STAGE/${NEW:0:7}") | tr '\0' '\n')
+    [ -z "$gone" ] || printf '새 버전에 없어서 교체하면 빠지는 패키지 폴더입니다(되돌리면 복구). 백업 같은 다른 작업이 쓰는지 확인하세요\n%s\n' "$gone"
+    own touch "$STAGE/ready"; echo "두 버전 모두 준비됨"
     say "준비 완료. 기존 백업을 한 번 실행하고 GCS에 네 파일이 올라간 것을 확인한 다음 stop으로 넘어가세요"
 }
 
 stop() {
-    load; [ "${1:-}" = rollback ] || [ -f "$STATE.prepared" ] || die "먼저 prepare를 끝내세요"
+    load; if [ "${1:-}" = rollback ]; then ready "$OLD"; else
+        [ "$(head_of)" = "$OLD" ] || die "이미 d4ab192가 아닙니다: $(head_of)"; ready "$NEW"
+    fi
     [ -n "$EXTRA" ] || die "EXTRA가 비어 있습니다. 백업 타이머를 넣으세요. 정말 없으면 EXTRA=none"
-    local need free; need=$(sudo du -sk "$DATA" | cut -f1); free=$(df -Pk "$DATA" | awk 'NR==2 {print $4}')
-    [ "$free" -gt $((need * 2 + 102400)) ] || die "복사본을 둘 공간이 부족합니다"
-    trap 'echo; echo "서비스가 멈춰 있을 수 있습니다. 지금 소스 그대로 다시 켜려면: bash $0 start" >&2' ERR
+    local u open=0
+    for u in $(users_of | sed -n 's#^bun .*/##p' | sort -u); do
+        case " $FAC $SEL $REV $BOOT $EXTRA ${EXTRA//.timer/.service} " in *" $u "*|*" ${u%.service} "*) ;; *) die "$u 도 이 소스로 실행 중입니다. EXTRA에 넣으세요";; esac
+    done
+    if [ "${1:-}" != rollback ]; then
+        local need free; need=$(sudo du -sk "$DATA" | cut -f1); free=$(df -Pk "$DATA" | awk 'NR==2 {print $4}')
+        [ "$free" -gt $((need * 2 + 102400)) ] || die "복사본을 둘 공간이 부족합니다"
+    fi
+    trap 'echo "서비스가 멈춰 있을 수 있습니다. 지금 소스 그대로 다시 켜려면: bash $0 start" >&2' EXIT
 
     say "멈추기: 타이머, 판매자, 정산, 회수, 계정 생성 순서"
-    local u open=0
     if [ "$EXTRA" != none ]; then for u in $EXTRA; do sudo systemctl stop "$u"; done; fi
     sudo systemctl stop "$SEL"
     if active "$FAC"; then
@@ -133,16 +194,17 @@ stop() {
             [ "$open" = 0 ] && break; echo "처리 중인 결제 $open 건, 기다립니다"; sleep 5
         done
         if [ "$open" != 0 ] && [ "${1:-}" != rollback ]; then
-            start_one "$SEL" "$SEL_PORT"; start_extra; die "5분이 지나도 처리 중인 결제가 있어 판매자를 다시 켰습니다. 소스는 그대로입니다"
+            start_one "$SEL" "$SEL_PORT"; start_extra; trap - EXIT; die "5분이 지나도 처리 중인 결제가 있어 판매자를 다시 켰습니다. 소스는 그대로입니다"
         fi
     fi
     for u in "$FAC" "$REV" "$BOOT"; do sudo systemctl stop "$u"; done
     all_stopped
-    [ -z "$(sudo sh -c 'find /proc/[0-9]*/fd -lname "$0/*" 2>/dev/null || true' "$DATA")" ] || die "아직 DB를 열고 있는 프로세스가 있습니다. bash $0 start 로 다시 켜고 EXTRA를 확인하세요"
+    [ -z "$(sudo sh -c 'find /proc/[0-9]*/fd -lname "$0/*" 2>/dev/null || true' "$DATA")" ] || die "아직 DB를 열고 있는 프로세스가 있습니다. 다시 켠 뒤 EXTRA를 확인하세요"
+    trap - EXIT
+    [ "${1:-}" != rollback ] || return 0   # 복사본은 교체 전에 이미 만들었다
 
     local copy; copy=$(dirname "$DATA")/cold-copies/$(date -u +%Y%m%dT%H%M%SZ)
-    sudo install -d -m 700 "$(dirname "$copy")" "$copy"; sudo cp -a "$DATA/." "$copy/"
-    trap - ERR
+    sudo install -d -m 700 "$(dirname "$copy")" "$copy"; sudo cp -a "$DATA/." "$copy/" || die "DB 복사에 실패했습니다. 지금 소스 그대로 다시 켜려면: bash $0 start"
     echo "멈춘 상태의 복사본: $copy (서명된 결제 정보가 있으니 밖으로 옮기지 마세요)"
 }
 
@@ -151,37 +213,42 @@ all_stopped() {
 }
 
 switch() {
-    load; all_stopped
+    load; all_stopped; ready "$1"
     say "소스 전환: ${1:0:7}"
-    own git -C "$DIR" checkout -q --detach "$1"
-    at "$DIR" "$BUN" install --frozen-lockfile
-    at "$DIR" "$BUN" run build:seller
-    local built; built=$(own grep -c doubtful "$DIR/packages/seller/dist/index.js" || true)
-    if [ "$1" = "$NEW" ]; then [ "$built" -gt 0 ]; else [ "$built" = 0 ]; fi || die "판매자 라이브러리가 이 버전으로 만들어지지 않았습니다"
-    echo "소스와 판매자 라이브러리 모두 ${1:0:7}"
+    local force=; [ ! -f "$STATE.switching" ] || force=-f   # 중간에 끊긴 전환을 이어서 할 때만
+    touch "$STATE.switching"
+    AGAIN=switch; [ "$1" = "$NEW" ] || AGAIN=rollback
+    trap 'echo; echo "전환이 끝나지 않았습니다. 이어서 하려면: bash $0 $AGAIN (이전 버전으로 되돌리기는 rollback)" >&2' EXIT
+    own git -C "$DIR" checkout -q $force --detach "$1"
+    own sh -c "$PARTS"' | xargs -0 -r rm -rf --' "$DIR"
+    link_parts "$STAGE/${1:0:7}" "$DIR"; built_for "$DIR" "$1"
+    trap - EXIT; rm "$STATE.switching"
+    echo "소스, 패키지, 판매자 라이브러리 모두 ${1:0:7}"
 }
 
 start_one() {
-    local since; since=$(date '+%F %T')
-    active "$1" || { sudo systemctl reset-failed "$1" 2>/dev/null || true; sudo systemctl start "$1"; }
+    local since n; since=$(date '+%F %T')
+    sudo systemctl reset-failed "$1" 2>/dev/null || true   # 예전 재시작 횟수도 지운다
+    active "$1" || sudo systemctl start "$1"
     for _ in $(seq 1 60); do healthy "$2" && break; sleep 2; done
-    if ! healthy "$2" || [ "$(systemctl show -p NRestarts --value "$1")" != 0 ]; then
+    n=$(restarts "$1"); sleep 3
+    if ! healthy "$2" || [ "$(restarts "$1")" != "$n" ]; then
         logs "$1" "$since" | tail -20; die "$1 이 정상으로 켜지지 않았습니다. 되돌리려면: bash $0 rollback"
     fi
-    echo "$1 정상"
+    echo "$1 정상$([ "$n" = 0 ] || echo " (켜지는 동안 $n번 다시 시작함)")"
     [ "$1" != "$FAC" ] || logs "$1" "$since" | grep -E '^ +(budget|payer|address|sellers|rate) ' || true
 }
 
 start_extra() { local u; [ "$EXTRA" = none ] || for u in $EXTRA; do sudo systemctl start "$u"; echo "$u 다시 켬"; done; }
 
 start() {
-    load; say "켜기: 정산, 판매자, 회수, 계정 생성, 타이머 순서 (소스 $(head_of | cut -c1-7))"
+    load; [ ! -f "$STATE.switching" ] || die "소스 전환이 끝나지 않았습니다. bash $0 switch 또는 bash $0 rollback 을 실행하세요"
+    say "켜기: 정산, 판매자, 회수, 계정 생성, 타이머 순서 (소스 $(head_of | cut -c1-7))"
     start_one "$FAC" "$FAC_PORT"
-    local ok=; for _ in $(seq 1 15); do curl -fsS -m 10 "$PUBLIC_FAC/health" 2>/dev/null | grep -q '"ok":true' && ok=1 && break; sleep 4; done
-    [ -n "$ok" ] || die "$PUBLIC_FAC 이 응답하지 않습니다. 판매자를 켜기 전에 터널을 확인하고 start를 다시 실행하세요"
-    echo "공개 정산 주소 정상"
     start_one "$SEL" "$SEL_PORT"; start_one "$REV" "$REV_PORT"; start_one "$BOOT" "$BOOT_PORT"
     start_extra
+    local ok=; for _ in $(seq 1 10); do public_ok && ok=1 && break; sleep 3; done
+    [ -n "$ok" ] && echo "공개 정산 주소 정상" || echo "주의: 서비스는 모두 켜졌지만 $PUBLIC_FAC/health 가 응답하지 않습니다. 터널을 확인하세요"
     say "결과"
     systemctl show -p Id,ActiveState,ActiveEnterTimestamp,NRestarts "$FAC" "$SEL" "$REV" "$BOOT"
     echo "커밋 $(head_of)"
@@ -197,7 +264,10 @@ rollback() {
 }
 
 for u in "$FAC" "$SEL" "$REV" "$BOOT"; do [ -n "$u" ] || die "파일 위쪽의 유닛 이름을 채우세요"; done
+[ -n "$BUILDER" ] && [ "$(id -u "$BUILDER")" != 0 ] || die "파일 위쪽의 BUILDER에 root가 아닌 계정을 적으세요"
 [ -n "$DATA" ] || die "파일 위쪽의 DATA를 채우세요"
+# SSH가 끊긴 뒤에도 앞의 실행이 남아 있을 수 있다. 둘이 함께 서비스를 켜고 끄면 안 된다.
+exec 9>"$STATE.lock"; flock -n 9 || die "다른 셸에서 이 스크립트가 아직 실행 중입니다. 끝난 뒤 다시 실행하세요"
 case "${1:-}" in
     check|prepare|stop|start|rollback) "$1";;
     switch) switch "$NEW";;
