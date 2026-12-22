@@ -41,6 +41,19 @@ const REQUEST_TIMEOUT_MS = 50_000;
  */
 const RETRYABLE = new Set(["LIMIT_EXCEEDED", "SELLER_UNAVAILABLE"]);
 
+/**
+ * What to do about a payment nobody confirmed. A shop Mapae does not operate still holds the
+ * signed payment and may charge it until it expires — an offer may ask for at most 300 seconds —
+ * so there an unchanged balance proves nothing before that time has passed.
+ */
+function unknownSettlementNext(external: boolean, hash: boolean): string {
+    if (external)
+        return "Do not pay again yet: this seller holds the signed payment and can still charge it for up to 5 minutes. Wait that long, then check the mUSDC balance (or the Studio receipt screen at /app) before paying again.";
+    return hash
+        ? "Do not pay again yet: check this transaction hash on the explorer (or the mUSDC balance) first — the payment may already be charged."
+        : "Do not pay again yet: check the mUSDC balance (or the Studio receipt screen at /app) first — the payment may already be charged.";
+}
+
 /** `settlement: "confirmed"`는 이 모양의 해시가 있을 때만 — 빈 문자열이나 판매자 문장은 아니다. */
 const TRANSACTION_HASH = /^0x[0-9a-fA-F]{64}$/;
 
@@ -296,10 +309,7 @@ export function createAgentServer(
                             ...(result.transaction === undefined
                                 ? {}
                                 : {explorerUrl: explorerTxUrl(result.transaction)}),
-                            next:
-                                result.transaction === undefined
-                                    ? "Do not pay again yet: check the mUSDC balance (or the Studio receipt screen at /app) first — the payment may already be charged."
-                                    : "Do not pay again yet: check this transaction hash on the explorer (or the mUSDC balance) first — the payment may already be charged.",
+                            next: unknownSettlementNext(external, result.transaction !== undefined),
                         },
                         true,
                     );

@@ -78,6 +78,11 @@ bearer 권한이므로 tool 결과로 내보내지 않도록 설계되어 있다
 `"reported_by_seller"`는 해시가 판매자의 보고이고 이 서버가 체인에서 확인한 값이 아니라는
 뜻이다. `explorerUrl`을 열어 지불 계정에서 `payTo`로 간 이전을 확인한다.
 
+외부 상점이 서명된 결제를 받은 뒤 실패로 답하거나 읽을 수 없는 본문을 보내면 코드는 항상
+`SETTLEMENT_UNKNOWN`이고 `retry: false`다. 503·429·402 같은 상태도, 판매자가 적은 실패 이유도 "청구되지 않았다"는
+근거로 쓰지 않는다. 그 서버는 서명된 결제를 만료 전까지(최대 5분) 언제든 정산할 수 있기
+때문이다. 5분이 지난 뒤 잔액이나 탐색기를 확인하고 다시 결제할지 정한다.
+
 ## 2. 사전 조건
 
 | 항목 | 비고 |
@@ -352,9 +357,9 @@ Claude Desktop 등 JSON 설정 클라이언트 (`mcpServers`):
 | `LIMIT_EXCEEDED` (`left in this period`) | 이번 주기 잔량 부족 | 주기가 돌아온 뒤 재시도 — 정상 동작이다 |
 | `LIMIT_EXCEEDED` (`lifetime total`) | 평생 총액 잔량 부족 | 기다려도 열리지 않는다 — permission 재서명이 필요하다 |
 | `PERMISSION_INACTIVE` | 회수·만료·미개시 | permission 재서명 또는 체인 상태 확인 |
-| `PAYMENT_REJECTED` | 판매자·facilitator가 명시적으로 거절 | 자금 불변. `detail` 확인 |
-| `SELLER_UNAVAILABLE` | 판매자가 결제를 받지 못함 — facilitator가 요청 제한·준비 안 됨으로 보지 않았거나(503) 판매자 자체의 429. 외부 상점 URL의 등록 조회가 답하지 않았을 때도 이 코드이고, 그때는 그 서버에 아무것도 보내지 않았다 | 자금 불변. 같은 오퍼로 잠시 뒤 재시도 |
-| `SETTLEMENT_UNKNOWN` | 정산 결과 미확인 | **재시도 금지.** 도구를 다시 부르면 새 leaf를 서명하므로 두 번 낼 수 있다. [GIWA 런북 6장](giwa-demo-runbook.md) 절차로 확인 |
+| `PAYMENT_REJECTED` | 판매자·facilitator가 명시적으로 거절. 호스팅 상점에서만 나온다(§1.1) | 자금 불변. `detail` 확인 |
+| `SELLER_UNAVAILABLE` | 판매자가 결제를 받지 못함 — facilitator가 요청 제한·준비 안 됨으로 보지 않았거나(503) 판매자 자체의 429. 외부 상점 결제에서는 서명된 결제를 보내기 전에만 나온다: 등록 조회가 답하지 않았거나, 그 서버가 첫 요청에 503·429로 답했을 때다 | 자금 불변. 같은 오퍼로 잠시 뒤 재시도 |
+| `SETTLEMENT_UNKNOWN` | 정산 결과 미확인. 결제를 보낸 뒤 받은 성공 응답의 본문을 읽지 못한 경우와, 외부 상점이 서명된 결제를 받은 뒤 답한 모든 실패도 이 코드다(§1.1) | **재시도 금지.** 도구를 다시 부르면 새 leaf를 서명하므로 두 번 낼 수 있다. [GIWA 런북 6장](giwa-demo-runbook.md) 절차로 확인 |
 
 permission 파일이 위임 0개로 디코드되는 경우는 이 서버에서는 부팅 검증이
 잡으므로 `RUNTIME_UNAVAILABLE`

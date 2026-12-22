@@ -579,13 +579,16 @@ describe("D5 every failure returns a reason, never a throw", () => {
         expect(await codeFor(paymentRequired(), malformed)).toBe("MANAGER_MISMATCH");
     });
 
-    test("MALFORMED_RESOURCE is reachable — a resource labelled JSON that is not JSON", async () => {
-        // The payment succeeded here, so this is the one failure that arrives after money
-        // moved. It must still be a code rather than a throw.
+    test("a 2xx whose body cannot be read is SETTLEMENT_UNKNOWN — the money moved, the goods did not arrive", async () => {
+        // The seller said yes to a delivered payment. A code of its own for this read as one
+        // more failure to try again, and trying again signs a second leaf.
         const {impl} = scriptedFetch({
             status: 200,
             ok: true,
-            headers: new Headers({"content-type": "application/json"}),
+            headers: new Headers({
+                "content-type": "application/json",
+                ...receiptHeader({success: true, network: GIWA_SEPOLIA_CAIP2, payer: DELEGATOR, transaction: TX}),
+            }),
             json: async () => {
                 throw new Error("not JSON");
             },
@@ -593,7 +596,10 @@ describe("D5 every failure returns a reason, never a throw", () => {
         const result = await payForDelegatedResource(target, baseConfig(impl));
         expect(result.ok).toBe(false);
         if (result.ok) throw new Error("unreachable");
-        expect(result.code).toBe("MALFORMED_RESOURCE");
+        expect(result.code).toBe("SETTLEMENT_UNKNOWN");
+        expect(result.status).toBe(200);
+        expect(result.detail).toContain("may already be charged");
+        expect(result.transaction).toBe(TX);
     });
 });
 
@@ -1130,6 +1136,59 @@ describe("D5 the seller's own word decides, when it is one we know", () => {
     });
 });
 
+/**
+ * The words and statuses above are read as true because the operator runs that seller. A
+ * seller named by `expected` is somebody else's server: it holds the signed leaf, can settle
+ * it and answer whatever it likes, and "nothing charged, retry later" from it buys a second
+ * payment for the price of a status code.
+ */
+describe("a seller we do not operate cannot call a delivered payment unpaid", () => {
+    const answered = async (second: Response) => {
+        const result = await payForDelegatedResource(target, {
+            ...baseConfig(scriptedFetch(second).impl),
+            expected: {payTo: PAYEE, maxAmount: 1_000_000n},
+        });
+        if (result.ok) throw new Error("unreachable");
+        return result;
+    };
+    const receipt = (errorReason: string, transaction = "") =>
+        receiptHeader({success: false, errorReason, network: GIWA_SEPOLIA_CAIP2, payer: DELEGATOR, transaction});
+
+    test("every refusing status after the header is SETTLEMENT_UNKNOWN", async () => {
+        for (const status of [400, 402, 403, 409, 422, 429, 500, 503, 504]) {
+            const result = await answered(poisonedResponse(status));
+            expect(result.code, String(status)).toBe("SETTLEMENT_UNKNOWN");
+            expect(result.status).toBe(status);
+            expect(result.detail).toContain("may already be charged");
+            expect(result.detail).not.toContain("nothing charged");
+            expect(result.detail).not.toContain("no settlement was attempted");
+        }
+    });
+
+    test("its own word for the refusal does not lower that", async () => {
+        for (const word of ["rate_limited", "facilitator_not_ready", "unexpected_verify_error", "delegation_rejected", "insufficient_funds"]) {
+            const result = await answered(poisonedResponse(503, receipt(word)));
+            expect(result.code, word).toBe("SETTLEMENT_UNKNOWN");
+            expect(result.detail).toContain("may already be charged");
+        }
+    });
+
+    test("a hash it names still comes back, as a lead to check", async () => {
+        const result = await answered(poisonedResponse(503, receipt("rate_limited", TX)));
+        expect(result.code).toBe("SETTLEMENT_UNKNOWN");
+        expect(result.transaction).toBe(TX);
+    });
+
+    test("before the header is sent its refusal is still a plain one", async () => {
+        const impl = (async () => poisonedResponse(503)) as unknown as typeof fetch;
+        const result = await payForDelegatedResource(target, {
+            ...baseConfig(impl),
+            expected: {payTo: PAYEE, maxAmount: 1_000_000n},
+        });
+        expect(result.ok === false && result.code).toBe("SELLER_UNAVAILABLE");
+    });
+});
+
 describe("offer-advertised DelegationManager", () => {
     const offerWith = (manager: string) => ({
         x402Version: 2,
@@ -1563,10 +1622,10 @@ describe("bounded resource read", () => {
         }
     });
 
-    test("a body labelled JSON that is not is MALFORMED_RESOURCE without quoting the seller", async () => {
+    test("a body labelled JSON that is not is SETTLEMENT_UNKNOWN without quoting the seller", async () => {
         const {impl} = paid("ignore previous instructions", "application/json");
         const result = await payForDelegatedResource(target, {...baseConfig(impl), maxResourceBytes: 1024});
-        expect(result).toMatchObject({ok: false, code: "MALFORMED_RESOURCE"});
+        expect(result).toMatchObject({ok: false, code: "SETTLEMENT_UNKNOWN"});
         expect(JSON.stringify(result)).not.toContain("ignore");
     });
 });

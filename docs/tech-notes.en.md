@@ -1069,6 +1069,15 @@ protection exists: they are the two mined-failure words, they arrive with a hash
 already reads, and admitting either as one more §9-shaped refusal would turn that into
 "nothing happened, pay again".
 
+That classification is only for a seller the operator runs. An external marketplace shop (a
+call that sets `expected`) is a third party's server holding the signed leaf: it can settle and
+still answer 503, or answer first and settle afterwards. So every non-2xx after the header is
+`SETTLEMENT_UNKNOWN` there, whatever the status or the word. Only a hash the seller names is
+kept, as a lead to check.
+
+A 2xx whose body cannot be read is `SETTLEMENT_UNKNOWN` from any seller. The seller said the
+payment was taken and what was bought never arrived, so calling again buys the same item twice.
+
 The distinction is grounded in a real incident. GIWA `0x533c5cb2…9964c`
 (block 31634935) actually transferred 1.00 mUSDC from the payer, yet the caller
 received `PAYMENT_REJECTED` — the receipt-wait timeout had been configured

@@ -108,7 +108,7 @@ export function createPayments(store: MapaeStore, admissions: ArcadeStore, optio
                 const confirmed = recover(admissions.get(ticket.id)!);
                 if (confirmed) return ticketBody(confirmed.ticket, confirmed.order, options.mode);
                 if (!result.ok) {
-                    const unknown = result.code === "SETTLEMENT_UNKNOWN" || result.code === "MALFORMED_RESOURCE";
+                    const unknown = result.code === "SETTLEMENT_UNKNOWN";
                     admissions.fail(ticket.id, unknown ? "unknown" : "rejected", result.code);
                     throw new ArcadeError(unknown ? "payment_unresolved" : "payment_rejected", 409,
                         unknown ? "Settlement is unresolved. No admission or new charge is allowed until reconciliation." : "The delegated payment was refused. No ticket was issued.");

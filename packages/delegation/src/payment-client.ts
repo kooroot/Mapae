@@ -111,9 +111,11 @@ export type DelegatedPaymentFailureCode =
      * gone from the ladder — an unsettled payment is 504 `settlement_unknown` now, and a
      * refused one a 402 that re-issues the offer — but the reading below is what keeps the
      * loss from returning under some other status.
+     *
+     * A 2xx whose body cannot be read is the same claim: the seller said yes, and what was
+     * bought never arrived.
      */
     | "SETTLEMENT_UNKNOWN"
-    | "MALFORMED_RESOURCE"
     | "TRANSPORT_ERROR";
 
 /**
@@ -276,7 +278,9 @@ export interface DelegatedPaymentConfig {
     preflight?: (requirements: Erc7710PaymentRequirements) => Promise<PreflightVerdict>;
     /**
      * Refuse, before preflight and signing, any offer that names another recipient or a
-     * higher amount. Absent for the operator's own seller, whose 402 is trusted as is.
+     * higher amount. Absent for the operator's own seller, whose 402 is trusted as is —
+     * and so is its account of a failure. With this set, every refusal that follows the
+     * signed payment is `SETTLEMENT_UNKNOWN`, whatever the seller says about it.
      */
     expected?: OfferExpectation;
     /**
@@ -958,6 +962,18 @@ export async function payForDelegatedResource(
         // header is sent is a genuine TRANSPORT_ERROR; the difference is the header.
         return sent("SETTLEMENT_UNKNOWN", `no answer after the payment was sent: ${errorMessage(error)}`);
     }
+    const refusal = readSellerRefusal(second.headers.get(PAYMENT_RESPONSE_HEADER));
+    /** A failure after delivery: what it means for the payer's money, and the hash to check if one was named. */
+    const failed = (code: SellerRefusalCode, what: string): DelegatedPaymentResult => {
+        // The hash is matched against a hex pattern before it gets here, so it is a hash and
+        // not seller prose — and it is the one thing the caller can take to an explorer.
+        const {transaction} = refusal;
+        const found = transaction === undefined ? "" : ` — transaction ${transaction}`;
+        return {
+            ...sent(code, `${what} — ${REFUSAL_NOTE[code]}${found}`, second.status),
+            ...(code === "SETTLEMENT_UNKNOWN" && transaction !== undefined ? {transaction} : {}),
+        };
+    };
     if (!second.ok) {
         // Do not read the body: a malicious seller can reflect Payment-Signature after
         // we have sent a bearer permission context. The `Payment-Response` header is read
@@ -965,7 +981,6 @@ export async function payForDelegatedResource(
         // a seller that says which failure this was knows more than its status code does:
         // the same 402 covers a refused delegation and a settlement that charged nobody, and
         // any status is also whatever the proxies in between made of it.
-        const refusal = readSellerRefusal(second.headers.get(PAYMENT_RESPONSE_HEADER));
         const byStatus: SellerRefusalCode = SETTLEMENT_UNKNOWN_STATUSES.has(second.status)
             ? "SETTLEMENT_UNKNOWN"
             : SELLER_UNAVAILABLE_STATUSES.has(second.status)
@@ -980,8 +995,12 @@ export async function payForDelegatedResource(
         // broadcast, so the answer is not "nothing happened, pay again" even when the word
         // says so. Upward it does move: `settlement_pending` on a 402 is a doubt the status
         // never carried.
+        //
+        // All of that reads a seller the operator runs. One named by `expected` is somebody
+        // else's server, holding a leaf it can settle until it expires: "not charged" is a
+        // claim it profits from, so neither its status nor its word is taken for one.
         const code: SellerRefusalCode =
-            byStatus === "SETTLEMENT_UNKNOWN" || refusal.transaction !== undefined
+            config.expected !== undefined || byStatus === "SETTLEMENT_UNKNOWN" || refusal.transaction !== undefined
                 ? "SETTLEMENT_UNKNOWN"
                 : (refusal.code ?? byStatus);
         const what =
@@ -992,13 +1011,7 @@ export async function payForDelegatedResource(
                   : code === "SELLER_UNAVAILABLE"
                     ? `seller could not take the payment (${second.status})`
                     : `seller rejected the payment (${second.status})`;
-        // The hash is matched against a hex pattern before it gets here, so it is a hash and
-        // not seller prose — and it is the one thing the caller can take to an explorer.
-        const found = refusal.transaction === undefined ? "" : ` — transaction ${refusal.transaction}`;
-        const failed = sent(code, `${what} — ${REFUSAL_NOTE[code]}${found}`, second.status);
-        return code === "SETTLEMENT_UNKNOWN" && refusal.transaction !== undefined
-            ? {...failed, transaction: refusal.transaction}
-            : failed;
+        return failed(code, what);
     }
 
     // A paid resource is whatever the seller serves — a ticket as JSON, a report as
@@ -1031,12 +1044,12 @@ export async function payForDelegatedResource(
                 } catch {
                     // The parser's own message quotes the text it choked on, which here is
                     // the seller's — and the bearer header is already on the wire.
-                    return sent("MALFORMED_RESOURCE", "resource is labelled JSON and is not");
+                    return failed("SETTLEMENT_UNKNOWN", "resource is labelled JSON and is not");
                 }
             }
         }
     } catch (error) {
-        return sent("MALFORMED_RESOURCE", `resource could not be read: ${errorMessage(error)}`);
+        return failed("SETTLEMENT_UNKNOWN", `resource could not be read: ${errorMessage(error)}`);
     }
     // The payment succeeded, so this body is what the caller paid for and has to
     // come back. It is still seller-controlled text that lands in MCP tool output
