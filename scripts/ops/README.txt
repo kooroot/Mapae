@@ -57,6 +57,11 @@ when investigating gaps. Its browser check exercises both Faucet tabs in English
 and Korean with all API calls intercepted. This runner measures its own disk.
 See apps/ops-monitor/README.md.
 
+BACKEND UPGRADE d4ab192 -> c1643b4 (systemd VM)
+Follow scripts/ops/upgrade-c1643b4.ko.md. Download the script outside the
+serving checkout and never run git pull there while the services are running.
+The rollback command changes the source only and keeps the active databases.
+
 ENCRYPTED SQLITE SNAPSHOT
 Create a private 32-byte hex key file with openssl rand -hex 32 redirected into a
 new chmod-600 file. Keep a second copy of that key OFF the serving host, separate
