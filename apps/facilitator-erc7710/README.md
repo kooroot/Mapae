@@ -12,11 +12,15 @@ ERC-7710 위임 결제의 검증·정산 서비스. 판매자가 `/verify`로 �
 | `METRICS_TOKEN` | (없음) | 없으면 `GET /metrics`는 `503 metrics_disabled`. 16자 이상으로 두면 `Authorization: Bearer <token>`에 답한다 |
 | `RELAYER_DAILY_WEI` | `500000000000000` (0.0005 ETH) | 정산 서명자가 하루(UTC)에 쓸 수 있는 가스 상한, wei |
 | `RELAYER_PAYER_DAILY_WEI` | `RELAYER_DAILY_WEI / 10` | payer 한 명이 하루에 쓰게 하는 가스 몫, wei. `RELAYER_DAILY_WEI`보다 크면 기동을 거부하고, `RELAYER_DAILY_WEI`가 10 wei 미만이면 기본값이 없으므로 직접 정해야 한다 |
+| `RELAYER_IP_DAILY_WEI` | `RELAYER_DAILY_WEI / 2` | IP 하나(IPv6는 /64)가 하루에 쓰게 하는 가스 몫, wei. 원격 판매자의 서버는 구매자 전부가 주소 하나로 보이므로 기본값이 절반이다. 메모리에만 있고 재시작하면 0부터 센다. `RELAYER_DAILY_WEI`보다 크면 기동을 거부한다 |
+| `RELAYER_RESERVED_SELLERS` | (없음) | 가스를 남겨 둘 판매자의 `payTo` 주소, 쉼표로 구분. **터널이 아니라 루프백으로 부르는 판매자만** 남겨 둔 몫을 쓴다(아래 "일일 가스 예산"). 주소가 아닌 값이 하나라도 있으면 기동을 거부한다. 없으면 하루 예산을 나누지 않고, 기동 로그가 그렇다고 적는다 |
+| `RELAYER_OPEN_DAILY_WEI` | `RELAYER_DAILY_WEI / 2` | 목록에 없는 판매자의 결제와 터널로 들어온 결제 **전부가 함께** 하루에 쓰는 가스 몫, wei. 목록 없이 이것만 두거나 `RELAYER_DAILY_WEI`보다 크면 기동을 거부한다 |
 | `FACILITATOR_RATE_PER_HOUR` | `600` | 한 IP가 한 시간에 `/verify`와 `/settle`을 합쳐 부를 수 있는 횟수 |
 | `MAX_SETTLEMENT_AMOUNT` | `10.00` | 한 번에 정산하는 결제 금액 상한(tUSDC). 온체인 caveat이 본 통제고, 이것은 백스톱이다 |
 
 나머지 변수(서명자 키·주소, RPC, 바인드, 가스 상한, 영수증 타임아웃)는
-`.env.example`에 있다.
+`.env.example`에 있다. `GIWA_SEPOLIA_RPC_URL`의 노드는 `eth_simulateV1`을 지원해야 한다 —
+기동 때 한 번 불러 보고, 답하지 못하면 그 이유를 적고 뜨지 않는다.
 
 ## 일일 가스 예산
 
@@ -24,19 +28,80 @@ ERC-7710 위임 결제의 검증·정산 서비스. 판매자가 `/verify`로 �
 payer는 위임이 허락하는 만큼 정산을 요구할 수 있다. 그래서 `/settle`은 가스 견적 뒤,
 브로드캐스트 전에 `가스 × maxFeePerGas`를 예산에서 먼저 잡는다.
 
-총액(`RELAYER_DAILY_WEI`)과 payer별 몫(`RELAYER_PAYER_DAILY_WEI`)을 검사하고,
-결제 기록·nonce·두 예약을 하나의 SQLite 트랜잭션으로 저장한다. 어느 한도가 부족하거나
+총액(`RELAYER_DAILY_WEI`)과 payer별 몫(`RELAYER_PAYER_DAILY_WEI`), 공용
+몫(`RELAYER_OPEN_DAILY_WEI`, `RELAYER_RESERVED_SELLERS`가 있을 때만)을 검사하고,
+결제 기록·nonce·예약을 하나의 SQLite 트랜잭션으로 저장한다. 어느 한도가 부족하거나
 쓰기 하나가 실패하면 전부 롤백하고 전송하지 않는다. 재시작해도 미확정 예약이 남는다.
+
+목록을 두면 하루에서 공용 몫을 뺀 나머지는 **목록에 있는 판매자가 루프백으로 부른 결제**에만
+쓰인다. 같은 머신의 호스티드 상점이 그렇게 부른다. 나머지 결제는 모두 공용 몫에서 나간다 —
+목록에 없는 판매자의 결제도, `CF-Connecting-IP`가 붙어 터널로 들어온 결제도 `payTo`와
+상관없이 그렇다. `payTo`는 누구나 적을 수 있고 1 base unit만 보내도 진짜 결제라서, 그것만
+보고 남겨 둔 몫을 내주면 아무나 그 몫을 쓴다. 그래서 목록에 있어도 다른 머신에서 터널로
+부르는 판매자는 남겨 둔 몫을 쓰지 못한다. 어느 쪽에서 나갔는지는 예약할 때 저널에 적고,
+정산하거나 해제할 때 그 기록을 따른다 — 그사이에 목록이 바뀌어도 같다.
+
+호스티드 상점을 facilitator와 다른 머신이나 별도 서비스로 띄워 공개 주소로 부르게 하면 상점의
+구매자 전부가 상점 서버의 IP 하나로 세어진다. 하루 가스의 `RELAYER_IP_DAILY_WEI`, 시간당
+`FACILITATOR_RATE_PER_HOUR`, 동시 준비 8건을 모두 함께 쓴다. 그 배치에서는 목록을 두지 않는다 —
+상점도 터널로 들어오므로 공용 몫만 쓰게 될 뿐이다. 대신 `RELAYER_IP_DAILY_WEI`와
+`FACILITATOR_RATE_PER_HOUR`를 상점의 거래량에 맞춰 올린다.
+
+IP별 몫(`RELAYER_IP_DAILY_WEI`)만 저널 밖, 프로세스 메모리에 있다. IP는 개인정보라 DB에도
+로그에도 남기지 않기 때문이다. 저널에 적기 직전에 잡고, 저널의 예약이 정산·해제될 때 같은
+금액으로 정산한다. 날이 바뀌면 전날 것을 통째로 버린다. 키는 요청 제한과 같은 헤더에서
+읽고, 헤더가 없는 우리 서비스의 요청은 세지 않는다.
+
+기본 하루 예산은 0.001 gwei에서 정상 결제(333,523 가스) 약 1,500건이고, payer 한 명의
+몫은 약 150건이다.
+
+### 가스를 쓰기 전에 확인하는 것
+
+`/verify`와 `/settle`은 redeem을 `eth_simulateV1`로 먼저 돌린다(`redemption.ts`).
+`/settle`은 그 뒤에 가스를 견적한다. 둘 다 `gas`에 `MAX_REDEMPTION_GAS`를 넣는다 — 위임은
+자기 enforcer를 지정하므로 시뮬레이션이 돌리는 코드는 호출자가 고른 것이고, 상한이 없으면
+노드의 최대치까지 돈다. 상한을 넘거나 다 쓰면 판정이지 "준비 안 됨"이 아니다.
+
+성공만으로는 통과시키지 않는다. 시뮬레이션 로그에 정산 자산의
+`Transfer(payer → payTo, 정확히 그 금액)`이 하나 있어야 한다. 돈을 옮기지 않고 성공하는
+redeem은 가스만 태우므로 채굴하기 전에 거절한다.
+
+`/verify`가 동시에 돌리거나 기다리게 할 수 있는 시뮬레이션은 전체 24건, IP당 8건이다.
+넘치면 기다리게 하지 않고 바로 `facilitator_not_ready`(503)로 답한다. `/verify`는 RPC
+대기열도 따로 써서, 밀려 있어도 `/settle`이 그 뒤에 서지 않는다.
+
+`/settle`은 결제를 한 줄로 세워 하나씩 준비한다(nonce·시뮬레이션·견적·저널 기록). 한 IP가 이
+줄에 세울 수 있는 것은 8건, 전체는 64건이고, 넘치면 역시 `facilitator_not_ready`다 — 거절될
+결제 수백 건을 한 번에 보내 다른 판매자의 정산을 그 뒤에 세우지 못한다. 거절로 끝나는 준비는
+RPC 왕복 세 번이라, 왕복이 180 ms쯤까지면 64건이 판매자의 대기 한도 35초 안에 끝난다.
+영수증을 기다리는 동안은 세지 않고, 저널에 이미 있는 결제는 줄에 서지 않고 바로 답한다.
+
+### 막지 못하는 것
+
+이 몫들은 누가 하루를 말리는 속도와 범위를 줄일 뿐, 진짜 구매자와 흉내를 구별하지 못한다.
+
+- 테스트넷 mUSDC는 공짜다. **호스티드 상점에서 목록에 있는 판매자의 상품을 실제로 사는 payer가
+  충분히 많고 IP도 여럿이면 남겨 둔 몫까지 하루를 다 쓸 수 있다.** payer 몫은 계정 하나를
+  묶지 사람 하나를 묶지 않는다.
+- 목록(`RELAYER_RESERVED_SELLERS`)이 없으면 하루를 나누지 않는다. 자기 자신에게 결제하는 계정
+  열 개와 IP 두 개로 하루가 끝난다. 목록이 있으면 그런 결제는 공용 몫까지만 쓴다.
+- 공용 몫은 먼저 온 쪽이 쓴다. 다 쓰이면 목록에 없는 판매자와 터널로 부르는 판매자는 모두
+  UTC 자정까지 `budget_exhausted`를 받는다.
+- `/settle` 줄은 IP 여덟 개면 찬다. 그동안 다른 판매자의 새 결제는 청구 없이
+  `facilitator_not_ready`를 받고, 자리가 나면 같은 결제로 다시 시도할 수 있다.
+- 시뮬레이션과 채굴을 구별해 다르게 움직이는 코드는 시뮬레이션을 통과할 수 있다. 그런 거래는
+  `settlement_reverted`나 `vendor_not_credited`로 끝나고 가스는 쓴다. 잃는 양은 위의 몫이 묶는다.
+- IP 몫은 재시작하면 0부터 다시 센다. 그때도 총액·payer 몫·공용 몫은 DB에서 이어진다.
 
 | 상황 | 예산 처리 | 응답 |
 | --- | --- | --- |
-| 시뮬레이션·가스 견적·수수료 견적 중 RPC가 답하지 않음 | 예약 전, 브로드캐스트 없음 | `200 {success: false, errorReason: "facilitator_not_ready"}`, 원장에 행 없음 — 판정이 없었다 |
-| 시뮬레이션이 revert하거나 가스 상한을 넘음 | 예약 전, 브로드캐스트 없음 | `200 {success: false, errorReason: "delegation_rejected"}`, 원장에 `rejected` |
-| payer 몫이 모자람 | 아무것도 잡지 않음, 브로드캐스트 없음 | `200 {success: false, errorReason: "payer_budget_exhausted"}`, 원장에 `rejected` |
-| 그날 총액이 모자람 | 두 예약과 결제 기록 모두 저장하지 않고 브로드캐스트 없음 | `200 {success: false, errorReason: "budget_exhausted"}`, 원장에 `rejected` |
-| 영수증 도착 | 영수증의 실제 비용(L1 데이터 수수료 포함)을 두 예산에 같이 정산 | 정상 흐름 |
+| 브로드캐스트 전 단계(nonce·시뮬레이션·가스와 수수료 견적·서명)에서 RPC가 답하지 않거나 노드 자신의 오류로 답함 | 예약 전, 브로드캐스트 없음 | `200 {success: false, errorReason: "facilitator_not_ready"}`, 원장에 행 없음 — 판정이 없었다 |
+| 시뮬레이션이 revert하거나, 가스 상한에 들지 않거나, 판매자에게 정확한 금액을 보내지 않음 | 예약 전, 브로드캐스트 없음 | `200 {success: false, errorReason: "delegation_rejected"}`, 원장에 `rejected` |
+| payer 몫 또는 IP 몫이 모자람 | 아무것도 잡지 않음, 브로드캐스트 없음 | `200 {success: false, errorReason: "payer_budget_exhausted"}`, 원장에 `rejected` |
+| 그날 총액 또는 공용 몫이 모자람 | 예약과 결제 기록 모두 저장하지 않고 브로드캐스트 없음 | `200 {success: false, errorReason: "budget_exhausted"}`, 원장에 `rejected` |
+| 영수증 도착 | 영수증의 실제 비용(L1 데이터 수수료 포함)을 예약했던 모든 예산에 같이 정산 | 정상 흐름 |
 | RPC 전송 응답을 잃음 | 전송 전에 로컬에서 계산한 해시와 예약 전액을 보존 | 해시를 포함한 `settlement_pending`, 복구 기록을 미확정으로 유지 |
-| 해시는 있는데 영수증이 없음 | 예약 전액을 두 예산에 그대로 청구 | 해시를 포함한 `settlement_pending`, 복구 기록을 미확정으로 유지 |
+| 해시는 있는데 영수증이 없음 | 예약 전액을 예약했던 모든 예산에 그대로 청구 | 해시를 포함한 `settlement_pending`, 복구 기록을 미확정으로 유지 |
 | 채굴된 거래가 revert | 실제 가스 비용 정산 | `settlement_reverted`, 해시·가스를 포함한 `error` 원장 |
 | 채굴됐는데 영수증에 판매자 앞 `Transfer`가 없음 | 영수증의 실제 비용을 청구 | `vendor_not_credited`, 원장에 `error` |
 
@@ -84,14 +149,16 @@ payer는 위임이 허락하는 만큼 정산을 요구할 수 있다. 그래서
 | `unexpected_verify_error` / `unexpected_settle_error` | 위 어디에도 속하지 않는 예외 — 우리 쪽 결함이다. 브로드캐스트 전에 던졌으므로 청구된 것은 없지만 위임에 대한 판정도 아니다 |
 | `delegation_rejected` | 거절 판정 중 §9 밖의 유일한 낱말 — 아래 |
 | `rate_limited` / `facilitator_not_ready` | 거절이 아니라 "요청을 보지 않았다" — 위 "요청 제한", 아래 "`/health`" |
-| `budget_exhausted` / `payer_budget_exhausted` | 거절이지만 §9 밖이다 — 위임이 아니라 그날 가스 예산이 거절했다(위 "일일 가스 예산") |
+| `budget_exhausted` / `payer_budget_exhausted` | 거절이지만 §9 밖이다 — 위임이 아니라 그날 가스 예산이 거절했다(위 "일일 가스 예산"). 앞의 것은 총액이나 공용 몫, 뒤의 것은 payer 몫이나 IP 몫이다. 어느 몫이었는지는 운영자 로그에만 `(open pool)`·`(address share)`로 남는다 |
 | `settlement_reverted` / `vendor_not_credited` | 거절이 아니라 채굴된 terminal 결과 — `describeFailure`가 아니라 영수증을 읽은 저널이 내고, 가스는 이미 썼다(위 표) |
 
 `delegation_rejected`는 §9 밖에 있으므로 정의가 좁다: facilitator가 라이브 상태로 위임을
-검사했고 체인이 redeem을 거부했다 — 디코드된 시뮬레이션 revert(노드가 `-32000`으로 보고해
-viem에 revert 데이터가 없는 `ExecutionRevertedError`까지), 또는 `MAX_REDEMPTION_GAS`를
-넘는 가스. "viem 오류면 전부"가 아니다: 우리 인코딩 실수 같은 다른 viem 오류는
-`unexpected_*_error`다 — facilitator는 체인이 본 적 없는 위임을 거절됐다고 말하지 않는다.
+검사했고 redeem이 되지 않거나 판매자에게 돈을 보내지 않는다 — 시뮬레이션 revert, 시뮬레이션이나
+견적이 `MAX_REDEMPTION_GAS`에 들지 않음, 성공하지만 판매자 앞 정확한 `Transfer`가 없음.
+"노드 오류면 전부"가 아니다: 노드가 답하지 않았거나 자기 오류로 답한 것(아직 못 본 블록,
+한도 초과, 없는 메서드, 호출 결과가 빠진 답)은 `facilitator_not_ready`이고, 우리 인코딩 실수
+같은 다른 오류는 `unexpected_*_error`다 — facilitator는 체인이 본 적 없는 위임을 거절됐다고
+말하지 않는다.
 구매자를 재서명으로 보내는 마지막 판단은 판매자 사다리의 몫이고, 그쪽의
 `decideVerification`은 `/verify`의 `invalidReason`을 세 갈래로 읽는다:
 `rate_limited`·`facilitator_not_ready`·`unexpected_verify_error`는 판정이 아니라 "판정이
@@ -136,7 +203,7 @@ nonce에는 한 거래만 들어가므로 필러가 채굴됐으면 원래 거�
 `invalid_transaction_state`로 거절한다. 성공한 행과 아직 미확정인 행은 `/settle`이 복구할
 몫으로 남긴다. `/settle`은 영수증 상태와
 판매자 앞 정확한 `Transfer`를 확인한다. 성공·채굴 revert·미입금 결과 모두 원장에 한 번만
-기록하고, 실제 비용(L1 수수료 포함)을 **최초 예약한 UTC 날짜**의 두 예산에 원자적으로
+기록하고, 실제 비용(L1 수수료 포함)을 **최초 예약한 UTC 날짜**의 예산들에 원자적으로
 반영한다. 자정이나 재시작 뒤에도 같다. 원장 쓰기 실패는 미확정 기록을 남겨 재시도한다.
 
 영수증·재구성 해시를 확인할 수 없으면 해시를 실은 `settlement_pending`이고, 판매자는
@@ -170,8 +237,8 @@ nonce에는 한 거래만 들어가므로 필러가 채굴됐으면 원래 거�
 없다. 아무도 이름 대지 않은 루프백 요청은 우리 서비스라 세지 않는다. IPv6 주소는 /64
 단위로 센다 — 회선 하나가 받는 최소 할당이 /64라, 그 안에서 주소를 돌리면 매 요청이
 새 키가 되어 한도에 닿지 않는다. 결제 하나는 `/verify` 한 번과 `/settle`
-한 번이라 기본값 600회는 IP당 시간 결제 300건 — 그날 가스 예산이 정산할 수 있는
-수보다 많다.
+한 번이라 기본값 600회는 IP당 시간 결제 300건이다. 이 한도는 가스를 묶지 못한다 — 시간당
+300건이면 다섯 시간쯤에 하루 예산이 끝난다. 가스는 위의 몫들이 묶는다.
 
 넘친 요청은 RPC 큐에 아무것도 넣지 않고 원장에도 남지 않으며, 다른 거절처럼 200으로 답한다.
 
@@ -253,6 +320,8 @@ IP 하나(IPv6는 /64 하나)가 하루에 600회/시 × 24시간 = 14,400행, �
 - `budget.day` — 수치가 속한 UTC 날짜. `spentWei`는 실제 비용과 미확정 예약의 합이다. `remainingWei`는
   `max(0, limit - spent)`로 계산한다. 마지막
   영수증이 예약보다 비싸면 `spentWei`가 `limitWei`를 넘고 `remainingWei`는 `"0"`이다.
+  셋 다 하루 총액의 수치다. payer 몫·IP 몫·공용 몫은 나오지 않으므로,
+  `remainingWei`가 남아 있어도 `budget_exhausted`가 나갈 수 있다.
 
 ## `/health`
 
@@ -288,13 +357,18 @@ viem 버전 문구가 그대로 새어 나갔다.
 | `/verify` | `503 {isValid: false, invalidReason: "facilitator_not_ready"}` — 2xx가 아니면 판매자는 unavailable로 읽는다 |
 | `/settle` | `200 {success: false, network, errorReason: "facilitator_not_ready"}` — 2xx가 아니면 "답을 잃었다"가 되므로 본문으로 말한다 |
 
-프로브를 통과한 뒤 시뮬레이션·가스 견적·수수료 견적 중에 RPC가 죽어도 같은 답이다
-(`beforeBroadcast`가 그 단계의 전송 실패를 `RpcUnreachableBeforeBroadcast`로 올린다).
+프로브를 통과한 뒤 브로드캐스트 전에 RPC가 죽거나 노드가 자기 오류로 답해도 같은 답이다
+(`beforeBroadcast`가 그 단계에서 revert와 가스 상한이 아닌 실패를 모두
+`RpcUnreachableBeforeBroadcast`로 올린다).
 브로드캐스트 전이라 청구된 것이 없고 판정도 없으므로 두 경로 모두 위 표대로 답하고,
 `/settle`은 원장에 아무 행도 남기지 않는다 — 준비 프로브가 막은 요청과 똑같이. 전에는
 `/settle`이 이것을 `delegation_rejected`와 `rejected` 행으로 답해, 아무도 거절하지 않은
 위임을 구매자가 다시 서명하러 갔다. `sendRawTransaction`부터는 다르다: 노드가 트랜잭션을
-받았을 수 있으므로 거기서의 전송 실패는 해시를 실은 `settlement_pending`으로 남는다.
+받았을 수 있으므로, 답을 잃으면 같은 바이트를 약 1초 동안 세 번까지 더 보내고(`postSigned`)
+영수증이 결정한다.
+영수증도 오지 않으면 해시를 실은 `settlement_pending`으로 남는다.
+동시 준비 한도(`/verify` 전체 24건·IP당 8건, `/settle` 전체 64건·IP당 8건)를 넘었을 때도 위임을 보지
+않았으므로 위 표대로 답한다.
 
 예산은 내보내지 않는다 — "오늘 얼마나 남았나"는 하루를 말리는 게 남는 장사인지 재는
 숫자라 `/metrics` 토큰 뒤에 둔다.
@@ -309,7 +383,7 @@ bun run dev
 ## 검증
 
 ```bash
-bun test apps/facilitator-erc7710   # 요청 제한·payer 몫·§9 거절 낱말·재생 표시·/health 분류 + /metrics 순수 함수·원장 보존 + 재시작 증명
+bun test apps/facilitator-erc7710   # 요청 제한·동시 준비 한도·가스 몫들·시뮬레이션 판정·§9 거절 낱말·재생 표시·/health 분류 + /metrics 순수 함수·원장 보존 + 재시작 증명
 ```
 
 실제 프로세스 장애 검증은 저장소 루트에서 `bun run test:e2e:recovery`로 실행한다.

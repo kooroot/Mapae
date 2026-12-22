@@ -98,6 +98,8 @@ CREATE INDEX settlement_events_pay_to ON settlement_events (pay_to);
 
 -- One series per scope. 'total' is the service's own daily ceiling; a facilitator
 -- also keeps 'payer:<address>' beside it so one grant holder cannot spend the whole day.
+-- 'open' is what the day's open pool gave, when the facilitator reserves the rest for listed
+-- sellers; 'open:<payment intent>' marks a claim that drew on it, and goes when the claim closes.
 CREATE TABLE budget_days (
     scope TEXT NOT NULL,
     day TEXT NOT NULL,
@@ -165,7 +167,7 @@ CREATE INDEX orders_seller_created_at ON orders (seller_slug, created_at);
 -- whether the money moved, which is the one thing it exists to say. No amount, asset or
 -- recipient is kept — the fingerprint already pins them, and the paywall holds the offer.
 --
--- Admission limits the number of unresolved attempts. A lost receipt can
+-- Admission limits the number of recent unresolved attempts. A lost receipt can
 -- arrive long after an attempt, so the original binding must stay intact.
 CREATE TABLE payment_identifiers (
     id TEXT PRIMARY KEY,

@@ -18,6 +18,8 @@ import {
     SETTLEMENT_PENDING,
     UNEXPECTED_SETTLE_ERROR,
     UNEXPECTED_VERIFY_ERROR,
+    budgetDay,
+    causeChain,
     isRateLimitError,
     type Erc7710SettleResponse,
     type Erc7710VerifyResponse,
@@ -25,7 +27,7 @@ import {
 import {GIWA_SEPOLIA_CAIP2, ipBucket} from "@mapae/shared";
 import type {LimitRejection} from "@mapae/shared/ops-ingest";
 import {SettlementBudgetExceeded} from "@mapae/store";
-import type {MiddlewareHandler} from "hono";
+import type {Context, MiddlewareHandler} from "hono";
 import {
     ContractFunctionRevertedError,
     ExecutionRevertedError,
@@ -65,13 +67,18 @@ export const SETTLE_RATE_LIMITED: Erc7710SettleResponse = {
     errorReason: RATE_LIMITED,
 };
 
+/** Who asked, for the limits that depend on it. Held in memory, never logged or stored. */
+export interface Caller {
+    /**
+     * The client's network as `ipBucket` names it — the address for IPv4, the /64 for IPv6 —
+     * the same key the sponsored services count on, or `undefined` for one of our own services.
+     */
+    address: string | undefined;
+    /** The request came through the public tunnel, so anyone may have sent it. */
+    tunnelled: boolean;
+}
+
 /**
- * Refuse the (limit + 1)th request from one address within the window, before the body
- * is read and before anything is enqueued toward the RPC — so a flood costs a Map lookup
- * and nothing else. Until this existed the only bound on an anonymous caller was the
- * day's gas budget: 1,500 self-paid redemptions with free testnet tUSDC, and every other
- * seller got `budget_exhausted` until UTC midnight.
- *
  * Cloudflare sets `CF-Connecting-IP` on everything that comes through the tunnel, and the
  * tunnel is the only public path. A request without it came over loopback, and loopback
  * has two kinds of caller: our own services, exempt, and the hosted shop on the same
@@ -79,9 +86,18 @@ export const SETTLE_RATE_LIMITED: Erc7710SettleResponse = {
  * buyer in {@link CLIENT_IP_HEADER} and that buyer is counted. Without the forwarded
  * name the shop was an unlimited path to `/verify`'s simulation for anyone who could
  * spell a delegation.
- *
- * The window is the client's network as `ipBucket` names it — the address for IPv4,
- * the /64 for IPv6 — the same key the sponsored services count on.
+ */
+export function callerOf(c: Context): Caller {
+    const tunnel = c.req.header("cf-connecting-ip"), ip = tunnel ?? c.req.header(CLIENT_IP_HEADER);
+    return {address: ip === undefined ? undefined : ipBucket(ip), tunnelled: tunnel !== undefined};
+}
+
+/**
+ * Refuse the (limit + 1)th request from one address within the window, before the body
+ * is read and before anything is enqueued toward the RPC — so a flood costs a Map lookup
+ * and nothing else. Until this existed the only bound on an anonymous caller was the
+ * day's gas budget: 1,500 self-paid redemptions with free testnet tUSDC, and every other
+ * seller got `budget_exhausted` until UTC midnight. The window is per {@link Caller.address}.
  */
 export function rateLimitByIp(
     limiter: FixedWindowLimiter,
@@ -90,12 +106,12 @@ export function rateLimitByIp(
 ): MiddlewareHandler {
     let counted = 0;
     return async (c, next) => {
-        const ip = c.req.header("cf-connecting-ip") ?? c.req.header(CLIENT_IP_HEADER);
-        if (ip === undefined) return next();
+        const {address} = callerOf(c);
+        if (address === undefined) return next();
         const now = clock();
         counted += 1;
         if (counted % SWEEP_EVERY === 0) limiter.sweep(now);
-        if (!limiter.tryConsume(`ip:${ipBucket(ip)}`, now)) return c.json(refusal);
+        if (!limiter.tryConsume(`ip:${address}`, now)) return c.json(refusal);
         return next();
     };
 }
@@ -149,19 +165,113 @@ export function requireReadiness(
     };
 }
 
-// ── Gas budgets: the day's total and each payer's share of it ──────────────────────
+// ── Work in flight ─────────────────────────────────────────────────────────────────
+
+/** Every place to prepare a redemption is taken. No RPC was asked, so no verdict exists. */
+export class PreparationsBusy extends Error {
+    constructor() {
+        super("too many preparations in progress");
+        this.name = "PreparationsBusy";
+    }
+}
+
+/**
+ * How many steps may run at once, in total and per caller. The hourly rate limit bounds how
+ * often an address may ask, not how much of the RPC it may occupy at one moment. A step past
+ * either limit is refused rather than queued: a queue is what a flood would fill. A caller
+ * with no address is one of our own services, and counts towards the total alone.
+ */
+export class InFlightLimit {
+    #running = 0;
+    readonly #byCaller = new Map<string, number>();
+
+    constructor(
+        private readonly total: number,
+        private readonly perCaller: number,
+    ) {}
+
+    /** Callers holding a place now; nobody else is remembered. */
+    get callers(): number {
+        return this.#byCaller.size;
+    }
+
+    async run<T>(caller: string | undefined, step: () => Promise<T>): Promise<T> {
+        const own = caller === undefined ? 0 : (this.#byCaller.get(caller) ?? 0);
+        if (this.#running >= this.total || own >= this.perCaller) throw new PreparationsBusy();
+        this.#running += 1;
+        if (caller !== undefined) this.#byCaller.set(caller, own + 1);
+        try {
+            return await step();
+        } finally {
+            this.#running -= 1;
+            if (caller !== undefined) {
+                const left = this.#byCaller.get(caller)! - 1;
+                if (left === 0) this.#byCaller.delete(caller);
+                else this.#byCaller.set(caller, left);
+            }
+        }
+    }
+}
+
+// ── Gas budgets: each address's share of the day ───────────────────────────────────
+
+/**
+ * What one address may spend of the relayer's day. The journal holds the day's total, each
+ * payer's share and the open pool; this share is kept beside it in memory, because an
+ * address is personal data and is written nowhere. A restart therefore forgets it, and the
+ * journal's own ceilings are what still hold then.
+ *
+ * It follows the journal's rule: reserve the most the transaction can cost, then replace
+ * that by what it did cost once the claim closes. A claim left open keeps its reservation.
+ * Only today is kept, and a caller whose claims cost nothing is dropped, so the map holds no
+ * more entries than there were paid-for or open claims today.
+ */
+export class CallerGasShare {
+    #day = "";
+    #spent = new Map<string, bigint>();
+    #held = new Map<Hex, {caller: string; wei: bigint}>();
+
+    constructor(private readonly dailyWei: bigint) {}
+
+    get callers(): number {
+        return this.#spent.size;
+    }
+
+    reserve(paymentIntentId: Hex, caller: string, wei: bigint, now: number): void {
+        const day = budgetDay(now);
+        if (day !== this.#day) {
+            this.#day = day;
+            this.#spent = new Map();
+            this.#held = new Map();
+        }
+        const total = (this.#spent.get(caller) ?? 0n) + wei;
+        if (total > this.dailyWei) throw new SettlementBudgetExceeded("payer_budget_exhausted", "address share");
+        this.#spent.set(caller, total);
+        this.#held.set(paymentIntentId, {caller, wei});
+    }
+
+    /** Does nothing for a claim this process never reserved: an exempt caller's, or an earlier life's. */
+    settle(paymentIntentId: Hex, actualCost: bigint): void {
+        const hold = this.#held.get(paymentIntentId);
+        if (!hold) return;
+        this.#held.delete(paymentIntentId);
+        const spent = this.#spent.get(hold.caller)! - hold.wei + actualCost;
+        if (spent === 0n) this.#spent.delete(hold.caller);
+        else this.#spent.set(hold.caller, spent);
+    }
+}
 
 // ── Settlement failures ─────────────────────────────────────────────────────────────
 
 /**
- * Raised when the RPC stopped answering while the redemption was being simulated and
- * priced — before the reservation, before the broadcast. Nothing was charged and no
- * verdict on the delegation was formed: the readiness probe passed up to 5 s earlier,
- * and the transport dying one call later is the same non-answer. Both routes answer it
- * as they answer a failed probe, and `/settle` writes no ledger row for it, exactly as
- * the readiness middleware writes none. Until this existed `/settle` fell through to
- * `delegation_rejected` with a `rejected` row — a verdict nobody had formed, sending the
- * buyer to re-sign a grant nothing had refused.
+ * Raised when the RPC stopped answering, or answered with an error of its own, while the
+ * redemption was being simulated, priced and signed — before the reservation, before the
+ * broadcast. Nothing was charged and no verdict on the delegation was formed: the
+ * readiness probe passed up to 5 s earlier, and the transport dying one call later is the
+ * same non-answer. Both routes answer it as they answer a failed probe, and `/settle`
+ * writes no ledger row for it, exactly as the readiness middleware writes none. Until this
+ * existed `/settle` fell through to `delegation_rejected` with a `rejected` row — a verdict
+ * nobody had formed, sending the buyer to re-sign a grant nothing had refused.
  *
  * Only {@link beforeBroadcast} raises it, and only around the pre-broadcast stage. From
  * `sendRawTransaction` on, a transport failure is ambiguous — the node may have accepted
@@ -195,16 +305,18 @@ export class SettlementStorageUnavailable extends Error {
 }
 
 /**
- * Run one step of the stage before the broadcast — the simulation, the gas estimate, the
- * fee estimate — and raise a transport death inside it as
- * {@link RpcUnreachableBeforeBroadcast}. Every other throw (a revert, the gas cap) is a
- * verdict and passes through unchanged.
+ * Run one step of the stage before the broadcast: the nonce, the simulation, the gas and
+ * fee estimates, the signing. A refusal of the redemption is a verdict and passes through
+ * unchanged. Any other throw is raised as {@link RpcUnreachableBeforeBroadcast}: a node that
+ * is down, behind the head, out of quota or without the method has said nothing about the
+ * delegation, in whatever words. So what cannot be the node's, like our own encoding, is
+ * done outside.
  */
 export async function beforeBroadcast<T>(step: () => Promise<T>): Promise<T> {
     try {
         return await step();
     } catch (error) {
-        throw isRpcUnreachable(error) ? new RpcUnreachableBeforeBroadcast(error) : error;
+        throw isRedemptionRefusal(error) ? error : new RpcUnreachableBeforeBroadcast(error);
     }
 }
 
@@ -244,57 +356,29 @@ export class SettlementBroadcastRefused extends Error {
     }
 }
 
-const BROADCAST_REFUSALS = /insufficient funds|max fee per gas less than block base fee|intrinsic gas too low|nonce too low/i;
-
 /**
- * Whether a failed `eth_sendRawTransaction` means the node did not take these bytes. A
- * timeout, a 5xx and `already known` leave the transaction possibly accepted, and for
- * those only a receipt decides.
- *
- * This is a verdict about one send, not about the transaction: the same bytes may sit in
- * a pool this node cannot see, or be mined already (`nonce too low` is what a mined
- * transaction's own re-send gets). The caller may act on it only for bytes that have never
- * been sent before — `SettlementRecovery.settle` does exactly that. For those, `nonce too
- * low` means the nonce was handed out from a stale pending-nonce read and something else
- * holds it; releasing the claim is what lets the retry take a live one.
+ * Our verdict on a redemption that was tried and would not do: it fails, does not fit the
+ * gas cap, or succeeds without paying the seller. Raised before anything is reserved; the
+ * `cause` is what the node or viem said, when there is one.
  */
-export function isBroadcastRefusal(error: unknown): boolean {
-    for (const link of causeChain(error)) {
-        const details = (link as {details?: unknown}).details;
-        if (BROADCAST_REFUSALS.test(`${link.message} ${typeof details === "string" ? details : ""}`)) return true;
-    }
-    return false;
-}
-
-/** The redemption priced above the configured gas cap: a verdict, before the reservation. */
 export class RedemptionRejected extends Error {
-    constructor(message: string) {
-        super(message);
+    constructor(message: string, options?: ErrorOptions) {
+        super(message, options);
         this.name = "RedemptionRejected";
     }
 }
 
 /**
- * viem nests the error it decoded as the `cause` of the action that was running, so both
- * classifiers below walk the chain rather than read the top link. Eight is deeper than
- * any shape either side raises, and bounds a cause cycle.
+ * True for our own verdict, and when the chain itself answered "no" to the redemption.
+ * Deliberately not "any viem error": `BaseError` covers our own encoding mistakes too, and
+ * calling one of those a rejected delegation would send a buyer to re-sign a grant the chain
+ * never saw. Only a decoded revert counts — with `ExecutionRevertedError` for the node that
+ * reports one under a plain `-32000`, leaving viem no revert data to decode. What it says is
+ * not read: the caller chose the contract, and the contract chose the reason, so a revert with
+ * "rate limit exceeded" must stay a refusal.
  */
-function* causeChain(error: unknown): Generator<Error> {
-    let current: unknown = error;
-    for (let depth = 0; current instanceof Error && depth < 8; depth += 1) {
-        yield current;
-        current = current.cause;
-    }
-}
-
-/**
- * True when the chain itself answered "no" to the redemption. Deliberately not "any viem
- * error": `BaseError` covers our own encoding mistakes too, and calling one of those a
- * rejected delegation would send a buyer to re-sign a grant the chain never saw. Only a
- * decoded revert counts — with `ExecutionRevertedError` for the node that reports one
- * under a plain `-32000`, leaving viem no revert data to decode.
- */
-function isRedemptionRevert(error: unknown): boolean {
+function isRedemptionRefusal(error: unknown): boolean {
+    if (error instanceof RedemptionRejected) return true;
     for (const link of causeChain(error)) {
         if (link instanceof ContractFunctionRevertedError || link instanceof ExecutionRevertedError) {
             return true;
@@ -343,8 +427,8 @@ export function limitRejection(error: unknown): LimitRejection | null {
  * classification for both consumers, so the two can never disagree about what happened.
  *
  * `rejected`: nobody was charged. The code is the §9 word a {@link PaymentValidationError}
- * carries, a budget's own code, {@link DELEGATION_REJECTED} for a simulation revert or
- * the gas cap, and the route's §9 `unexpected_verify_error` / `unexpected_settle_error`
+ * carries, a budget's own code, {@link DELEGATION_REJECTED} for a simulation that failed,
+ * did not fit the gas cap or did not pay the seller, and the route's §9 `unexpected_verify_error` / `unexpected_settle_error`
  * for anything else — a bug of ours, and the only honest thing to call it: every throw
  * that reaches here happened before the broadcast, so the unexpected ones charged nobody
  * either, but nothing about them is a verdict on the delegation. Its `transaction` is the
@@ -353,8 +437,8 @@ export function limitRejection(error: unknown): LimitRejection | null {
  * always rides along. Mined failures are classified from the receipt by settlement.ts
  * and committed by the settlement journal, with their gas cost and transaction identity.
  * `not_ready`: no verdict at all ({@link RpcUnreachableBeforeBroadcast},
- * {@link SettlementStorageUnavailable}) — the answer is {@link SETTLE_NOT_READY} and
- * there is no row, because a row records a verdict.
+ * {@link SettlementStorageUnavailable}, {@link PreparationsBusy}) — the answer is the
+ * route's not-ready one and there is no row, because a row records a verdict.
  */
 export type SettlementFailure =
     | {outcome: "not_ready"}
@@ -363,14 +447,14 @@ export type SettlementFailure =
 
 export function describeFailure(error: unknown, route: "verify" | "settle"): SettlementFailure {
     if (error instanceof RpcUnreachableBeforeBroadcast || error instanceof SettlementStorageUnavailable
-        || error instanceof SettlementBroadcastRefused) return {outcome: "not_ready"};
+        || error instanceof SettlementBroadcastRefused || error instanceof PreparationsBusy) return {outcome: "not_ready"};
     if (error instanceof SettlementPending) {
         return {outcome: "error", errorCode: SETTLEMENT_PENDING, transaction: error.transaction};
     }
     const rejected = (errorCode: string): SettlementFailure => ({outcome: "rejected", errorCode, transaction: ""});
     if (error instanceof PaymentValidationError) return rejected(error.reason);
     if (error instanceof SettlementBudgetExceeded) return rejected(error.errorCode);
-    if (error instanceof RedemptionRejected || isRedemptionRevert(error)) return rejected(DELEGATION_REJECTED);
+    if (isRedemptionRefusal(error)) return rejected(DELEGATION_REJECTED);
     return rejected(route === "verify" ? UNEXPECTED_VERIFY_ERROR : UNEXPECTED_SETTLE_ERROR);
 }
 
@@ -393,15 +477,10 @@ export type FrameworkHealthError =
  * as the `cause` of whatever action was running, so the chain is walked. A rate-limit
  * answer that outlived the throttled transport's retries is the RPC refusing to answer,
  * which is the same thing from here — but that one is read from the error's text, and a
- * revert's text belongs to the contract: a delegation names its own caveat enforcers, so
- * a caller can make the simulation revert with "rate limit exceeded" and, until this
- * looked, was answered not-ready for a refusal — no ledger row, and an invitation to
- * retry. A `ContractFunctionRevertedError` anywhere in the chain is the RPC having
- * answered, whatever the reason says, and settles the question before the text is
- * consulted — as does viem's `ExecutionRevertedError`, the shape a revert takes when
- * the node reports it under a plain `-32000` instead of code `3`. {@link beforeBroadcast} asks the same question of the stage before the
- * broadcast on both routes: a transport death in there is no verdict on the delegation
- * either.
+ * revert's text belongs to the contract. A `ContractFunctionRevertedError` anywhere in the
+ * chain is the RPC having answered, whatever the reason says, and settles the question
+ * before the text is consulted — as does viem's `ExecutionRevertedError`, the shape a revert
+ * takes when the node reports it under a plain `-32000` instead of code `3`.
  */
 export function isRpcUnreachable(error: unknown): boolean {
     for (const link of causeChain(error)) {

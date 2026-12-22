@@ -1,11 +1,11 @@
 import {expect, test} from "bun:test";
 import {encodeEventTopics, encodeAbiParameters, erc20Abi, type TransactionReceipt} from "viem";
-import {PaymentValidationError, type ValidatedDelegatedPayment} from "@mapae/delegation";
-import {GIWA_SEPOLIA_CAIP2} from "@mapae/shared";
+import {CLIENT_IP_HEADER, PaymentValidationError, type ValidatedDelegatedPayment} from "@mapae/delegation";
 import {openStore, type MapaeStore, type SettlementRecord} from "@mapae/store";
 import {receiptFailure, settlementResponse, verifyKnownSettlement} from "./settlement.js";
 import {createPaymentRoutes} from "./routes.js";
-import {SettlementPending, SettlementStorageUnavailable, describeFailure} from "./guards.js";
+import {GIWA_SEPOLIA_CAIP2} from "@mapae/shared";
+import {RpcUnreachableBeforeBroadcast, SettlementPending, SettlementStorageUnavailable, describeFailure, type Caller} from "./guards.js";
 const A = `0x${"1".repeat(40)}` as const, B = `0x${"2".repeat(40)}` as const;
 const TOKEN = `0x${"3".repeat(40)}` as const, ID = `0x${"a".repeat(64)}` as const, HASH = `0x${"b".repeat(64)}` as const;
 // Only the receipt validator's fields are used; no cryptographic validation is bypassed in production.
@@ -142,4 +142,36 @@ test("an unreadable recovery journal is not-ready on both routes: nothing examin
     const settle = await app.request("/settle", {method: "POST", headers: JSON_HEADERS, body: "{}"});
     expect(settle.status).toBe(200);
     expect(await settle.json()).toEqual({success: false, transaction: "", network: GIWA_SEPOLIA_CAIP2, errorReason: "facilitator_not_ready"});
+});
+
+test("both routes tell the service who called, under the name the rate limit counts, and whether it came through the tunnel", async () => {
+    const seen: [string, Caller][] = [];
+    const s = openStore(":memory:");
+    try {
+        claimed(s);
+        const settled = settlementResponse(s.settlements.finish(ID, {at: 1, gasUsed: 50n, actualCost: 100n, errorCode: undefined}), false);
+        const app = createPaymentRoutes({validate: () => payment,
+            simulate: async (_payment, caller) => {seen.push(["verify", caller]);},
+            settle: async (_payment, caller) => {seen.push(["settle", caller]); return settled;}});
+        for (const headers of [{"cf-connecting-ip": "2001:db8:1:2::1", [CLIENT_IP_HEADER]: "198.51.100.7"}, {[CLIENT_IP_HEADER]: "198.51.100.7"}, {}] as Record<string, string>[]) {
+            for (const path of ["/verify", "/settle"]) await app.request(path, {method: "POST", headers: {...JSON_HEADERS, ...headers}, body: "{}"});
+        }
+        const callers = [{address: "2001:db8:1:2::/64", tunnelled: true}, {address: "198.51.100.7", tunnelled: false}, {address: undefined, tunnelled: false}];
+        expect(seen).toEqual(callers.flatMap((caller): [string, Caller][] => [["verify", caller], ["settle", caller]]));
+    } finally {s.close();}
+});
+
+test("a not-ready answer logs what the RPC said, without the key in its URL", async () => {
+    const lines: string[] = [], error = console.error;
+    console.error = (line: string) => {lines.push(line);};
+    try {
+        const died = async () => {throw new RpcUnreachableBeforeBroadcast(new Error("eth_simulateV1 is not available at https://rpc.example/very-secret-key"));};
+        const app = createPaymentRoutes({validate: () => payment, simulate: died, settle: died});
+        for (const path of ["/verify", "/settle"]) await app.request(path, {method: "POST", headers: JSON_HEADERS, body: "{}"});
+    } finally {console.error = error;}
+    expect(lines).toHaveLength(2);
+    for (const line of lines) {
+        expect(line).toContain("eth_simulateV1 is not available at https://rpc.example");
+        expect(line).not.toContain("very-secret-key");
+    }
 });

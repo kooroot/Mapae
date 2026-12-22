@@ -110,3 +110,59 @@ test("a terminal claim is never released", () => {
     expect(s.settlements.get(ID)?.terminal?.outcome).toBe("settled"); expect(s.budget.load("2026-09-13")).toBe(103n);
     expect(s.settlements.unsettled(A, 91342)).toEqual([]);
 });
+const DAY = "2026-09-13", NEXT = {...INPUT, nonce: 4, paymentIntentId: HASH, txHash: ID};
+/** A claim made with POOLED also draws from the day's open pool; one made with WHOLE_DAY is not held to it. */
+const WHOLE_DAY = {total: 5000n, payer: 5000n}, POOLED = {...WHOLE_DAY, open: 1500n};
+/** The payment intents marked as drawing on the open pool, read from the file itself. */
+function holds(path: string): string[] {
+    const raw = new Database(path, {readonly: true});
+    try {return raw.query<{scope: string}, []>("SELECT scope FROM budget_days WHERE scope LIKE 'open:%' ORDER BY scope").all().map(({scope}) => scope.slice(5));}
+    finally {raw.close();}
+}
+test("a claim that draws on the open pool draws on the day too, and running the pool dry leaves the rest of the day to the other claims", () => {
+    const s = open(), openPool = s.budget.scoped("open");
+    s.settlements.claim(INPUT, POOLED);
+    expect([s.budget.load(DAY), openPool.load(DAY)]).toEqual([1000n, 1000n]);
+    expect(() => s.settlements.claim(NEXT, POOLED)).toThrow("budget_exhausted");
+    // The refusal reserved nothing anywhere.
+    expect(s.settlements.get(HASH)).toBeNull();
+    expect([s.budget.load(DAY), s.budget.scoped(`payer:${A}`).load(DAY), openPool.load(DAY)]).toEqual([1000n, 1000n, 1000n]);
+    s.settlements.claim(NEXT, WHOLE_DAY);
+    expect([s.budget.load(DAY), openPool.load(DAY)]).toEqual([2000n, 1000n]);
+});
+test("finishing and releasing give the open pool back what they give the total, on the original day, after a restart, and leave no mark", () => {
+    const path = file(), first = open(path), other = `0x${"c".repeat(64)}` as const;
+    first.settlements.claim(INPUT, POOLED);
+    first.settlements.claim({...NEXT, gas: 50n}, POOLED);
+    first.settlements.claim({...INPUT, nonce: 5, paymentIntentId: other, txHash: `0x${"d".repeat(64)}`}, WHOLE_DAY);
+    expect(holds(path)).toEqual([ID, HASH]);
+    first.close();
+    const s = open(path), openPool = s.budget.scoped("open");
+    expect([s.budget.load(DAY), openPool.load(DAY)]).toEqual([2500n, 1500n]);
+    s.settlements.finish(ID, {at: NOW + 120000, gasUsed: 50n, actualCost: 103n});
+    expect([s.budget.load(DAY), openPool.load(DAY)]).toEqual([1603n, 603n]);
+    // One row for every payment the pool ever carried would grow the table without end.
+    expect(holds(path)).toEqual([HASH]);
+    s.settlements.release(HASH, {at: NOW + 120000, actualCost: 7n, errorCode: "broadcast_lost"});
+    expect([s.budget.load(DAY), openPool.load(DAY)]).toEqual([1110n, 110n]);
+    expect(holds(path)).toEqual([]);
+    // The third claim never drew on the pool, so closing it does not either.
+    s.settlements.finish(other, {at: NOW + 120000, gasUsed: 50n, actualCost: 103n});
+    expect([s.budget.load(DAY), openPool.load(DAY)]).toEqual([213n, 110n]);
+    expect(openPool.load("2026-09-14")).toBe(0n);
+});
+test("a refused, a duplicate and a twice-closed claim leave the pool as one claim would", () => {
+    const path = file(), s = open(path), openPool = s.budget.scoped("open");
+    s.settlements.claim(INPUT, POOLED);
+    // The original stands: a second claim of the same payment neither joins the pool nor leaves it.
+    s.settlements.claim(INPUT, WHOLE_DAY);
+    expect(() => s.settlements.claim(NEXT, POOLED)).toThrow("budget_exhausted");
+    expect(holds(path)).toEqual([ID]);
+    for (const actualCost of [103n, 800n]) s.settlements.finish(ID, {at: NOW, gasUsed: 50n, actualCost});
+    expect(openPool.load(DAY)).toBe(103n); expect(holds(path)).toEqual([]);
+});
+test("an open pool of nothing, or above the day, is an invalid limit", () => {
+    const s = open();
+    for (const wei of [0n, 5001n]) expect(() => s.settlements.claim(INPUT, {...WHOLE_DAY, open: wei})).toThrow("invalid settlement limits");
+    expect(s.budget.load(DAY)).toBe(0n);
+});

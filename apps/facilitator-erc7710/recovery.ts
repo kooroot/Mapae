@@ -2,7 +2,8 @@ import {PaymentIntentSingleFlight, readReceiptFeeField} from "@mapae/delegation"
 import type {SettlementInput, SettlementJournal, SettlementLimits, SettlementRecord, TransactionEnvelope} from "@mapae/store";
 import {SettlementBudgetExceeded} from "@mapae/store";
 import {keccak256, parseTransaction, type Hex} from "viem";
-import {BROADCAST_LOST, BROADCAST_REFUSED, SettlementBroadcastRefused, SettlementPending, SettlementStorageUnavailable} from "./guards.js";
+import {BROADCAST_LOST, BROADCAST_REFUSED, type Caller, type CallerGasShare, InFlightLimit, SettlementBroadcastRefused, SettlementPending, SettlementStorageUnavailable} from "./guards.js";
+import type {OpenPool} from "./limits.js";
 
 export interface RecoveryReceipt {
     transactionHash: Hex;
@@ -15,7 +16,7 @@ export interface RecoveryOperations<T extends RecoveryReceipt> {
     prepare: (nonce: number) => Promise<Hex>;
     restore: (envelope: TransactionEnvelope) => Promise<Hex>;
     receipt: (hash: Hex) => Promise<T | null>;
-    send: (serializedTransaction: Hex) => Promise<Hex>;
+    send: (serializedTransaction: Hex) => Promise<unknown>;
     /** True only when the node's answer to `send` means these bytes are in no pool and never will be. */
     refused: (error: unknown) => boolean;
     wait: (hash: Hex) => Promise<T>;
@@ -42,6 +43,8 @@ function receiptCost(receipt: RecoveryReceipt): bigint {
     return readReceiptFeeField(receipt.gasUsed) * readReceiptFeeField(receipt.effectiveGasPrice) + readReceiptFeeField(receipt.l1Fee);
 }
 export type RecoveryPayment = Pick<SettlementInput, "paymentIntentId" | "payer" | "payTo" | "amountBase">;
+/** The journal's ceilings, with the open pool as the operator set it: which payments draw on it is decided here. */
+export type RecoveryLimits = Omit<SettlementLimits, "open"> & {open?: OpenPool};
 /**
  * A resolved row and whether the answer was performed by some other call. `replayed` is
  * true when the journal already held this intent before the call began, terminal or not:
@@ -58,17 +61,31 @@ export type RecoveryPayment = Pick<SettlementInput, "paymentIntentId" | "payer" 
  */
 export interface SettlementResult {record: SettlementRecord; replayed: boolean}
 
-/** Owns one signer's prepare/claim queue. The DB is the authority for nonces and budgets. */
+// Settlements that may be preparing or in line for it at once, in all and for one address.
+// They are prepared one at a time and a seller gives up after 35 s, so past that a place in
+// line is worth less than being told at once. A preparation that ends in a refusal is three
+// round trips to the RPC (nonce, head, simulation): 64 of them stay under 35 s while a round
+// trip takes up to about 180 ms. One that reaches its claim takes seven, and what holds the
+// number of those down is the gas shares.
+const PREPARING = 64;
+const PREPARING_PER_ADDRESS = 8;
+
+/**
+ * Owns one signer's prepare/claim queue. The DB is the authority for nonces and budgets;
+ * `callers`, when given, is the one limit it does not hold: each address's share, kept in memory.
+ */
 export class SettlementRecovery {
     readonly #inflight = new PaymentIntentSingleFlight<SettlementResult>();
-    #preparing: Promise<unknown> = Promise.resolve();
+    readonly #preparing = new InFlightLimit(PREPARING, PREPARING_PER_ADDRESS);
+    #line: Promise<unknown> = Promise.resolve();
     #sweeping: Promise<SweepResult> | undefined;
     constructor(
         private readonly journal: SettlementJournal,
         private readonly signer: Hex,
         private readonly chainId: number,
-        private readonly limits: SettlementLimits,
+        private readonly limits: RecoveryLimits,
         private readonly now: () => number = Date.now,
+        private readonly callers?: CallerGasShare,
     ) {}
 
     /** The journal's row for this intent, if any. An unreadable journal is not-ready, never a verdict. */
@@ -77,39 +94,69 @@ export class SettlementRecovery {
         catch (error) {throw new SettlementStorageUnavailable(error);}
     }
 
-    async settle<T extends RecoveryReceipt>(payment: RecoveryPayment, operations: RecoveryOperations<T>): Promise<SettlementResult> {
+    /** Every claim closes through these two, so an address's share follows the journal's budgets. */
+    #finish(intent: Hex, result: Parameters<SettlementJournal["finish"]>[1]): SettlementRecord {
+        const record = this.journal.finish(intent, result);
+        this.callers?.settle(intent, result.actualCost);
+        return record;
+    }
+    #release(intent: Hex, result: Parameters<SettlementJournal["release"]>[1]): void {
+        this.journal.release(intent, result);
+        this.callers?.settle(intent, result.actualCost);
+    }
+
+    /**
+     * What a claim is held to. The reserved part of the day is for a listed seller that called
+     * over loopback, and everything else draws on the open pool. The payTo alone proves nothing:
+     * anyone can name a listed seller's, and one base unit of free mUSDC really does pay it.
+     */
+    #limitsFor({payTo}: RecoveryPayment, {tunnelled}: Caller): SettlementLimits {
+        const {open, ...day} = this.limits;
+        return open && (tunnelled || !open.reserved.has(payTo.toLowerCase())) ? {...day, open: open.wei} : day;
+    }
+
+    /** Preparation and the atomic claim, one payment at a time; waiting for a receipt is not in here. */
+    #claim<T extends RecoveryReceipt>(payment: RecoveryPayment, operations: RecoveryOperations<T>, caller: Caller): Promise<SettlementRecord> {
+        const claim = this.#line.then(async () => {
+            const pending = await operations.pendingNonce();
+            // Allocating the nonce is another read of the journal, and a journal that
+            // cannot be read is not-ready on either route — never a rejected delegation
+            // with a ledger row, which is what a raw throw from here would become.
+            let nonce: number;
+            try {nonce = this.journal.nextNonce(this.signer, this.chainId, pending);}
+            catch (error) {throw new SettlementStorageUnavailable(error);}
+            const serialized = await operations.prepare(nonce);
+            const tx = parseTransaction(serialized);
+            if (tx.type !== "eip1559" || tx.chainId !== this.chainId || tx.nonce !== nonce ||
+                tx.gas === undefined || tx.maxFeePerGas === undefined || tx.maxPriorityFeePerGas === undefined) {
+                throw new Error("prepared transaction does not match the allocated envelope");
+            }
+            const createdAt = this.now();
+            // Nothing is awaited from here to the claim, so the two reservations cannot part.
+            if (caller.address !== undefined) this.callers?.reserve(payment.paymentIntentId, caller.address, tx.gas * tx.maxFeePerGas, createdAt);
+            try {
+                return this.journal.claim({...payment, signer: this.signer, chainId: this.chainId, nonce,
+                    gas: tx.gas, maxFeePerGas: tx.maxFeePerGas, maxPriorityFeePerGas: tx.maxPriorityFeePerGas,
+                    txHash: keccak256(serialized), createdAt}, this.#limitsFor(payment, caller));
+            } catch (error) {
+                this.callers?.settle(payment.paymentIntentId, 0n);
+                if (error instanceof SettlementBudgetExceeded) throw error;
+                throw new SettlementStorageUnavailable(error);
+            }
+        });
+        this.#line = claim.catch(() => {});
+        return claim;
+    }
+
+    /** `caller` is who asked: see {@link Caller}. Without one the call is our own service's. */
+    async settle<T extends RecoveryReceipt>(payment: RecoveryPayment, operations: RecoveryOperations<T>,
+        caller: Caller = {address: undefined, tunnelled: false}): Promise<SettlementResult> {
         let own = false;
         const result = await this.#inflight.run(payment.paymentIntentId, async () => {
             own = true;
-            let replayed = false;
-            // Serialize only preparation and the atomic claim, not receipt waiting.
-            const preparing = this.#preparing.then(async () => {
-                const existing = this.known(payment.paymentIntentId);
-                if (existing) {replayed = true; return existing;}
-                const pending = await operations.pendingNonce();
-                // Allocating the nonce is another read of the journal, and a journal that
-                // cannot be read is not-ready on either route — never a rejected delegation
-                // with a ledger row, which is what a raw throw from here would become.
-                let nonce: number;
-                try {nonce = this.journal.nextNonce(this.signer, this.chainId, pending);}
-                catch (error) {throw new SettlementStorageUnavailable(error);}
-                const serialized = await operations.prepare(nonce);
-                const tx = parseTransaction(serialized);
-                if (tx.type !== "eip1559" || tx.chainId !== this.chainId || tx.nonce !== nonce ||
-                    tx.gas === undefined || tx.maxFeePerGas === undefined || tx.maxPriorityFeePerGas === undefined) {
-                    throw new Error("prepared transaction does not match the allocated envelope");
-                }
-                try {
-                    return this.journal.claim({...payment, signer: this.signer, chainId: this.chainId, nonce,
-                        gas: tx.gas, maxFeePerGas: tx.maxFeePerGas, maxPriorityFeePerGas: tx.maxPriorityFeePerGas,
-                        txHash: keccak256(serialized), createdAt: this.now()}, this.limits);
-                } catch (error) {
-                    if (error instanceof SettlementBudgetExceeded) throw error;
-                    throw new SettlementStorageUnavailable(error);
-                }
-            });
-            this.#preparing = preparing.catch(() => {});
-            const record = await preparing;
+            // Only this call can write the row: calls for one payment are joined, and one process owns the signer.
+            const existing = this.known(payment.paymentIntentId), replayed = existing !== null;
+            const record = existing ?? await this.#preparing.run(caller.address, () => this.#claim(payment, operations, caller));
             if (record.terminal) return {record, replayed};
             try {
                 let receipt = await operations.receipt(record.txHash);
@@ -127,14 +174,14 @@ export class SettlementRecovery {
                     try {await operations.send(serialized);}
                     catch (error) {
                         if (!replayed && operations.refused(error) && !(await operations.receipt(record.txHash))) {
-                            this.journal.release(record.paymentIntentId, {at: this.now(), actualCost: 0n, errorCode: BROADCAST_REFUSED});
+                            this.#release(record.paymentIntentId, {at: this.now(), actualCost: 0n, errorCode: BROADCAST_REFUSED});
                             throw new SettlementBroadcastRefused();
                         }
                     }
                     receipt = await operations.wait(record.txHash);
                 }
                 if (receipt.transactionHash.toLowerCase() !== record.txHash) throw new Error("receipt hash mismatch");
-                const finished = this.journal.finish(record.paymentIntentId, {at: this.now(), gasUsed: receipt.gasUsed,
+                const finished = this.#finish(record.paymentIntentId, {at: this.now(), gasUsed: receipt.gasUsed,
                     actualCost: receiptCost(receipt), errorCode: operations.failure(receipt)});
                 return {record: finished, replayed};
             } catch (error) {
@@ -180,7 +227,7 @@ export class SettlementRecovery {
         // A pass that outlasts the interval must not queue another behind it: every pass
         // sits in front of nonce allocation, and a backlog of them is a stalled settle.
         if (this.#sweeping) return this.#sweeping;
-        const run = this.#preparing.then(async () => {
+        const run = this.#line.then(async () => {
             const result: SweepResult = {finished: 0, released: 0, filled: 0};
             const cutoff = this.now() - staleMs;
             const waiting: SettlementRecord[] = [];
@@ -189,7 +236,7 @@ export class SettlementRecovery {
                 const receipt = await operations.receipt(record.txHash);
                 if (receipt) {
                     if (receipt.transactionHash.toLowerCase() !== record.txHash) throw new Error("receipt hash mismatch");
-                    this.journal.finish(record.paymentIntentId, {at: this.now(), gasUsed: receipt.gasUsed,
+                    this.#finish(record.paymentIntentId, {at: this.now(), gasUsed: receipt.gasUsed,
                         actualCost: receiptCost(receipt), errorCode: operations.failure(receipt, record)});
                     result.finished += 1;
                     continue;
@@ -197,7 +244,7 @@ export class SettlementRecovery {
                 const filler = keccak256(await operations.filler(record));
                 const landed = await operations.receipt(filler);
                 if (landed && landed.transactionHash.toLowerCase() === filler) {
-                    this.journal.release(record.paymentIntentId, {at: this.now(), actualCost: receiptCost(landed), errorCode: BROADCAST_LOST});
+                    this.#release(record.paymentIntentId, {at: this.now(), actualCost: receiptCost(landed), errorCode: BROADCAST_LOST});
                     result.released += 1;
                     continue;
                 }
@@ -215,7 +262,7 @@ export class SettlementRecovery {
             if (await operations.send(await operations.filler({...(holder ?? basis), nonce: pending}))) result.filled = 1;
             return result;
         });
-        this.#preparing = run.catch(() => {});
+        this.#line = run.catch(() => {});
         this.#sweeping = run;
         const done = (): void => {this.#sweeping = undefined;};
         run.then(done, done);

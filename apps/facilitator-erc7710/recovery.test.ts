@@ -1,12 +1,12 @@
 import {afterEach, expect, test} from "bun:test";
-import {mkdtempSync, rmSync} from "node:fs";
+import {existsSync, mkdtempSync, readFileSync, rmSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
-import {openStore, type MapaeStore, type SettlementJournal, type TransactionEnvelope} from "@mapae/store";
+import {SettlementBudgetExceeded, openStore, type MapaeStore, type SettlementJournal, type TransactionEnvelope} from "@mapae/store";
 import {keccak256, parseTransaction, type Hex} from "viem";
 import {privateKeyToAccount} from "viem/accounts";
 import {SettlementRecovery, type RecoveryOperations, type RecoveryReceipt, type SweepOperations} from "./recovery.js";
-import {SettlementBroadcastRefused, SettlementPending, SettlementStorageUnavailable} from "./guards.js";
+import {CallerGasShare, SettlementBroadcastRefused, SettlementPending, SettlementStorageUnavailable} from "./guards.js";
 const account = privateKeyToAccount(`0x${"1".repeat(64)}`);
 const PAY_TO = `0x${"2".repeat(40)}` as const;
 const ID = `0x${"a".repeat(64)}` as const;
@@ -262,4 +262,120 @@ test("a resumed claim is never released on a refusal, and a settle that finds it
     await expect(e.settle(payment, {...f.operations, receipt: async () => null, wait: async () => {
         s.settlements.release(ID, {at: NOW, actualCost: 0n, errorCode: "broadcast_lost"}); throw Error("timeout");
     }})).rejects.toBeInstanceOf(SettlementBroadcastRefused);
+});
+
+const HOUR = 3_600_000, NOON = NOW - 12 * HOUR;
+/** Two buyers of the hosted shop, as it names them over loopback. */
+const BUYER = {address: "198.51.100.7", tunnelled: false}, NEIGHBOUR = {address: "203.0.113.9", tunnelled: false};
+/** An engine that holds each address to `wei` a day, on a clock the test moves. */
+function shared(s: MapaeStore, wei = 1000n, over: {journal?: SettlementJournal; total?: bigint} = {}) {
+    const share = new CallerGasShare(wei), clock = {now: NOON};
+    const e = new SettlementRecovery(over.journal ?? s.settlements, account.address, 91342,
+        {total: over.total ?? 10000n, payer: 5000n}, () => clock.now, share);
+    /** Wei the address has against its share now: the most that still fits says how much does not. */
+    const spent = (caller: string): bigint => {
+        const probe = `0x${"e".repeat(64)}` as const;
+        for (let left = wei; left > 0n; left -= 1n) {
+            try {share.reserve(probe, caller, left, clock.now);} catch {continue;}
+            share.settle(probe, 0n);
+            return wei - left;
+        }
+        return wei;
+    };
+    return {e, share, clock, spent};
+}
+const timesOut = async () => {throw Error("timeout");};
+test("an address that spent its share is refused before a claim exists; other addresses and our own services still settle", async () => {
+    const s = open(), f = ops(), {e, spent} = shared(s);
+    await expect(e.settle(payment, {...f.operations, wait: timesOut}, BUYER)).rejects.toBeInstanceOf(SettlementPending);
+    // The claim is open, so all it may cost is still held: 100 gas at 10 wei.
+    expect(spent(BUYER.address)).toBe(1000n);
+    const refused = await e.settle({...payment, paymentIntentId: OTHER}, f.operations, BUYER).catch((error: unknown) => error);
+    expect(refused).toBeInstanceOf(SettlementBudgetExceeded);
+    expect((refused as SettlementBudgetExceeded).errorCode).toBe("payer_budget_exhausted");
+    // Refused before the journal: no claim, no nonce and nothing against the durable budgets.
+    expect(f.sent).toHaveLength(1); expect(s.settlements.get(OTHER)).toBeNull();
+    expect(s.budget.load("2026-09-13")).toBe(1000n);
+    for (const [digit, caller] of [["c", NEIGHBOUR], ["d", undefined]] as const) {
+        const {record} = await e.settle({...payment, paymentIntentId: `0x${digit.repeat(64)}`}, f.operations, caller);
+        expect(record.terminal?.outcome).toBe("settled");
+    }
+});
+test("every way a settlement ends leaves the address charged what it cost, and nothing when it cost nothing", async () => {
+    const broken = (s: MapaeStore): SettlementJournal => ({...s.settlements, claim: () => {throw Error("disk full");}});
+    const f = ops().operations;
+    const refusal = {send: async () => {throw Error("insufficient funds");}, refused: () => true};
+    const cases: [name: string, cost: bigint, run: (s: MapaeStore) => Promise<ReturnType<typeof shared>>][] = [
+        ["settled", 103n, async (s) => {const x = shared(s); await x.e.settle(payment, f, BUYER); return x;}],
+        ["mined and failed", 103n, async (s) => {
+            const x = shared(s); await x.e.settle(payment, {...f, failure: () => "settlement_reverted"}, BUYER); return x;}],
+        ["refused before it was priced", 0n, async (s) => {
+            const x = shared(s); await x.e.settle(payment, {...f, prepare: timesOut}, BUYER).catch(() => {}); return x;}],
+        ["refused by a budget in the journal", 0n, async (s) => {
+            const x = shared(s, 1000n, {total: 999n}); await x.e.settle(payment, f, BUYER).catch(() => {}); return x;}],
+        ["not claimed because the disk failed", 0n, async (s) => {
+            const x = shared(s, 1000n, {journal: broken(s)}); await x.e.settle(payment, f, BUYER).catch(() => {}); return x;}],
+        ["refused by the node", 0n, async (s) => {
+            const x = shared(s); await x.e.settle(payment, {...f, ...refusal}, BUYER).catch(() => {}); return x;}],
+        ["left pending", 1000n, async (s) => {
+            const x = shared(s); await x.e.settle(payment, {...f, wait: timesOut}, BUYER).catch(() => {}); return x;}],
+        ["left pending, then finished for another caller", 103n, async (s) => {
+            const x = shared(s); await x.e.settle(payment, {...f, wait: timesOut}, BUYER).catch(() => {});
+            await x.e.settle(payment, f, NEIGHBOUR); expect(x.spent(NEIGHBOUR.address)).toBe(0n); return x;}],
+        ["left pending, then finished by the sweep", 103n, async (s) => {
+            const x = shared(s); await x.e.settle(payment, {...f, wait: timesOut}, BUYER).catch(() => {});
+            x.clock.now += STALE; await x.e.sweep(sweepOps({receipt: f.wait}).operations, STALE); return x;}],
+        ["lost, and released by its filler", 43n, async (s) => {
+            const x = shared(s); await x.e.settle(payment, {...f, wait: timesOut}, BUYER).catch(() => {});
+            x.clock.now += STALE;
+            await x.e.sweep(sweepOps({receipt: async (hash) => hash === fillerHash(0) ? fillerReceipt(0) : null}).operations, STALE); return x;}],
+    ];
+    for (const [name, cost, run] of cases) {
+        const x = await run(open());
+        expect({name, spent: x.spent(BUYER.address)}).toEqual({name, spent: cost});
+        expect({name, callers: x.share.callers}).toEqual({name, callers: cost === 0n ? 0 : 1});
+    }
+});
+test("no address reaches the journal: the store file never contains the caller", async () => {
+    const path = file(), s = open(path), f = ops(), {e} = shared(s);
+    await e.settle(payment, f.operations, BUYER);
+    await e.settle({...payment, paymentIntentId: OTHER}, {...f.operations, wait: timesOut}, BUYER).catch(() => {});
+    s.close();
+    const bytes = [path, `${path}-wal`].filter(existsSync).map((name) => readFileSync(name).toString("latin1")).join("");
+    expect(bytes).toContain(ID); expect(bytes).not.toContain(BUYER.address);
+});
+/** An engine with an open pool of 1000 wei, one open claim's worth, and one listed seller. */
+const LISTED = "0xAbCdEf0123456789aBcDeF0123456789AbCdEf01";
+function partitioned(s: MapaeStore, listed = LISTED) {
+    return new SettlementRecovery(s.settlements, account.address, 91342,
+        {total: 10000n, payer: 10000n, open: {wei: 1000n, reserved: new Set([listed.toLowerCase()])}}, () => NOW);
+}
+test("only a listed seller that called over loopback is spared the open pool", async () => {
+    const cases = [
+        {name: "listed, from the shop", payTo: LISTED, caller: BUYER, drawn: 0n},
+        {name: "listed, from our own service", payTo: LISTED, caller: undefined, drawn: 0n},
+        {name: "listed, through the tunnel", payTo: LISTED, caller: {...BUYER, tunnelled: true}, drawn: 103n},
+        {name: "not listed, from the shop", payTo: PAY_TO, caller: BUYER, drawn: 103n},
+        {name: "not listed, through the tunnel", payTo: PAY_TO, caller: {...BUYER, tunnelled: true}, drawn: 103n},
+    ] as const;
+    for (const {name, payTo, caller, drawn} of cases) {
+        const s = open();
+        await partitioned(s).settle({...payment, payTo}, ops().operations, caller);
+        expect({name, total: s.budget.load("2026-09-13"), drawn: s.budget.scoped("open").load("2026-09-13")}).toEqual({name, total: 103n, drawn});
+    }
+});
+test("a claim closes against the pool it drew on: after a restart, on another list, and for a caller that would not have drawn on it", async () => {
+    for (const [first, second, held, drawn] of [
+        [{...BUYER, tunnelled: true}, BUYER, 1000n, 103n],
+        [BUYER, {...BUYER, tunnelled: true}, 0n, 0n],
+    ] as const) {
+        const path = file(), before = open(path);
+        await expect(partitioned(before).settle({...payment, payTo: LISTED}, {...ops().operations, wait: timesOut}, first)).rejects.toBeInstanceOf(SettlementPending);
+        expect(before.budget.scoped("open").load("2026-09-13")).toBe(held);
+        before.close();
+        // Tunnelled first: the seller is still listed. Loopback first: it no longer is.
+        const after = open(path);
+        await partitioned(after, held === 0n ? PAY_TO : LISTED).settle({...payment, payTo: LISTED}, ops().operations, second);
+        expect([after.budget.load("2026-09-13"), after.budget.scoped("open").load("2026-09-13")]).toEqual([103n, drawn]);
+    }
 });

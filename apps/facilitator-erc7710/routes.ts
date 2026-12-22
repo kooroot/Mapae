@@ -2,22 +2,22 @@ import {Hono, type Context} from "hono";
 import type {Address, Hex} from "viem";
 import {GIWA_SEPOLIA_CAIP2, redactForLog} from "@mapae/shared";
 import {PaymentValidationError, type Erc7710SettleResponse} from "@mapae/delegation";
-import {describeFailure, SETTLE_NOT_READY, VERIFY_NOT_READY} from "./guards.js";
+import {callerOf, describeFailure, RpcUnreachableBeforeBroadcast, SETTLE_NOT_READY, VERIFY_NOT_READY, type Caller} from "./guards.js";
 
 /** Shared by production and the hermetic HTTP/Anvil harness; policy validation is mandatory. */
 export function createPaymentRoutes<P extends {payer: Address; paymentIntentId: Hex}>(service: {
     validate: (body: unknown) => P;
-    simulate: (payment: P) => Promise<void>;
-    settle: (payment: P) => Promise<Erc7710SettleResponse>;
+    simulate: (payment: P, caller: Caller) => Promise<void>;
+    settle: (payment: P, caller: Caller) => Promise<Erc7710SettleResponse>;
 }): Hono {
     const app = new Hono();
     app.post("/verify", async (c) => {
         try {
             const payment = service.validate(await readJson(c));
-            await service.simulate(payment);
+            await service.simulate(payment, callerOf(c));
             return c.json({isValid: true, payer: payment.payer});
         } catch (error) {
-            console.error(`[verify] failed — ${redactForLog(error)}`);
+            console.error(`[verify] failed — ${logged(error)}`);
             const failure = describeFailure(error, "verify");
             // Only a rejection is copied onto the wire. `/verify` broadcasts nothing, so
             // it has no producer of a pending hash — and were one to appear, the §9 word
@@ -32,11 +32,11 @@ export function createPaymentRoutes<P extends {payer: Address; paymentIntentId: 
     app.post("/settle", async (c) => {
         try {
             const payment = service.validate(await readJson(c));
-            const result = await service.settle(payment);
+            const result = await service.settle(payment, callerOf(c));
             console.log(`[settle] intent=${payment.paymentIntentId} success=${result.success} tx=${result.transaction || "none"}`);
             return c.json(result);
         } catch (error) {
-            console.error(`[settle] failed — ${redactForLog(error)}`);
+            console.error(`[settle] failed — ${logged(error)}`);
             const failure = describeFailure(error, "settle");
             if (failure.outcome === "not_ready") return c.json(SETTLE_NOT_READY.body, SETTLE_NOT_READY.status);
             // `transaction` is always present on the wire: the pending hash, or "" for a
@@ -46,6 +46,11 @@ export function createPaymentRoutes<P extends {payer: Address; paymentIntentId: 
         }
     });
     return app;
+}
+
+/** The not-ready wrapper's own message is a constant; what the operator needs is what died. */
+function logged(error: unknown): string {
+    return redactForLog(error instanceof RpcUnreachableBeforeBroadcast ? error.cause : error);
 }
 
 /**

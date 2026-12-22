@@ -94,7 +94,7 @@ D1–D2 EOA 흐름 개발용)와 delegation-lab(fork 시뮬레이션·e2e). 어�
 
 | 서비스 | 머신 | 포트 | 공개 경로 | 쓰는 지갑 | 한 줄 역할 |
 |---|---|---|---|---|---|
-| `apps/facilitator-erc7710` | 미니 | 8081 | `facilitator.mapae.io` | **정산 서명자** | ERC-7710 결제를 검증하고 `redeemDelegations`로 정산. 가스를 대신 낸다. IP당 시간 제한(`FACILITATOR_RATE_PER_HOUR`)과 payer별 일일 가스 몫(`RELAYER_PAYER_DAILY_WEI`)이 총 예산(`RELAYER_DAILY_WEI`) 앞에 선다. 거부된 정산 행은 7일·최신 5만 건만 보존 |
+| `apps/facilitator-erc7710` | 미니 | 8081 | `facilitator.mapae.io` | **정산 서명자** | ERC-7710 결제를 검증하고 `redeemDelegations`로 정산. 가스를 대신 낸다. IP당 시간 제한(`FACILITATOR_RATE_PER_HOUR`) 뒤에서 하루 총 예산(`RELAYER_DAILY_WEI`)을 payer별 몫(`RELAYER_PAYER_DAILY_WEI`), IP별 몫(`RELAYER_IP_DAILY_WEI`, 메모리), 공용 몫(`RELAYER_RESERVED_SELLERS`를 둔 경우 `RELAYER_OPEN_DAILY_WEI`. 목록 밖 판매자의 결제와 터널로 들어온 결제가 함께 쓴다)으로 나눠 묶는다. RPC가 `eth_simulateV1`을 지원해야 기동한다. 거부된 정산 행은 9일·최신 5만 건만 보존 |
 | `apps/delegated-seller` | 미니 | 3001 | `seller.mapae.io` | 없음 (수취 주소는 상점 파일의 판매자 행) | 호스티드 상점. `/s/:slug` 매니페스트, `/s/:slug/:key` 402 → 티켓, `/s/:slug/tickets/:code` 티켓 재조회, `/metrics`(`METRICS_TOKEN`). 마켓플레이스는 `/marketplace/*`다 — `GET /marketplace/shops`(가게 목록)와 `GET /marketplace/listing?url=`(외부 상품 하나의 등록 가격·수취인)은 공개이고, 가게·상품 쓰기(`/mine`, `/shops`, `/shops/:slug`, `/shops/:slug/items/:key`, `/external/:slug`)는 marketplace Worker만 `MARKETPLACE_SERVICE_TOKEN`(32자 이상) Bearer와 `X-Mapae-Owner`로 부른다. 토큰이 없으면 쓰기는 503 `disabled`이고 목록은 그대로 답한다. 판매자가 직접 운영하는 서버(외부 가게)는 `/s/:slug`에 목록만 실리고 결제는 그 서버로 바로 간다. 운영자 제어는 이 기계에서 `bun run marketplace <command>`(등록 개폐, 검토, 승인, 정지, 복구, 삭제)이고 재시작 없이 적용된다. 정산은 루프백 `FACILITATOR_URL`로 하고 매니페스트·`/health`가 알리는 주소는 `PUBLIC_FACILITATOR_URL`(공개 `BASE_URL`이면 필수, 없으면 기동 거부). `/health`의 준비 확인은 정산과 같은 루프백으로 하므로 공개 경로가 흔들려도 503이 되지 않는다. 공개 facilitator는 `scripts/ops/check.ts`가 밖에서 본다. 판매자·상품·주문은 `STORE_PATH`의 SQLite 파일이고 시드는 `bun run seed`. 받기만 하므로 키가 없다 |
 | `apps/account-bootstrap` | 미니 | 8083 | `facilitator.mapae.io/bootstrap` | **부트스트랩 스폰서** | 서명만 있고 배포 안 된 payer 계정을 스폰서 가스로 배포. IP당 시간 제한(`BOOTSTRAP_RATE_PER_HOUR`)이 일일 예산 앞에 선다 |
 | `apps/faucet` | 미니 | 8084 | `facilitator.mapae.io/faucet` (faucet.mapae.io Worker만 Bearer로 부른다) | **faucet 지갑** | 지불 계정에 tUSDC(테스트넷, 실제 돈 아님) 목표 잔액 보충, 운영자가 켜면 지갑에 GIWA Sepolia ETH 0.0005. 청구 원장은 `STORE_PATH` SQLite. 절차는 `apps/faucet/README.md` |
@@ -255,7 +255,7 @@ sequenceDiagram
     B->>O: 회수 UserOperation 서명 요청
     O-->>B: 서명 (tx 아님, 가스 0)
     B->>R: POST /revoke
-    R->>R: 이미 회수됐나 → eth_call 2회로 서명 검증 → rate limit
+    R->>R: 이미 회수됐나 → 서명·계정 구현 검증 → rate limit → 릴레이어 일일 예산 예약
     R->>E: 부족분만 depositTo (가스: ⑤)
     R->>E: handleOps (가스: ④, 예치금에서 상환)
     E->>D: disableDelegation

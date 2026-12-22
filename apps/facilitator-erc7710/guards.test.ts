@@ -30,6 +30,9 @@ import {
 } from "viem";
 import {
     CachedProbe,
+    CallerGasShare,
+    InFlightLimit,
+    PreparationsBusy,
     RATE_WINDOW_MS,
     RedemptionRejected,
     RpcUnreachableBeforeBroadcast,
@@ -41,9 +44,9 @@ import {
     VERIFY_NOT_READY,
     VERIFY_RATE_LIMITED,
     beforeBroadcast,
+    callerOf,
     classifyFrameworkError,
     describeFailure,
-    isBroadcastRefusal,
     limitRejection,
     isRpcUnreachable,
     frameworkPausedFrom,
@@ -245,6 +248,130 @@ describe("rateLimitByIp", () => {
     });
 });
 
+describe("callerOf", () => {
+    async function callerWith(headers: Record<string, string>): Promise<unknown> {
+        let caller: unknown;
+        const app = new Hono();
+        app.get("/", (c) => {caller = callerOf(c); return c.body(null);});
+        await app.request("/", {headers});
+        return caller;
+    }
+
+    test("the tunnel's address first, then the shop's buyer, else nobody; only the tunnel's own header makes it tunnelled", async () => {
+        // Through the tunnel the shop's header is anyone's to write, and changes neither answer.
+        expect(await callerWith({"cf-connecting-ip": "2001:db8:1:2::1", [CLIENT_IP_HEADER]: "198.51.100.7"}))
+            .toEqual({address: "2001:db8:1:2::/64", tunnelled: true});
+        expect(await callerWith({[CLIENT_IP_HEADER]: "198.51.100.7"})).toEqual({address: "198.51.100.7", tunnelled: false});
+        expect(await callerWith({})).toEqual({address: undefined, tunnelled: false});
+    });
+});
+
+describe("InFlightLimit", () => {
+    /** Steps that stay open until the test closes them, in the order they were started. */
+    function held(limit: InFlightLimit) {
+        const open: {resolve: () => void; reject: (error: unknown) => void}[] = [];
+        const start = (caller: string | undefined) =>
+            limit.run(caller, () => new Promise<void>((resolve, reject) => {open.push({resolve, reject});}));
+        /** What a start answers at once; a step that got in is still running. */
+        const answer = (caller: string | undefined) => Promise.race([
+            start(caller).then(() => "answered", (error: unknown) => error),
+            Bun.sleep(1).then(() => "running"),
+        ]);
+        return {open, start, answer};
+    }
+
+    test("one caller holds no more than its share, and another caller still gets in", async () => {
+        const {open, start, answer} = held(new InFlightLimit(4, 2));
+        const running = [start("a"), start("a")];
+        expect(await answer("a")).toBeInstanceOf(PreparationsBusy);
+        // The refused step never started: no RPC was asked anything for it.
+        expect(open).toHaveLength(2);
+        running.push(start("b"));
+        expect(open).toHaveLength(3);
+        for (const step of open) step.resolve();
+        await Promise.all(running);
+    });
+
+    test("a caller with no known address counts towards the total alone, and the total holds for everyone", async () => {
+        const {open, start, answer} = held(new InFlightLimit(4, 2));
+        const running = [start(undefined), start(undefined), start(undefined), start("a")];
+        for (const caller of [undefined, "a", "b"]) expect(await answer(caller)).toBeInstanceOf(PreparationsBusy);
+        expect(open).toHaveLength(4);
+        for (const step of open) step.resolve();
+        await Promise.all(running);
+    });
+
+    test("a step gives its place back whether it answers, rejects or throws, and leaves no caller behind", async () => {
+        const limit = new InFlightLimit(1, 1);
+        const {open, start, answer} = held(limit);
+        const refused = start("a");
+        open[0]!.reject(new RedemptionRejected("refused"));
+        await expect(refused).rejects.toBeInstanceOf(RedemptionRejected);
+        await expect(limit.run("a", () => {throw new Error("thrown before the first await");})).rejects.toThrow("thrown before");
+        expect(await limit.run("a", async () => 7)).toBe(7);
+        // A refusal must not give back a place it never took.
+        const last = start("a");
+        expect(await answer("b")).toBeInstanceOf(PreparationsBusy);
+        expect(await answer("b")).toBeInstanceOf(PreparationsBusy);
+        open[1]!.resolve();
+        await last;
+        expect(limit.callers).toBe(0);
+    });
+
+    test("a full facilitator is not a verdict: not-ready, so nothing is recorded and the seller tries again", () => {
+        expect(describeFailure(new PreparationsBusy(), "verify")).toEqual({outcome: "not_ready"});
+    });
+});
+
+describe("CallerGasShare", () => {
+    const intent = (n: number) => `0x${n.toString(16).padStart(64, "0")}` as Hex;
+    /** What a reservation was refused with, or `undefined` when it was taken. */
+    function refusal(share: CallerGasShare, n: number, caller: string, wei: bigint, now = NOW): unknown {
+        try {share.reserve(intent(n), caller, wei, now);} catch (error) {return error;}
+        return undefined;
+    }
+
+    test("an address that spent its share is refused in the payer share's word; other addresses are not", () => {
+        const share = new CallerGasShare(1000n);
+        expect(refusal(share, 1, "a", 600n)).toBeUndefined();
+        const refused = refusal(share, 2, "a", 401n);
+        expect(refused).toBeInstanceOf(SettlementBudgetExceeded);
+        expect(describeFailure(refused, "settle")).toEqual({outcome: "rejected", errorCode: "payer_budget_exhausted", transaction: ""});
+        // The log line cannot name the address, only that it was the address's share.
+        expect((refused as Error).message).toBe("payer_budget_exhausted (address share)");
+        expect(refusal(share, 2, "a", 400n)).toBeUndefined();
+        expect(refusal(share, 3, "b", 1000n)).toBeUndefined();
+    });
+
+    test("closing a claim replaces its reservation by what it cost, once", () => {
+        const share = new CallerGasShare(1000n);
+        share.reserve(intent(1), "a", 1000n, NOW);
+        share.settle(intent(1), 100n);
+        share.settle(intent(1), 0n);
+        share.settle(intent(9), 500n);
+        expect(refusal(share, 2, "a", 901n)).toBeDefined();
+        expect(refusal(share, 2, "a", 900n)).toBeUndefined();
+    });
+
+    test("a caller that cost nothing is forgotten, and a new day forgets everyone, so the map cannot grow", () => {
+        const share = new CallerGasShare(1000n);
+        for (let n = 0; n < 50; n += 1) share.reserve(intent(n), `caller-${n}`, 10n, NOW);
+        for (let n = 0; n < 40; n += 1) share.settle(intent(n), 0n);
+        expect(share.callers).toBe(10);
+        // A refused reservation leaves nothing behind either.
+        expect(refusal(share, 60, "stranger", 1001n)).toBeDefined();
+        expect(share.callers).toBe(10);
+        const tomorrow = NOW + 86_400_000;
+        share.reserve(intent(70), "caller-45", 1000n, tomorrow);
+        expect(share.callers).toBe(1);
+        // Yesterday's claim closing today is yesterday's cost.
+        share.settle(intent(45), 10n);
+        expect(refusal(share, 71, "caller-45", 1n, tomorrow)).toBeDefined();
+        share.settle(intent(70), 0n);
+        expect(share.callers).toBe(0);
+    });
+});
+
 describe("requireReadiness", () => {
     const HEADERS = {"cf-connecting-ip": "203.0.113.5", "content-type": "application/json"};
 
@@ -397,6 +524,14 @@ describe("beforeBroadcast", () => {
         expect(limitedByRpc).toBeInstanceOf(RpcUnreachableBeforeBroadcast);
     });
 
+    test("a node that answers with an error of its own is a non-answer too, and so is a step that threw anything else", async () => {
+        for (const failure of [new BaseError("header not found"), new TypeError("Cannot convert null to a BigInt")]) {
+            const error = await raised(async () => {throw failure;});
+            expect(error).toBeInstanceOf(RpcUnreachableBeforeBroadcast);
+            expect((error as Error).cause).toBe(failure);
+        }
+    });
+
     test("a revert whose reason claims a rate limit is still the verdict: through untouched, a rejected row", async () => {
         // The reason string is the contract's, and the caller chose the contract. A
         // refusal that could talk its way into the not-ready answer would leave no ledger
@@ -428,6 +563,19 @@ describe("beforeBroadcast", () => {
                 throw capped;
             }),
         ).rejects.toBe(capped);
+    });
+
+    test("our own verdict stays a verdict, whatever the text under it says", async () => {
+        // The gas cap's refusal carries the node's answer as its cause, and that answer is
+        // about a call the buyer wrote.
+        const capped = new RedemptionRejected("the redemption does not fit the gas cap", {cause: RATE_LIMITED_BY_RPC()});
+        expect(await raised(async () => {throw capped;})).toBe(capped);
+        expect(describeFailure(capped, "verify")).toEqual({outcome: "rejected", errorCode: "delegation_rejected", transaction: ""});
+    });
+
+    test("a limit is still named when the revert is the cause of our verdict", () => {
+        const verdict = new RedemptionRejected("the redemption would fail", {cause: reverted("TimestampEnforcer:expired-delegation")});
+        expect(limitRejection(verdict)).toBe("limit_expired");
     });
 
     test("a step that answers is returned as is", async () => {
@@ -779,19 +927,5 @@ describe("CachedProbe", () => {
 
     test("refuses a window that would cache nothing", () => {
         expect(() => new CachedProbe(async () => 1, {ttlMs: 0, cacheFailures: true})).toThrow("ttlMs");
-    });
-});
-
-describe("isBroadcastRefusal", () => {
-    test("only a final answer about these bytes counts", () => {
-        expect(isBroadcastRefusal(new Error("request failed", {cause: new Error("insufficient funds for gas * price + value")}))).toBe(true);
-        expect(isBroadcastRefusal(Object.assign(new Error("RPC Request failed."), {details: "max fee per gas less than block base fee"}))).toBe(true);
-        // `nonce too low` is a refusal of this send; whether it may be acted on is the caller's
-        // question — only for bytes never sent before (recovery.test.ts).
-        expect(isBroadcastRefusal(new Error("nonce too low: next nonce 8, tx nonce 7"))).toBe(true);
-        for (const text of ["already known", "replacement transaction underpriced", "The request took too long to respond.", "HTTP request failed. Status: 503"]) {
-            expect(isBroadcastRefusal(new Error(text))).toBe(false);
-        }
-        expect(isBroadcastRefusal("insufficient funds")).toBe(false);
     });
 });

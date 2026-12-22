@@ -24,10 +24,20 @@ export interface SettlementRecord extends SettlementInput {
     actualCost: bigint | null;
     terminal: SettlementEvent | null;
 }
-export interface SettlementLimits {total: bigint; payer: bigint}
+export interface SettlementLimits {
+    total: bigint;
+    payer: bigint;
+    /**
+     * Given for a claim that also draws from the day's open pool: what that pool holds. The
+     * rest of `total` is then left to the claims made without it. Which claims those are is
+     * the facilitator's to say, one claim at a time.
+     */
+    open?: bigint;
+}
 export class SettlementBudgetExceeded extends Error {
-    constructor(readonly errorCode: "budget_exhausted" | "payer_budget_exhausted") {
-        super(errorCode);
+    /** `share` says in the log which share ran out; callers branch on `errorCode` alone. */
+    constructor(readonly errorCode: "budget_exhausted" | "payer_budget_exhausted", share?: string) {
+        super(share ? `${errorCode} (${share})` : errorCode);
         this.name = "SettlementBudgetExceeded";
     }
 }
@@ -40,9 +50,9 @@ export interface SettlementJournal {
      * would step over it and queue every later transaction behind a nonce nobody sends.
      */
     nextNonce(signer: HexString, chainId: number, pendingNonce: number): number;
-    /** Intent and both daily gas reservations land in one transaction. */
+    /** Intent and every daily gas reservation land in one transaction. */
     claim(input: SettlementInput, limits: SettlementLimits): SettlementRecord;
-    /** Actual cost, both original-day totals and the terminal ledger event land exactly once. */
+    /** Actual cost, every original-day total and the terminal ledger event land exactly once. */
     finish(id: HexString, result: {at: number; gasUsed: bigint; actualCost: bigint; errorCode?: string}): SettlementRecord;
     /** Every claim of this signer with no terminal event yet, lowest nonce first. */
     unsettled(signer: HexString, chainId: number): SettlementRecord[];
@@ -90,7 +100,24 @@ export function createSettlementJournal(db: Database, ledger: Ledger): Settlemen
     const taken = db.query<{nonce: number}, [string, number, number]>("SELECT nonce FROM settlement_intents WHERE signer = ? AND chain_id = ? AND nonce >= ? ORDER BY nonce");
     const open = db.query<{payment_intent_id: HexString}, [string, number]>("SELECT payment_intent_id FROM settlement_intents WHERE signer = ? AND chain_id = ? AND terminal_event_id IS NULL ORDER BY nonce");
     const remove = db.query("DELETE FROM settlement_intents WHERE payment_intent_id = ?");
+    const drop = db.query("DELETE FROM budget_days WHERE scope = ? AND day = ?");
     function load(scope: string, day: string): bigint {return BigInt(spent.get(scope, day)?.spent_wei ?? "0");}
+    /**
+     * Replace a claim's reservation by what it cost, in every series it drew on. Whether the
+     * open pool is one of them is read from the claim's own hold row and not decided again:
+     * the seller list is configuration and can change while the claim is open, and the call
+     * that closes a claim need not be the one that made it.
+     */
+    function charge(record: SettlementRecord, actualCost: bigint): void {
+        const scopes = ["total", `payer:${record.payer}`], hold = `open:${record.paymentIntentId}`;
+        if (spent.get(hold, record.budgetDay)) {
+            scopes.push("open");
+            drop.run(hold, record.budgetDay);
+        }
+        for (const scope of scopes) {
+            save.run(scope, record.budgetDay, amount(load(scope, record.budgetDay) - record.reservedWei + actualCost));
+        }
+    }
     function read(id: HexString): SettlementRecord | null {
         const r = select.get(hex(id, 32));
         if (!r) return null;
@@ -113,16 +140,23 @@ export function createSettlementJournal(db: Database, ledger: Ledger): Settlemen
         const day = new Date(uint(input.createdAt)).toISOString().slice(0, 10);
         const gas = amount(input.gas), fee = amount(input.maxFeePerGas), priority = amount(input.maxPriorityFeePerGas);
         if (input.gas === 0n || input.maxPriorityFeePerGas > input.maxFeePerGas) throw new Error("invalid gas envelope");
-        amount(limits.total); amount(limits.payer);
-        if (limits.total === 0n || limits.payer === 0n || limits.payer > limits.total) throw new Error("invalid settlement limits");
+        for (const share of [limits.total, limits.payer, limits.open ?? limits.total]) {
+            amount(share);
+            if (share === 0n || share > limits.total) throw new Error("invalid settlement limits");
+        }
         const reserved = input.gas * input.maxFeePerGas;
-        const scope = `payer:${payer}`;
+        const scope = `payer:${payer}`, pool = limits.open;
         if (load(scope, day) + reserved > limits.payer) throw new SettlementBudgetExceeded("payer_budget_exhausted");
         if (load("total", day) + reserved > limits.total) throw new SettlementBudgetExceeded("budget_exhausted");
+        if (pool !== undefined && load("open", day) + reserved > pool) throw new SettlementBudgetExceeded("budget_exhausted", "open pool");
         insert.run(id, hex(input.txHash, 32), signer, uint(input.chainId), uint(input.nonce), gas, fee, priority,
             payer, payTo, amount(input.amountBase), day, amount(reserved), input.createdAt);
         save.run("total", day, amount(load("total", day) + reserved));
         save.run(scope, day, amount(load(scope, day) + reserved));
+        if (pool !== undefined) {
+            save.run("open", day, amount(load("open", day) + reserved));
+            save.run(`open:${id}`, day, amount(reserved));
+        }
         return read(id)!;
     });
     const finish = db.transaction((id: HexString, result: {at: number; gasUsed: bigint; actualCost: bigint; errorCode?: string}): SettlementRecord => {
@@ -130,9 +164,7 @@ export function createSettlementJournal(db: Database, ledger: Ledger): Settlemen
         if (!record) throw new Error("settlement intent not found");
         if (record.terminal) return record;
         amount(result.actualCost); amount(result.gasUsed); uint(result.at);
-        for (const scope of ["total", `payer:${record.payer}`]) {
-            save.run(scope, record.budgetDay, amount(load(scope, record.budgetDay) - record.reservedWei + result.actualCost));
-        }
+        charge(record, result.actualCost);
         const input: SettlementEventInput = {at: result.at, kind: "settle", payer: record.payer, payTo: record.payTo,
             amountBase: record.amountBase, txHash: record.txHash, gasUsed: result.gasUsed,
             outcome: result.errorCode ? "error" : "settled", errorCode: result.errorCode};
@@ -146,9 +178,7 @@ export function createSettlementJournal(db: Database, ledger: Ledger): Settlemen
         if (!record || record.terminal) return;
         amount(result.actualCost); uint(result.at);
         if (!result.errorCode) throw new TypeError("a released claim needs an error code");
-        for (const scope of ["total", `payer:${record.payer}`]) {
-            save.run(scope, record.budgetDay, amount(load(scope, record.budgetDay) - record.reservedWei + result.actualCost));
-        }
+        charge(record, result.actualCost);
         ledger.record({at: result.at, kind: "settle", payer: record.payer, payTo: record.payTo, amountBase: record.amountBase,
             txHash: record.txHash, gasUsed: 0n, outcome: "error", errorCode: result.errorCode});
         remove.run(record.paymentIntentId);
