@@ -7,14 +7,15 @@ import type {GameId} from '@mapae/arcade';
 import type {RankedCard, SeasonCard} from '@mapae/arcade/ranking';
 import {OutingError} from '../outings/validation';
 import type {RankingReader} from './board';
-import {cardEtag, cardSettled, renderCardPng, type ShareCardArtSource} from './share-card';
+import {cardEtag, CardDrawsSpent, cardSettled, shareCardPngs, type ShareCardArtSource} from './share-card';
 
 /**
  * Public leaderboards behind the server bearer only: no owner header, because a rank is public. Responses carry token IDs,
  * birth seeds and scores — never an actor, payer, payment or owner.
  */
-export function createRankingApp(options: {token?: string; reader?: RankingReader; art?: ShareCardArtSource}) {
+export function createRankingApp(options: {token?: string; reader?: RankingReader; art?: ShareCardArtSource; now?: () => number}) {
     const app = new Hono(), digest = (v: string) => createHash('sha256').update(v).digest();
+    const drawn = options.art && shareCardPngs(options.art, options.now);
     app.use('*', async (c, next) => {
         c.header('Cache-Control', 'private, no-store'); c.header('X-Content-Type-Options', 'nosniff');
         if (!options.token || !timingSafeEqual(digest(c.req.header('Authorization') ?? ''), digest(`Bearer ${options.token}`))) return c.json({error: {code: 'unauthorized'}}, 401);
@@ -73,15 +74,15 @@ export function createRankingApp(options: {token?: string; reader?: RankingReade
         return c.json(await options.reader.hall(c.req.param('period')));
     });
     /**
-     * The card itself, drawn here rather than on the web Worker, which the Free plan's CPU budget would cut off: the layer art
-     * loads once, then each card is about 90ms of synchronous CPU that holds this event loop — bounded by the Worker's edge
-     * cache (a minute per live card, an hour per settled one) and its per-IP budget, which is why only the Worker calls this.
+     * The card itself, drawn here rather than on the web Worker, which the Free plan's CPU budget would cut off. What drawing may
+     * cost this process is bounded here, by `shareCardPngs`; the Worker's edge cache and its request budgets only thin what arrives.
+     * A card past the drawing budget is a 503 with a Retry-After.
      * The Cache-Control here is the life the Worker gives the edge copy; the middleware's no-store is overridden on these two
      * routes only, and the PNG carries nothing the JSON card does not.
      */
     const cardPng = async (c: Context, card: RankedCard | SeasonCard) => {
-        if (!options.art) throw new OutingError('disabled');
-        const png = await renderCardPng(card, await options.art.load());
+        if (!drawn) throw new OutingError('disabled');
+        const png = await drawn(card);
         return c.body(png, 200, {'Content-Type': 'image/png', 'Content-Length': String(png.byteLength), ETag: cardEtag(card), 'Cache-Control': cardSettled(card) ? 'public, max-age=3600' : 'public, max-age=60'});
     };
     // Registered before the day card: `/card/season/1/png` would otherwise read as game `season`, day `1`, token `png`.
@@ -91,7 +92,8 @@ export function createRankingApp(options: {token?: string; reader?: RankingReade
     app.get('/card/season/:tokenId', async c => c.json(await seasonCard(c)));
     app.onError(error => {
         const code = error instanceof OutingError && (error.code === 'invalid_request' || error.code === 'disabled' || error.code === 'not_found') ? error.code : 'ranking_unavailable';
-        return Response.json({error: {code}}, {status: code === 'invalid_request' ? 400 : code === 'not_found' ? 404 : 503, headers: {'Cache-Control': 'private, no-store'}});
+        return Response.json({error: {code}}, {status: code === 'invalid_request' ? 400 : code === 'not_found' ? 404 : 503, headers: {'Cache-Control': 'private, no-store',
+            ...(error instanceof CardDrawsSpent ? {'Retry-After': String(error.retryAfterSeconds)} : {})}});
     });
     return app;
 }

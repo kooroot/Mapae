@@ -6,6 +6,12 @@ interface __BaseEnv_Env {
 	ASSETS: Fetcher;
 	ARCADE_GUARDIAN_ADDRESS?: string;
 	ARCADE_DB: D1Database;
+	GUARDIAN_ART_NETWORK_MISSES?: RateLimit;
+	GUARDIAN_ART_ALL_MISSES?: RateLimit;
+	RANKING_NETWORK_MISSES?: RateLimit;
+	RANKING_ALL_MISSES?: RateLimit;
+	CARD_NETWORK_MISSES?: RateLimit;
+	CARD_ALL_MISSES?: RateLimit;
 	ARCADE_RECEIPT_TOKEN?: string;
 	GIWA_SEPOLIA_RPC_URL?: string;
 	FAUCET_SERVICE_TOKEN?: string;
@@ -28,6 +34,12 @@ declare namespace Cloudflare {
 		ASSETS: Fetcher;
 		ARCADE_GUARDIAN_ADDRESS?: string;
 		ARCADE_DB: D1Database;
+		GUARDIAN_ART_NETWORK_MISSES: RateLimit;
+		GUARDIAN_ART_ALL_MISSES: RateLimit;
+		RANKING_NETWORK_MISSES: RateLimit;
+		RANKING_ALL_MISSES: RateLimit;
+		CARD_NETWORK_MISSES: RateLimit;
+		CARD_ALL_MISSES: RateLimit;
 	ARCADE_RECEIPT_TOKEN?: string;
 	GIWA_SEPOLIA_RPC_URL?: string;
 	}
@@ -35,6 +47,12 @@ declare namespace Cloudflare {
 		ASSETS: Fetcher;
 		ARCADE_GUARDIAN_ADDRESS?: string;
 		ARCADE_DB: D1Database;
+		GUARDIAN_ART_NETWORK_MISSES: RateLimit;
+		GUARDIAN_ART_ALL_MISSES: RateLimit;
+		RANKING_NETWORK_MISSES: RateLimit;
+		RANKING_ALL_MISSES: RateLimit;
+		CARD_NETWORK_MISSES: RateLimit;
+		CARD_ALL_MISSES: RateLimit;
 	ARCADE_RECEIPT_TOKEN?: string;
 	GIWA_SEPOLIA_RPC_URL?: string;
 	}

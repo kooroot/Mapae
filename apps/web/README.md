@@ -25,6 +25,15 @@ Marketplace는 `/api/marketplace/*`만 처리한다. 오락실의 만료 데이�
 `arcade_engagement_cleanup`에 마지막 정리 시간과 D1 배치의 읽기·쓰기 행 수만 남긴다.
 `GET https://mapae.io/api/arcade/engagement/health`는 성공 여부만 반환한다.
 아직 실행되지 않았거나 26시간이 지났거나 한 번에 50만 행 이상을 읽으면 503이다.
+참여 이벤트는 UTC 하루 전체 2,000건, 네트워크 하나(IPv4 주소 또는 IPv6 /64)에서 분당 120건·하루 500건, 새 방문자는 하루 50명까지 받는다.
+전체 한도를 다 쓴 날에는 읽기만 하고 거절한다. 이벤트 하나가 11~18행, 새 네트워크의 첫 방문자는 27행을 쓰므로, D1 Free의 하루 10만 행 쓰기를 이벤트가 혼자 쓰지 않게 하는 값이다.
+랭킹·공유 카드·수호신 이미지는 가장자리 캐시에 없는 요청에만 한도를 적용한다. 순위와 공유 페이지는 네트워크당 분당 120회·전체 600회,
+판매자가 그리는 카드 PNG는 20회·120회, RPC를 읽는 수호신 이미지는 60회·300회다. 네트워크 한도는 429, 전체 한도는 이전 사본이나 503으로 답하며 `Retry-After: 60`을 붙인다.
+이 횟수는 D1에 쓰지 않고 `wrangler.jsonc`의 [`ratelimits` 바인딩](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/)으로 센다. Cloudflare 지역마다 따로 대략 세므로 정확한 상한이 아니다.
+카드 그리기의 실제 상한은 판매자의 10초당 새 카드 20장이다. 바인딩이 없거나 실패하면 요청을 통과시키지 않고 이전 사본이나 503으로 답한다.
+바인딩은 환경에 상속되지 않는다. 값을 바꿀 때는 `landing`, `app`, 로컬 개발용 최상위 설정을 함께 고친다. 두 사이트는 같은 `namespace_id`로 횟수를 함께 쓴다.
+`faucet`과 `marketplace`는 이 경로에 답하지 않아 바인딩이 없다. 이 두 환경에 `ratelimits`가 없다고 wrangler가 경고해도 그대로 둔다.
+판매자가 없다고 답한 카드와 공유 페이지의 404는 가장자리에 30초 보관한다.
 전체 DB의 시간대별 읽기량은 `bunx wrangler d1 insights mapae-arcade-profiles --env landing --time-period 6h --sort-by reads --limit 100`으로 쿼리별로 확인한다.
 
 비공개 `engagementReport`의 `studio`는 같은 브라우저가 권한 발급을 완료하고,

@@ -32,6 +32,22 @@
                     "database_name": "mapae-arcade-profiles",
                     "database_id": "4b131cc7-83a4-4980-b53e-1460f7706fc0"
                 }
+            ],
+            // Edge cache misses a minute: from one network, and from everyone (src/lib/miss-budget.ts). Each Cloudflare location
+            // counts for itself, and roughly. Bindings with one id share its count across the account: `app` has these too, because
+            // both sites stand before one seller and one RPC. No other Worker may use them.
+            "ratelimits": [
+                // An RPC read each, on the endpoint the payment services share: all 300 are five a second. The arcade draws
+                // guardians itself, so only NFT viewers come here, and 60 cover a full page of theirs.
+                {"name": "GUARDIAN_ART_NETWORK_MISSES", "namespace_id": "7101", "simple": {"limit": 60, "period": 60}},
+                {"name": "GUARDIAN_ART_ALL_MISSES", "namespace_id": "7102", "simple": {"limit": 300, "period": 60}},
+                // A ranking answer or a share page costs the seller a query of some milliseconds.
+                {"name": "RANKING_NETWORK_MISSES", "namespace_id": "7103", "simple": {"limit": 120, "period": 60}},
+                {"name": "RANKING_ALL_MISSES", "namespace_id": "7104", "simple": {"limit": 600, "period": 60}},
+                // A card takes about 90ms of the seller's only thread. Its own limit of 20 new cards in ten seconds is what bounds
+                // that; these keep one network from using it up, with room for a chat app's crawler that fetches many people's cards.
+                {"name": "CARD_NETWORK_MISSES", "namespace_id": "7105", "simple": {"limit": 20, "period": 60}},
+                {"name": "CARD_ALL_MISSES", "namespace_id": "7106", "simple": {"limit": 120, "period": 60}}
             ]
         },
         "app": {
@@ -51,6 +67,15 @@
                     "database_name": "mapae-arcade-profiles",
                     "database_id": "4b131cc7-83a4-4980-b53e-1460f7706fc0"
                 }
+            ],
+            // The limits of `landing`, by the same ids.
+            "ratelimits": [
+                {"name": "GUARDIAN_ART_NETWORK_MISSES", "namespace_id": "7101", "simple": {"limit": 60, "period": 60}},
+                {"name": "GUARDIAN_ART_ALL_MISSES", "namespace_id": "7102", "simple": {"limit": 300, "period": 60}},
+                {"name": "RANKING_NETWORK_MISSES", "namespace_id": "7103", "simple": {"limit": 120, "period": 60}},
+                {"name": "RANKING_ALL_MISSES", "namespace_id": "7104", "simple": {"limit": 600, "period": 60}},
+                {"name": "CARD_NETWORK_MISSES", "namespace_id": "7105", "simple": {"limit": 20, "period": 60}},
+                {"name": "CARD_ALL_MISSES", "namespace_id": "7106", "simple": {"limit": 120, "period": 60}}
             ]
         },
         "faucet": {
@@ -112,3 +137,12 @@
         }
     ]
 }
+    ],
+    // The limits of `landing`, for local dev. Environments do not inherit them.
+    "ratelimits": [
+        {"name": "GUARDIAN_ART_NETWORK_MISSES", "namespace_id": "7101", "simple": {"limit": 60, "period": 60}},
+        {"name": "GUARDIAN_ART_ALL_MISSES", "namespace_id": "7102", "simple": {"limit": 300, "period": 60}},
+        {"name": "RANKING_NETWORK_MISSES", "namespace_id": "7103", "simple": {"limit": 120, "period": 60}},
+        {"name": "RANKING_ALL_MISSES", "namespace_id": "7104", "simple": {"limit": 600, "period": 60}},
+        {"name": "CARD_NETWORK_MISSES", "namespace_id": "7105", "simple": {"limit": 20, "period": 60}},
+        {"name": "CARD_ALL_MISSES", "namespace_id": "7106", "simple": {"limit": 120, "period": 60}}

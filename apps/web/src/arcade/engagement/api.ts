@@ -1,3 +1,4 @@
+import {ipBucket} from '@mapae/shared/net';
 import {DAY_MS, ENGAGEMENT_LIMITS, MAX_EVENT_BYTES, VISITOR_TTL_MS, parseEngagement, seoulDay, type ServerEvent, type StoredEngagement} from './model';
 import type {EngagementRepository} from './repository';
 
@@ -20,13 +21,23 @@ async function readInput(request: Request) {
     for (const chunk of chunks) {bytes.set(chunk, offset); offset += chunk.length;}
     return JSON.parse(new TextDecoder().decode(bytes));
 }
-async function allowGlobal(request: Request, repo: EngagementRepository, now: number) {
-    const day = Math.floor(now / DAY_MS), minute = Math.floor(now / 60_000);
-    if (!await repo.limit(`global:${day}`, (day + 1) * DAY_MS, ENGAGEMENT_LIMITS.globalDay)) return false;
+/**
+ * One event's place in the day everyone shares. The shared count is read first and spent last: once it is full nothing is
+ * written, and a client past its own limits never uses up other people's share.
+ */
+async function admit(request: Request, repo: EngagementRepository, now: number, fresh: boolean) {
+    const day = Math.floor(now / DAY_MS), minute = Math.floor(now / 60_000), ends = (day + 1) * DAY_MS, shared = `global:${day}`;
+    if (await repo.used(shared) >= ENGAGEMENT_LIMITS.globalDay) return false;
     // Only the trusted platform header, never X-Forwarded-For. Daily prefix limits linkability;
     // this unsalted hash is an abuse bucket, not anonymous identity or a claim of anonymization.
     const ip = request.headers.get('CF-Connecting-IP');
-    return !ip || await repo.limit(`ip:${await hash(`${day}:${ip}`)}:${minute}`, (minute + 1) * 60_000, ENGAGEMENT_LIMITS.ipMinute);
+    if (ip) {
+        const client = await hash(`${day}:${ipBucket(ip)}`);
+        // The day before the minute: past its day, a client writes nothing in any later minute either.
+        if (!await repo.limit(`ip-day:${client}`, ends, ENGAGEMENT_LIMITS.ipDay) || !await repo.limit(`ip:${client}:${minute}`, (minute + 1) * 60_000, ENGAGEMENT_LIMITS.ipMinute)) return false;
+        if (fresh && !await repo.limit(`ip-visitors:${client}`, ends, ENGAGEMENT_LIMITS.ipVisitorDay)) return false;
+    }
+    return repo.limit(shared, ends, ENGAGEMENT_LIMITS.globalDay);
 }
 export async function engagementApi(request: Request, repo: EngagementRepository, options: {development?: boolean; now?: number; resolveOwner?: (request: Request) => Promise<string | null>} = {}): Promise<Response> {
     const url = new URL(request.url), now = options.now ?? Date.now();
@@ -44,13 +55,13 @@ export async function engagementApi(request: Request, repo: EngagementRepository
         if (!input || market !== input.event.startsWith('market_')) return json({error: 'invalid_event'}, 400);
         const studio = input.event.startsWith('studio_');
         if (studio && url.origin !== 'https://app.mapae.io' && !local) return json({error: 'origin_denied'}, 403);
-        if (!await allowGlobal(request, repo, now)) {const r = json({error: 'rate_limited'}, 429); r.headers.set('Retry-After', '60'); return r;}
         const cookie = market ? MARKET_COOKIE : COOKIE;
         const token = visitorToken(request, cookie);
         let visitor = token ? await repo.visitor(await hash(token), now) : null;
+        if (!visitor && input.event === 'practice_finished') return json({error: 'practice_not_opened'}, 422);
+        if (!await admit(request, repo, now, !visitor)) {const r = json({error: 'rate_limited'}, 429); r.headers.set('Retry-After', '60'); return r;}
         let created: string | undefined;
         if (!visitor) {
-            if (input.event === 'practice_finished') return json({error: 'practice_not_opened'}, 422);
             created = crypto.randomUUID().replaceAll('-', '') + crypto.randomUUID().replaceAll('-', '');
             visitor = await repo.createVisitor(await hash(created), now, crypto.randomUUID(), input.source);
         } else visitor = await repo.touchVisitor(visitor.hash, now, crypto.randomUUID());
@@ -78,7 +89,7 @@ export async function recordAuthenticatedEngagement(request: Request, repo: Enga
     if (!/^0x[a-f0-9]{40}$/i.test(owner)) return;
     const token = visitorToken(request); if (!token) return;
     const visitor = await repo.visitor(await hash(token), now); if (!visitor) return;
-    if (!await allowGlobal(request, repo, now)) return;
+    if (!await admit(request, repo, now, false)) return;
     // SIWE has no language field. Do not infer English from the shared /api path.
     const e: StoredEngagement = {id: crypto.randomUUID(), visitor: visitor.hash, session: visitor.session, owner: owner.toLowerCase(), event, game: null, runId: null, result: null, locale: 'und', at: now, day: seoulDay(now), trust: 'server_authenticated'};
     await repo.record(e);

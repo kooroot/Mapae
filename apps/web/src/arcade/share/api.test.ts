@@ -3,6 +3,7 @@ import type {Hex} from "viem";
 import type {RankedCard, SeasonCard, SeasonStanding} from "@mapae/arcade/ranking";
 import {CARD_REVISION} from "@mapae/arcade/share-card/contract";
 import {decodePng, encodePng} from "@mapae/arcade/share-card/png";
+import {siteBudget} from "../../lib/test-rate-limits";
 import {shareApi, type ShareDependencies} from "./api";
 import {escapeHtml} from "./page";
 
@@ -38,21 +39,20 @@ function memoryCache() {
     return {entries, cache};
 }
 function setup(answer: (path: string) => Response | Promise<Response> = path => path.endsWith("/png") ? png(cardOf(path)) : Response.json(cardOf(path)), overrides: Partial<ShareDependencies> = {}) {
-    const calls: string[] = [], limits: string[] = [], {entries, cache} = memoryCache();
+    const calls: string[] = [], pageMisses = siteBudget("RANKING"), cardMisses = siteBudget("CARD"), {entries, cache} = memoryCache();
     const deps: ShareDependencies = {
         receiptToken, now, cache: Promise.resolve(cache), season, base: "https://mapae.io",
         fetcher: async url => {calls.push(url); return answer(url.replace("https://seller.mapae.io/arcade/ranking", ""));},
-        rateLimit: async bucket => {limits.push(bucket); return true;},
-        ...overrides,
+        pageMisses, cardMisses, ...overrides,
     };
-    return {deps, calls, limits, entries};
+    return {deps, calls, pageMisses, cardMisses, entries};
 }
 const get = (path: string, deps: ShareDependencies, init: RequestInit = {}, origin = "https://mapae.io") => shareApi(new Request(`${origin}${path}`, {headers: {"CF-Connecting-IP": "203.0.113.9"}, ...init}), deps);
 const CARD = "/api/arcade/share/g/407/race/2026-10-14/card.png", PAGE = "/share/g/407/race/2026-10-14";
 
 describe("share card image", () => {
     test("stores the seller's card as a cached PNG with its ETag, and serves HEAD and the cache without the seller", async () => {
-        const {deps, calls, entries, limits} = setup();
+        const {deps, calls, entries, cardMisses, pageMisses} = setup();
         const response = await get(CARD, deps);
         expect(response.status).toBe(200);
         expect(response.headers.get("Content-Type")).toBe("image/png");
@@ -63,7 +63,7 @@ describe("share card image", () => {
         const png = await decodePng(new Uint8Array(await response.arrayBuffer()));
         expect(png.width).toBe(1200); expect(png.height).toBe(630);
         expect(calls).toEqual(["https://seller.mapae.io/arcade/ranking/card/race/2026-10-14/407/png"]);
-        expect(limits).toHaveLength(1); expect(limits[0]).toStartWith("ranking-ip:");
+        expect([...cardMisses.network.counts]).toEqual([["203.0.113.9", 1]]); expect([...cardMisses.all.counts]).toEqual([["all", 1]]); expect(pageMisses.all.counts.size).toBe(0);
         expect([...entries.keys()]).toEqual([`https://mapae.io${CARD}?card=${CARD_REVISION}`]);
         const head = await get(CARD, deps, {method: "HEAD"});
         expect(head.status).toBe(200); expect(head.body).toBeNull(); expect(head.headers.get("ETag")).toBe(response.headers.get("ETag"));
@@ -110,10 +110,53 @@ describe("share card image", () => {
             const response = await get(CARD, setup(answer).deps);
             expect(response.status).toBe(503); expect(response.headers.get("Retry-After")).toBe("5");
         }
-        const limited = await get(CARD, setup(undefined, {rateLimit: async () => false}).deps);
-        expect(limited.status).toBe(429); expect(Number(limited.headers.get("Retry-After"))).toBeGreaterThan(0);
         const missing = await get(CARD, setup(() => new Response(null, {status: 404})).deps);
         expect(missing.status).toBe(404); expect(missing.headers.get("Cache-Control")).toBe("public, max-age=30");
+    });
+    test("a drawn card has a budget of its own: 20 misses a minute from one network and 120 from all, while pages keep theirs", async () => {
+        const {deps, calls, entries} = setup();
+        const card = (n: number, address: string) => get(`/api/arcade/share/g/${n}/race/2026-10-14/card.png`, {...deps, fetcher: async url => {calls.push(url); return png({...ranked(), tokenId: String(n)});}}, {headers: {"CF-Connecting-IP": address}});
+        for (let n = 1; n <= 20; n++) expect((await card(n, `2001:db8:1:2::${n}`)).status).toBe(200);
+        const limited = await card(21, "2001:db8:1:2::99");
+        expect(limited.status).toBe(429); expect(limited.headers.get("Retry-After")).toBe("60"); expect(calls).toHaveLength(20);
+        expect((await card(1, "2001:db8:1:2::99")).status).toBe(200);
+        expect((await get(PAGE, deps, {headers: {"CF-Connecting-IP": "2001:db8:1:2::99"}})).status).toBe(200);
+        for (let n = 21; n <= 120; n++) expect((await card(n, `203.0.113.${n}`)).status).toBe(200);
+        const full = await card(121, "192.0.2.1");
+        expect(full.status).toBe(503); expect(full.headers.get("Retry-After")).toBe("60"); expect(full.headers.get("Cache-Control")).toBe("no-store");
+        expect(calls.filter(url => url.endsWith("/png"))).toHaveLength(120); expect(entries.size).toBe(121);
+    });
+    test("a card or page that is not there is kept half a minute at the edge, so one dead link asked for by many costs one seller call", async () => {
+        const refused = () => Response.json({error: {code: "invalid_request"}}, {status: 400}), absent = () => new Response(null, {status: 404});
+        for (const [path, answer, page] of [[CARD, absent, null], [PAGE, absent, "Open the arcade"], ["/api/arcade/share/s/407/card.png", refused, null], ["/ko/share/s/407", refused, "아케이드 열기"]] as const) {
+            const {deps, calls, entries, cardMisses, pageMisses} = setup(answer);
+            // A HEAD first: what it stores must still hold the page for the next GET.
+            const head = await get(path, deps, {method: "HEAD"});
+            expect(head.status).toBe(404); expect(head.body).toBeNull();
+            expect([...entries.values()].map(stored => stored.headers.get("Cache-Control"))).toEqual(["public, max-age=30"]);
+            for (let i = 0; i < 130; i++) {
+                const again = await get(path, deps, {headers: {"CF-Connecting-IP": `2001:db8:1:${i % 6}::1`}});
+                expect(again.status).toBe(404); expect(again.headers.get("Cache-Control")).toBe("public, max-age=30");
+                expect(await again.text()).toContain(page ?? "");
+            }
+            expect(calls).toHaveLength(1); expect((page ? pageMisses : cardMisses).all.counts.get("all")).toBe(1);
+        }
+        for (const path of [`${CARD}?ref=share`, "/api/arcade/share/g/407/chess/2026-10-14/card.png", "/api/arcade/share/g/407/race/2026-10-15/card.png", "/share/g/99999/race/2026-10-14"]) {
+            const {deps, entries} = setup(), malformed = await get(path, deps);
+            expect(malformed.status).toBe(404); expect(malformed.headers.get("Cache-Control")).toBe("no-store"); expect(entries.size).toBe(0);
+        }
+    });
+    test("a seller too busy to draw is quoted and never stored, and a rate limiter that fails or is missing is a 503", async () => {
+        for (const path of [CARD, PAGE]) {
+            const busy = setup(() => new Response(null, {status: 503, headers: {"Retry-After": "2"}}));
+            const response = await get(path, busy.deps);
+            expect(response.status).toBe(503); expect(response.headers.get("Retry-After")).toBe("2"); expect(response.headers.get("Cache-Control")).toBe("no-store"); expect(busy.entries.size).toBe(0);
+            const broken = {limit: async () => {throw new Error("offline");}};
+            for (const misses of [{network: broken, all: broken}, {}]) {
+                const {deps, calls} = setup(undefined, {pageMisses: misses, cardMisses: misses}), down = await get(path, deps);
+                expect(down.status).toBe(503); expect(down.headers.get("Retry-After")).toBe("5"); expect(calls).toHaveLength(0);
+            }
+        }
     });
     test("the seller's headers are read, not passed through: the stored card carries the Worker's own headers and the tag", async () => {
         const {deps, entries} = setup(() => png(ranked(), {"X-Seller": "leak", Server: "bun", "Content-Security-Policy": "default-src *"}));

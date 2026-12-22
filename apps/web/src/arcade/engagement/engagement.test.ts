@@ -124,6 +124,47 @@ describe('bounded first-party engagement', () => {
         expect(count(db, 'arcade_engagement_visitors')).toBe(1);
         expect(JSON.stringify(db.query('SELECT * FROM arcade_engagement_limits').all())).not.toContain('192.0.2.5');
     });
+    test('a day of 2,000 events, once spent, refuses on a read alone, and a client past its own limits never spends the shared day', async () => {
+        const {db, repo} = fixture(); const day = Math.floor(NOW / DAY_MS), ip = {'CF-Connecting-IP': '192.0.2.5'};
+        const limits = () => db.query('SELECT bucket, count FROM arcade_engagement_limits ORDER BY bucket').all() as {bucket: string; count: number}[];
+        const shared = () => limits().find(row => row.bucket === `global:${day}`)?.count;
+        const cookie = cookieOf(await engagementApi(request(input(), undefined, ip), repo, {now: NOW}));
+        expect(shared()).toBe(1);
+        for (const [bucket, limit] of [['ip:%', ENGAGEMENT_LIMITS.ipMinute], ['ip-day:%', 500]] as const) {
+            db.query('UPDATE arcade_engagement_limits SET count=? WHERE bucket LIKE ?').run(limit, bucket);
+            expect((await engagementApi(request(input(), cookie, ip), repo, {now: NOW})).status).toBe(429);
+            expect(shared()).toBe(1);
+        }
+        // Past its day the client writes nothing, in this minute or any later one.
+        const before = limits();
+        expect((await engagementApi(request(input(), cookie, ip), repo, {now: NOW + 120_000})).status).toBe(429);
+        await recordAuthenticatedEngagement(request({}, cookie, ip), repo, owner, 'profile_authenticated', NOW + 120_000);
+        expect(limits()).toEqual(before);
+        expect((await engagementApi(request(input(), cookie, {'CF-Connecting-IP': '192.0.2.6'}), repo, {now: NOW})).status).toBe(202);
+        db.query('UPDATE arcade_engagement_limits SET count=? WHERE bucket=?').run(1_999, `global:${day}`);
+        expect((await engagementApi(request(input(), cookie, {'CF-Connecting-IP': '192.0.2.7'}), repo, {now: NOW})).status).toBe(202);
+        const full = limits();
+        expect((await engagementApi(request(input(), cookie, {'CF-Connecting-IP': '192.0.2.7'}), repo, {now: NOW})).status).toBe(429);
+        expect(limits()).toEqual(full);
+    });
+    test('one IPv6 network is one client: fresh addresses in its /64 share the minute, the day and the new visitors', async () => {
+        const {db, repo} = fixture();
+        for (let i = 1; i <= 3; i++) expect((await engagementApi(request(input(), undefined, {'CF-Connecting-IP': `2001:db8:1:2::${i}`}), repo, {now: NOW})).status).toBe(202);
+        const counts = () => (db.query("SELECT count FROM arcade_engagement_limits WHERE bucket LIKE 'ip%' ORDER BY bucket").all() as {count: number}[]).map(row => row.count);
+        expect(counts()).toEqual([3, 3, 3]);
+        await engagementApi(request(input(), undefined, {'CF-Connecting-IP': '2001:db8:1:3::1'}), repo, {now: NOW});
+        expect(counts()).toHaveLength(6);
+    });
+    test('a client starts at most 50 visitors a day, while the browsers it already has keep reporting', async () => {
+        const {db, repo} = fixture(); const ip = {'CF-Connecting-IP': '192.0.2.5'}; let cookie = '';
+        for (let i = 0; i < 50; i++) cookie = cookieOf(await engagementApi(request(input(), undefined, ip), repo, {now: NOW}));
+        const refused = await engagementApi(request(input(), undefined, ip), repo, {now: NOW});
+        expect(refused.status).toBe(429); expect(refused.headers.get('Set-Cookie')).toBeNull();
+        expect(count(db, 'arcade_engagement_visitors')).toBe(50);
+        expect((db.query("SELECT count FROM arcade_engagement_limits WHERE bucket LIKE 'global:%'").get() as {count: number}).count).toBe(50);
+        expect((await engagementApi(request(input(), cookie, ip), repo, {now: NOW})).status).toBe(202);
+        expect((await engagementApi(request(input(), undefined, ip), repo, {now: NOW + DAY_MS})).status).toBe(202);
+    });
     test('requests reject expired visitor IDs and leave retention to scheduled cleanup', async () => {
         const {db, repo} = fixture();
         const first = await engagementApi(request(input()), repo, {now: NOW - 182 * DAY_MS});

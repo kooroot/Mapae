@@ -1,3 +1,4 @@
+import {ipBucket} from "@mapae/shared/net";
 import {getAddress, type Address} from "viem";
 import {body, error, limited, json, siweChallenge, siweLogin, siweLogout, siweSessionOwner, siweWalletOwner, tokenHash, type SiweSite, type SiweVerifier} from "../../lib/siwe-session";
 import type {ProfileRepository} from "./repository";
@@ -34,7 +35,7 @@ export async function profileApi(request: Request, repo: ProfileRepository, opti
         if (!owner) return error("login_required", 401);
         if (path.endsWith("/logout") && request.method === "POST") return await siweLogout(request, repo, SITE);
         const ip = request.headers.get("CF-Connecting-IP"), requestWindow = Math.floor(now / 60_000);
-        if (ip && !await repo.rateLimit(`authenticated-ip:${await tokenHash(ip)}:${requestWindow}`, (requestWindow + 1) * 60_000, 600)) return limited((requestWindow + 1) * 60_000, now);
+        if (ip && !await repo.rateLimit(`authenticated-ip:${await tokenHash(ipBucket(ip))}:${requestWindow}`, (requestWindow + 1) * 60_000, 600)) return limited((requestWindow + 1) * 60_000, now);
         if (guardianPath) {
             const claim = path.endsWith("/claims");
             if (request.method !== (claim ? "POST" : "GET")) return error("method_not_allowed", 405);

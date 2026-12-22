@@ -55,6 +55,7 @@ const entry = createServerEntry({fetch: (request, options) => {
     if (elsewhere) return elsewhere;
     if (path.startsWith("/api/arcade/guardians/")) return guardianArtApi(request, {
         collection: env.ARCADE_GUARDIAN_ADDRESS, rpcUrl: env.GIWA_SEPOLIA_RPC_URL, assets: env.ASSETS, cache: caches.open("mapae-guardian-art"),
+        misses: {network: env.GUARDIAN_ART_NETWORK_MISSES, all: env.GUARDIAN_ART_ALL_MISSES},
     });
     if (siteSurface === "landing" && path === "/api/arcade/engagement/health" && request.method === "GET") {
         return cleanupHealth(engagementRepository(env.ARCADE_DB), Date.now(), caches.open("mapae-cleanup-health"));
@@ -65,14 +66,13 @@ const entry = createServerEntry({fetch: (request, options) => {
     if (path === "/api/arcade/engagement") return engagementApi(request, engagementRepository(env.ARCADE_DB), {
         development: import.meta.env.DEV, resolveOwner: r => profileSessionOwner(r, profileRepository(env.ARCADE_DB)),
     });
-    if (path.startsWith("/api/arcade/ranking/")) {
-        const profiles = profileRepository(env.ARCADE_DB);
-        return rankingApi(request, {receiptToken: env.ARCADE_RECEIPT_TOKEN, cache: caches.open("mapae-ranking"), rateLimit: (bucket, until, limit) => profiles.rateLimit(bucket, until, limit)});
-    }
-    if (path.startsWith("/api/arcade/share/") || /^(\/ko)?\/share\//.test(path)) {
-        const profiles = profileRepository(env.ARCADE_DB);
-        return shareApi(request, {receiptToken: env.ARCADE_RECEIPT_TOKEN, cache: caches.open("mapae-share"), rateLimit: (bucket, until, limit) => profiles.rateLimit(bucket, until, limit)});
-    }
+    if (path.startsWith("/api/arcade/ranking/")) return rankingApi(request, {
+        receiptToken: env.ARCADE_RECEIPT_TOKEN, cache: caches.open("mapae-ranking"), misses: {network: env.RANKING_NETWORK_MISSES, all: env.RANKING_ALL_MISSES},
+    });
+    if (path.startsWith("/api/arcade/share/") || /^(\/ko)?\/share\//.test(path)) return shareApi(request, {
+        receiptToken: env.ARCADE_RECEIPT_TOKEN, cache: caches.open("mapae-share"),
+        pageMisses: {network: env.RANKING_NETWORK_MISSES, all: env.RANKING_ALL_MISSES}, cardMisses: {network: env.CARD_NETWORK_MISSES, all: env.CARD_ALL_MISSES},
+    });
     // Every surface routes it; only the faucet origin (or a loopback dev server) is answered.
     if (path.startsWith("/api/faucet/")) return faucetApi(request, {
         repo: profileRepository(env.ARCADE_DB), development: import.meta.env.DEV, cache: caches.open("mapae-faucet"),

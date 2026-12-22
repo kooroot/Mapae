@@ -10,7 +10,8 @@ import {
 import {SEASON, SEASON_MAX_DAY_POINTS, SEASON_STREAK_BONUS, SEASON_STREAK_DAYS, seasonPhase, type Season, type SeasonStatus} from "@mapae/arcade/season";
 import {validTeamPeriod, type TeamBoard, type TeamMember, type TeamPeriod, type TeamRow} from "@mapae/arcade/team";
 import {fromEdgeCache} from "../../lib/edge-cache";
-import {hasReceiptToken, ipBudget, upstreamJson, type UpstreamDependencies} from "./upstream";
+import {MISSES_AGAIN, retryAfter, spendMiss, type MissBudget} from "../../lib/miss-budget";
+import {hasReceiptToken, upstreamJson, type UpstreamDependencies} from "./upstream";
 
 const MAX_SCORE = 1_000_000_000;
 /** The twelve zodiac teams over a period; read before BOARD_PATH, which would take `team` for a board id. */
@@ -38,6 +39,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const HEADERS = {"X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'", "Referrer-Policy": "no-referrer"};
 
 export type RankingDependencies = UpstreamDependencies & {
+    misses: MissBudget;
     /** The edge cache; absent where the runtime has none. */
     cache?: Promise<Cache>;
     /** The season whose id the status and board must answer to; tests inject one. */
@@ -55,8 +57,8 @@ function fromCache(hit: Response, cacheControl: string): Response {
 
 /**
  * Public leaderboards: no session, cookie or wallet is read, and nothing but a validated copy of the seller's answer leaves.
- * A copy within its life comes from the edge cache; a miss or an expired copy spends the per-IP budget and one bearer call to
- * the seller, and when that call fails, the expired copy answers.
+ * A copy within its life comes from the edge cache; a miss or an expired copy spends one of the minute's misses and one bearer
+ * call to the seller, and when either cannot be had, the expired copy answers.
  */
 export async function rankingApi(request: Request, deps: RankingDependencies): Promise<Response> {
     const url = new URL(request.url), team = TEAM_PATH.exec(url.pathname), board = team ? null : BOARD_PATH.exec(url.pathname);
@@ -71,18 +73,17 @@ export async function rankingApi(request: Request, deps: RankingDependencies): P
     if (!hasReceiptToken(deps)) return failure("ranking_unavailable", 503);
     const key = new Request(`${url.origin}${url.pathname}`), cache = deps.cache ? await deps.cache.catch(() => undefined) : undefined;
     const maxAge = hall || status ? MAX_AGE.season : board || team ? MAX_AGE.board : MAX_AGE.standings, life = `public, max-age=${maxAge}`;
-    const now = deps.now ?? Date.now(), hit = await cache?.match(key);
+    const now = deps.now ?? Date.now(), hit = await cache?.match(key).catch(() => undefined);
     if (hit && Number(hit.headers.get(FRESH_UNTIL)) > now) return fromCache(hit, life);
-    const retryAfter = await ipBudget(request, deps);
-    if (retryAfter !== null) return failure("rate_limited", 429, {"Retry-After": String(retryAfter)});
-    const unavailable = () => hit ? fromCache(hit, "no-store") : failure("ranking_unavailable", 503);
+    const unavailable = (cause?: unknown) => hit ? fromCache(hit, "no-store") : failure("ranking_unavailable", 503, {"Retry-After": retryAfter(cause)});
     let value: unknown;
     try {
+        if (!await spendMiss(request, deps.misses)) return failure("rate_limited", 429, {"Retry-After": String(MISSES_AGAIN)});
         // The reader answers every board and standing that exists; its 404 is as much an outage here as any other failure.
         const upstream = await upstreamJson(url.pathname.slice("/api/arcade/ranking".length), deps);
         if (!upstream.found) throw new Error("upstream");
         value = upstream.value;
-    } catch {return unavailable();}
+    } catch (cause) {return unavailable(cause);}
     const copy = status ? parseSeasonStatus(value, season) : hall ? parseSeasonHall(value, Number(hall[1]!.slice(1))) : team ? parseTeamBoard(value, team[1] as TeamPeriod)
         : !board ? parseRankingStandings(value, ids!)
         : by ? parseRankingPage(value, board[1] as RankingBoardId, board[2] as RankingPeriod, typeof at === "number" ? {offset: at} : {around: at!})

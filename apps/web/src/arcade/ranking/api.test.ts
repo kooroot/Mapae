@@ -6,6 +6,7 @@ import {kstWeek, type RankingBoard, type RankingPage, type RankingStanding, type
 import type {SeasonStatus} from "@mapae/arcade/season";
 import type {TeamBoard, TeamRow} from "@mapae/arcade/team";
 import {raffleDraw, type SealedHall, type SeasonHall} from "@mapae/arcade/hall";
+import {siteBudget} from "../../lib/test-rate-limits";
 import {parseRankingBoard, parseRankingPage, parseRankingStandings, parseSeasonHall, parseSeasonStatus, parseTeamBoard, rankingApi, type RankingDependencies} from "./api";
 
 const receiptToken = "ranking-receipt-token".repeat(3), now = Date.parse("2026-10-14T03:00:00Z");
@@ -70,11 +71,11 @@ function memoryCache() {
     return {entries, cache};
 }
 function setup(answer: () => Response | Promise<Response> = () => Response.json(board()), overrides: Partial<RankingDependencies> = {}) {
-    const calls: {url: string; init?: RequestInit}[] = [], limits: string[] = [], {entries, cache} = memoryCache();
+    const calls: {url: string; init?: RequestInit}[] = [], misses = siteBudget("RANKING"), {entries, cache} = memoryCache();
     const deps: RankingDependencies = {receiptToken, now, cache: Promise.resolve(cache),
         fetcher: async (url, init) => {calls.push({url, init}); return answer();},
-        rateLimit: async bucket => {limits.push(bucket); return limits.filter(b => b === bucket).length <= 120;}, ...overrides};
-    return {calls, limits, entries, call: (path: string, init: RequestInit = {}) => rankingApi(new Request(origin + path, init), deps)};
+        misses, ...overrides};
+    return {calls, misses, entries, call: (path: string, init: RequestInit = {}) => rankingApi(new Request(origin + path, init), deps)};
 }
 
 describe("public ranking proxy", () => {
@@ -116,7 +117,7 @@ describe("public ranking proxy", () => {
         expect(new Headers(calls[0]!.init?.headers).has("Cookie")).toBe(false); expect(new Headers(calls[0]!.init?.headers).has("X-Mapae-Owner")).toBe(false);
     });
     test("a miss is kept at the edge an hour past its max-age; a hit within that max-age skips both the seller and the rate limit and keeps it", async () => {
-        const {calls, limits, entries, call} = setup(() => Response.json(board()));
+        const {calls, misses, entries, call} = setup(() => Response.json(board()));
         const first = await call("/board/race/today", {headers: {"CF-Connecting-IP": "203.0.113.9"}});
         expect(first.headers.get("Cache-Control")).toBe("public, max-age=30"); expect(first.headers.get("Content-Security-Policy")).toContain("default-src 'none'");
         const stored = entries.get("https://app.mapae.io/api/arcade/ranking/board/race/today")!;
@@ -124,7 +125,7 @@ describe("public ranking proxy", () => {
         const hit = await call("/board/race/today", {headers: {"CF-Connecting-IP": "203.0.113.9"}});
         expect(hit.headers.get("Cache-Control")).toBe("public, max-age=30"); expect(hit.headers.get("Content-Security-Policy")).toContain("default-src 'none'");
         expect(hit.headers.has("X-Mapae-Fresh-Until")).toBe(false); expect(await hit.json<unknown>()).toEqual(board());
-        expect(calls).toHaveLength(1); expect(limits).toHaveLength(1); expect(limits[0]).not.toContain("203.0.113.9");
+        expect(calls).toHaveLength(1); expect([...misses.network.counts]).toEqual([["203.0.113.9", 1]]); expect([...misses.all.counts]).toEqual([["all", 1]]);
         const standing = setup(() => Response.json(standings()));
         expect((await standing.call("/guardians/2")).headers.get("Cache-Control")).toBe("public, max-age=10");
     });
@@ -177,27 +178,69 @@ describe("public ranking proxy", () => {
         expect((await swapped.call("/board/team/week")).status).toBe(503); expect(swapped.entries.size).toBe(0);
     });
     test("pages reach the seller on their own paths, are cached by the whole path, and spend the same per-IP budget", async () => {
-        const {calls, limits, entries, call} = setup(() => Response.json(page(60, "74")));
+        const {calls, misses, entries, call} = setup(() => Response.json(page(60, "74")));
         const ip = {headers: {"CF-Connecting-IP": "203.0.113.9"}};
         const around = await call("/board/race/today/around/5,74", ip);
         expect(around.status).toBe(200); expect(around.headers.get("Cache-Control")).toBe("public, max-age=30");
         expect(await around.json<unknown>()).toEqual(page(60, "74"));
         expect(calls[0]!.url).toBe("https://seller.mapae.io/arcade/ranking/board/race/today/around/5,74");
         await call("/board/race/today/around/5,74", ip);
-        expect(calls).toHaveLength(1); expect(limits).toHaveLength(1);
+        expect(calls).toHaveLength(1); expect(misses.all.counts.get("all")).toBe(1);
         expect([...entries.keys()]).toEqual(["https://app.mapae.io/api/arcade/ranking/board/race/today/around/5,74"]);
         // The same page asked by offset is a different question: the answer must have no focus, so this one is refused.
-        expect((await call("/board/race/today/from/60", ip)).status).toBe(503); expect(limits).toHaveLength(2);
+        expect((await call("/board/race/today/from/60", ip)).status).toBe(503); expect(misses.all.counts.get("all")).toBe(2);
     });
     test("past 120 misses a minute from one address, callers wait", async () => {
         const {calls, call} = setup(() => Response.json(board()), {cache: undefined});
         for (let i = 0; i < 120; i++) await call("/board/race/today", {headers: {"CF-Connecting-IP": "198.51.100.4"}});
         const limited = await call("/board/race/today", {headers: {"CF-Connecting-IP": "198.51.100.4"}});
-        expect(limited.status).toBe(429); expect(Number(limited.headers.get("Retry-After"))).toBeGreaterThan(0); expect(calls).toHaveLength(120);
+        expect(limited.status).toBe(429); expect(limited.headers.get("Retry-After")).toBe("60"); expect(calls).toHaveLength(120);
+    });
+    test("one IPv6 network is one caller: fresh addresses in its /64 share the minute, the next network has its own", async () => {
+        const {calls, call} = setup(() => Response.json(board()), {cache: undefined});
+        const from = (address: string) => call("/board/race/today", {headers: {"CF-Connecting-IP": address}});
+        for (let i = 1; i <= 120; i++) expect((await from(`2001:db8:1:2::${i.toString(16)}`)).status).toBe(200);
+        expect((await from("2001:db8:1:2:ffff::1")).status).toBe(429); expect(calls).toHaveLength(120);
+        expect((await from("2001:db8:1:3::1")).status).toBe(200);
+    });
+    test("all callers together make at most 600 misses a minute; past that the last copy answers, or a 503 that says when to come back", async () => {
+        const at = now + 31_000, stored = setup(() => Response.json(board()));
+        await stored.call("/board/race/today");
+        const cache = {match: async (key: Request) => stored.entries.get(key.url)?.clone(), put: async () => undefined} as unknown as Cache;
+        const {calls, misses, call} = setup(() => Response.json(page()), {now: at, cache: Promise.resolve(cache)});
+        const from = (address: string, path = "/board/race/today/from/10") => call(path, {headers: {"CF-Connecting-IP": address}});
+        // A caller already past its own minute adds nothing to the shared one.
+        for (let i = 0; i < 130; i++) await from("198.51.100.1");
+        expect(misses.all.counts.get("all")).toBe(120);
+        for (let i = 0; i < 480; i++) expect((await from(`203.0.113.${i % 240}`)).status).toBe(200);
+        const full = await from("192.0.2.1");
+        expect(full.status).toBe(503); expect(full.headers.get("Retry-After")).toBe("60"); expect(full.headers.get("Cache-Control")).toBe("no-store");
+        const stale = await from("192.0.2.1", "/board/race/today");
+        expect(stale.status).toBe(200); expect(stale.headers.get("Cache-Control")).toBe("no-store"); expect(await stale.json<unknown>()).toEqual(board());
+        expect(calls).toHaveLength(600);
+    });
+    test("a rate limiter that fails or is missing, or an edge cache that fails, is an outage, never a crash: the last copy answers, else a 503", async () => {
+        const broken = async () => {throw new Error("offline");}, ip = {headers: {"CF-Connecting-IP": "198.51.100.4"}};
+        const stored = setup(); await stored.call("/board/race/today");
+        const cache = {match: async (key: Request) => stored.entries.get(key.url)?.clone(), put: async () => undefined} as unknown as Cache;
+        for (const misses of [{network: {limit: broken}, all: {limit: broken}}, {}]) {
+            const down = setup(undefined, {misses}), refused = await down.call("/board/race/today", ip);
+            expect(refused.status).toBe(503); expect(refused.headers.get("Retry-After")).toBe("5"); expect(await refused.json<unknown>()).toEqual({error: {code: "ranking_unavailable"}});
+            expect(down.calls).toHaveLength(0);
+            const stale = await setup(undefined, {misses, now: now + 31_000, cache: Promise.resolve(cache)}).call("/board/race/today", ip);
+            expect(stale.status).toBe(200); expect(stale.headers.get("Cache-Control")).toBe("no-store"); expect(await stale.json<unknown>()).toEqual(board());
+        }
+        const unreadable = {match: broken, put: broken} as unknown as Cache;
+        expect((await setup(undefined, {cache: Promise.resolve(unreadable)}).call("/board/race/today")).status).toBe(200);
+    });
+    test("a seller that says when to come back is quoted, within reason", async () => {
+        const wait = async (value?: string) => (await setup(() => Response.json({}, {status: 503, headers: value === undefined ? {} : {"Retry-After": value}})).call("/board/race/today")).headers.get("Retry-After");
+        expect(await wait("12")).toBe("12");
+        for (const value of [undefined, "0", "-3", "1.5", "86400", "soon", "Wed, 21 Oct 2026 07:28:00 GMT"]) expect(await wait(value)).toBe("5");
     });
     test("no token, seller errors, redirects, oversize and malformed answers are 503 and never cached", async () => {
         expect((await setup().call("/board/race/today", {})).status).toBe(200);
-        expect((await rankingApi(new Request(origin + "/board/race/today"), {rateLimit: async () => true})).status).toBe(503);
+        expect((await rankingApi(new Request(origin + "/board/race/today"), {misses: siteBudget("RANKING")})).status).toBe(503);
         for (const answer of [() => new Response(null, {status: 302, headers: {Location: "https://evil.test"}}), () => Response.json({error: {code: "disabled"}}, {status: 503}),
             () => new Response("{}", {headers: {"Content-Length": String(65 * 1024)}}), () => new Response(`{"x":"${"a".repeat(70_000)}"}`), () => new Response("not json"),
             () => Response.json({...board(), rows: still(rowOf(2))})]) {
@@ -210,7 +253,7 @@ describe("public ranking proxy", () => {
         const {entries, cache} = memoryCache(), calls: string[] = [], key = origin + "/board/race/today";
         let answer: () => Response = () => Response.json(board());
         const call = (at: number, path = "/board/race/today") => rankingApi(new Request(origin + path), {receiptToken, now: at, cache: Promise.resolve(cache),
-            fetcher: async url => {calls.push(url); return answer();}, rateLimit: async () => true});
+            fetcher: async url => {calls.push(url); return answer();}, misses: siteBudget("RANKING")});
         expect((await call(now)).status).toBe(200);
         expect((await call(now + 29_999)).status).toBe(200); expect(calls).toHaveLength(1);
         const failures: (() => Response)[] = [() => {throw new DOMException("The operation timed out.", "TimeoutError");}, () => Response.json({error: {code: "disabled"}}, {status: 503}),
@@ -425,7 +468,7 @@ describe("real seller contract", () => {
         add("12", "race", "2026-10-13", 1, 7); add("12", "shop", "2026-10-06", 1, 70); add("3", "stamp", "2026-10-01", 1, 9); add("4", "stamp", "2026-10-02", 1, 9);
         const app = createRankingApp({token: receiptToken, reader: new RankingReader(store, collection, () => now, season)});
         const fetcher = async (url: string, init?: RequestInit) => app.request(new Request(url.replace("https://seller.mapae.io/arcade/ranking", "https://seller.local"), init));
-        const deps: RankingDependencies = {receiptToken, fetcher, rateLimit: async () => true, now};
+        const deps: RankingDependencies = {receiptToken, fetcher, misses: siteBudget("RANKING"), now};
         for (const path of ["/board/race/today", "/board/race/week", "/board/race/yesterday", "/board/shop/lastweek", "/board/stamp/today", "/board/devotion/28d", "/guardians/3,12,40", "/season", "/board/season/s1",
             "/board/team/week", "/board/team/s1"]) {
             const response = await rankingApi(new Request(origin + path), deps);

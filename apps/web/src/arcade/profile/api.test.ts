@@ -36,6 +36,12 @@ async function login(repo: ProfileRepository, user = account()) {
     return {user, headers: {Cookie: cookie(response, "__Host-mapae-arcade-session"), "X-Mapae-Wallet": user.address}};
 }
 describe("wallet sessions without mutable characters", () => {
+    test("signed-in requests count per network: fresh IPv6 addresses in one /64 spend one budget", async () => {
+        const repo = repository(), {headers} = await login(repo), keys = new Set<string>();
+        const watched: ProfileRepository = {...repo, rateLimit: (key, until, limit) => {if (key.startsWith("authenticated-ip:")) keys.add(key); return repo.rateLimit(key, until, limit);}};
+        for (const ip of ["2001:db8:1:2::1", "2001:DB8:1:2:ffff::9", "2001:db8:1:3::1"]) expect((await profileApi(request("/session", "GET", undefined, {...headers, "CF-Connecting-IP": ip}), watched, {now})).status).toBe(200);
+        expect(keys.size).toBe(2);
+    });
     test("existing D1 character rows are never read or rewritten during login or NFT queries", async () => {
         const db = new Database(':memory:');
         try {

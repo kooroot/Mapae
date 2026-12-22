@@ -1,10 +1,12 @@
 import {afterEach, describe, expect, test} from 'bun:test';
 import {pad, toHex, type Address, type Hex} from 'viem';
 import {ARCADE_RULESET_VERSION, type GameId} from '@mapae/arcade';
-import {guardianTraitsHash, guardianZodiac, type GuardianZodiac} from '@mapae/arcade/guardians';
+import {GUARDIAN_HATS, GUARDIAN_ZODIACS, guardianTraitsHash, guardianZodiac, type GuardianZodiac} from '@mapae/arcade/guardians';
+import type {GuardianFitting} from '@mapae/arcade/guardian-art';
 import {addDays, kstWeek, rankedSeed, type RankingBoard, type RankingPage, type RankingStandings} from '@mapae/arcade/ranking';
 import {raffleDraw, type SeasonHall} from '@mapae/arcade/hall';
 import {type Season, type SeasonStatus} from '@mapae/arcade/season';
+import {SHARE_LAYER_NAMES, type ShareCardArt} from '@mapae/arcade/share-card';
 import {CARD_REVISION} from '@mapae/arcade/share-card/contract';
 import {decodePng} from '@mapae/arcade/share-card/png';
 import {createMapae} from '@mapae/seller';
@@ -15,7 +17,7 @@ import {OutingStore} from '../outings/store';
 import {RankingReader, type CloseBlock} from './board';
 import {GuardianHonorBook} from './honors';
 import {createRankingApp} from './routes';
-import {cardSettled, shareCardArt} from './share-card';
+import {CARD_DRAWS, CARD_DRAW_WINDOW_MS, CARDS_HELD, cardSettled, shareCardArt} from './share-card';
 
 const collection = '0x5555555555555555555555555555555555555555' as Address;
 const owner = '0x1111111111111111111111111111111111111111' as Address;
@@ -663,5 +665,56 @@ describe('share cards', () => {
         expect((await missing.request('/card/race/2026-10-14/1', {headers: auth})).status).toBe(200);
         const disabled = await createRankingApp({token, reader}).request('/card/season/1/png', {headers: auth});
         expect(disabled.status).toBe(503); expect(await disabled.json()).toEqual({error: {code: 'disabled'}});
+    });
+    describe('what drawing costs the shop', () => {
+        /** Stand-in layers, so the real renderer runs without the asset repository; `drawn` counts the cards that reached it. */
+        function studio() {
+            const layer = {width: 8, height: 8, data: new Uint8ClampedArray(8 * 8 * 4).fill(200)};
+            const layers: ShareCardArt = {images: new Map(SHARE_LAYER_NAMES.map(name => [name, layer])), fitting: {
+                heads: Object.fromEntries(GUARDIAN_ZODIACS.map(z => [z, {x: 200, y: 115, width: 110}])) as GuardianFitting['heads'],
+                hats: Object.fromEntries(GUARDIAN_HATS.filter(h => h !== 'none').map(h => [h, {ratio: 1, opening: {x: .5, y: .7, width: .9}}])) as GuardianFitting['hats'],
+            }};
+            const {add, reader, tick} = setup(), counter = {drawn: 0}, time = {now};
+            const app = createRankingApp({token, reader, now: () => time.now, art: {load: async () => {counter.drawn++; return layers;}}});
+            const png = (tokenId: string, day = '2026-10-14') => app.request(`/card/race/${day}/${tokenId}/png`, {headers: auth});
+            return {add, tick, counter, time, png};
+        }
+        test('one card asked for many times at once, or again later, is drawn once', async () => {
+            const {add, counter, png} = studio(); add('1', 'race', '2026-10-14', 1, 50);
+            const crowd = await Promise.all(Array.from({length: 30}, () => png('1'))), again = await png('1');
+            const bytes = await Promise.all([...crowd, again].map(async response => {expect(response.status).toBe(200); return Bun.hash(await response.arrayBuffer());}));
+            expect(new Set(bytes).size).toBe(1); expect(counter.drawn).toBe(1);
+            // A new score is a new card.
+            add('1', 'race', '2026-10-14', 2, 60);
+            expect(Bun.hash(await (await png('1')).arrayBuffer())).not.toBe(bytes[0]!); expect(counter.drawn).toBe(2);
+        });
+        test('a card drawn as today\'s is drawn again once its day has closed, though its score and tag are the same', async () => {
+            const {add, tick, counter, png} = studio(); add('1', 'race', '2026-10-14', 1, 50);
+            const today = await png('1'); tick(now + 24 * 3_600_000); const settled = await png('1');
+            expect(settled.headers.get('ETag')).toBe(today.headers.get('ETag')); expect(settled.headers.get('Cache-Control')).toBe('public, max-age=3600');
+            expect(Bun.hash(await settled.arrayBuffer())).not.toBe(Bun.hash(await today.arrayBuffer())); expect(counter.drawn).toBe(2);
+        });
+        test('past the drawing budget new cards wait with a Retry-After while the ones already drawn are still served', async () => {
+            const {add, counter, time, png} = studio(), count = CARD_DRAWS + 5;
+            for (let i = 1; i <= count; i++) add(String(i), 'race', '2026-10-14', 1, 50);
+            time.now += 1_000;
+            const answers = await Promise.all(Array.from({length: count}, (_, i) => png(String(i + 1))));
+            expect(answers.map(response => response.status)).toEqual([...Array(CARD_DRAWS).fill(200), ...Array(5).fill(503)]);
+            expect(counter.drawn).toBe(CARD_DRAWS);
+            time.now += 4_000;
+            const refused = await png(String(count));
+            expect(refused.status).toBe(503); expect(refused.headers.get('Retry-After')).toBe(String(CARD_DRAW_WINDOW_MS / 1000 - 4));
+            expect(await refused.json()).toEqual({error: {code: 'ranking_unavailable'}});
+            expect((await png('1')).status).toBe(200); expect(counter.drawn).toBe(CARD_DRAWS);
+            time.now += CARD_DRAW_WINDOW_MS - 4_000;
+            expect((await png(String(count))).status).toBe(200); expect(counter.drawn).toBe(CARD_DRAWS + 1);
+        });
+        test('drawn cards are held up to a limit, the oldest making room', async () => {
+            const {add, counter, time, png} = studio();
+            for (let i = 1; i <= CARDS_HELD + 1; i++) {add(String(i), 'race', addDays('2026-10-14', -i), 1, 50); time.now += CARD_DRAW_WINDOW_MS; await png(String(i), addDays('2026-10-14', -i));}
+            expect(counter.drawn).toBe(CARDS_HELD + 1);
+            await png('2', addDays('2026-10-14', -2)); expect(counter.drawn).toBe(CARDS_HELD + 1);
+            await png('1', addDays('2026-10-14', -1)); expect(counter.drawn).toBe(CARDS_HELD + 2);
+        });
     });
 });

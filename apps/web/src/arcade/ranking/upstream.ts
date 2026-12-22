@@ -1,29 +1,22 @@
-import {tokenHash} from "../../lib/siwe-session";
+import {RETRY_AFTER, RetryLater} from "../../lib/miss-budget";
 
 /** The seller's ranking reader; every public board, standing and share card is a validated copy of one of its answers. */
 export const UPSTREAM = "https://seller.mapae.io/arcade/ranking";
 const MAX_RESPONSE_BYTES = 64 * 1024;
-const RATE_PER_MINUTE = 120;
+/** The longest wait the seller may name. */
+const MAX_RETRY_AFTER = 300;
 
 export type UpstreamDependencies = {
     receiptToken?: string;
     fetcher?: (url: string, init?: RequestInit) => Promise<Response>;
-    rateLimit: (bucket: string, until: number, limit: number) => Promise<boolean>;
     now?: number;
 };
 
 export const hasReceiptToken = (deps: UpstreamDependencies): boolean => !!deps.receiptToken && deps.receiptToken.length >= 32;
 
-/** Spends one unit of the caller's per-IP minute budget; the seconds until it refills when there is none left, else null. */
-export async function ipBudget(request: Request, deps: UpstreamDependencies): Promise<number | null> {
-    const now = deps.now ?? Date.now(), minute = Math.floor(now / 60_000), until = (minute + 1) * 60_000, ip = request.headers.get("CF-Connecting-IP");
-    if (ip && !await deps.rateLimit(`ranking-ip:${await tokenHash(ip)}:${minute}`, until, RATE_PER_MINUTE)) return Math.max(1, Math.ceil((until - now) / 1000));
-    return null;
-}
-
-/** A reader answer other than 200 or 404: the error carries the status for the one caller that reads it. */
-export class UpstreamError extends Error {
-    constructor(readonly status: number) {super(`upstream ${status}`);}
+/** A reader answer other than 200 or 404: the error carries the status for the one caller that reads it, and the wait asked for. */
+export class UpstreamError extends RetryLater {
+    constructor(readonly status: number, seconds: number) {super(seconds, `upstream ${status}`);}
 }
 /** One bearer call to the reader at `path`: its parsed body, or `found: false` on its 404. Any other failure throws. */
 export async function upstreamJson(path: string, deps: UpstreamDependencies): Promise<{found: true; value: unknown} | {found: false}> {
@@ -42,13 +35,17 @@ export async function upstreamBytes(path: string, deps: UpstreamDependencies, li
     return {found: true, bytes: await boundedBytes(response, limit.maxBytes), headers: response.headers};
 }
 
-/** The reader's response, or null for its 404; a status other than 200 or 404 throws with the status. */
+/** The reader's response, or null for its 404; a status other than 200 or 404 throws with the status and the wait it asks for. */
 async function call(path: string, accept: string, deps: UpstreamDependencies): Promise<Response | null> {
     const response = await (deps.fetcher ?? fetch)(`${UPSTREAM}${path}`, {
         method: "GET", headers: {Authorization: `Bearer ${deps.receiptToken}`, Accept: accept}, redirect: "manual", signal: AbortSignal.timeout(10_000),
     });
     if (response.status === 404) {await response.body?.cancel(); return null;}
-    if (!response.ok) {await response.body?.cancel(); throw new UpstreamError(response.status);}
+    if (!response.ok) {
+        await response.body?.cancel();
+        const seconds = Number(response.headers.get("Retry-After"));
+        throw new UpstreamError(response.status, Number.isInteger(seconds) && seconds > 0 && seconds <= MAX_RETRY_AFTER ? seconds : RETRY_AFTER);
+    }
     return response;
 }
 async function boundedBytes(response: Response, maxBytes: number): Promise<Uint8Array<ArrayBuffer>> {

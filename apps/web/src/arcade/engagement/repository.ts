@@ -15,6 +15,10 @@ export function engagementRepository(db: EngagementDatabase) {
         async limit(bucket: string, expires: number, maximum: number) {
             return !!await db.prepare('INSERT INTO arcade_engagement_limits (bucket,count,expires_at) VALUES (?,1,?) ON CONFLICT(bucket) DO UPDATE SET count=count+1 WHERE count < ? RETURNING count').bind(bucket, expires, maximum).first();
         },
+        /** How far a bucket has counted. A read, so asking costs no D1 write. */
+        async used(bucket: string) {
+            return (await db.prepare('SELECT count FROM arcade_engagement_limits WHERE bucket=?').bind(bucket).first<{count: number}>())?.count ?? 0;
+        },
         visitor(hash: string, now: number) {return db.prepare('SELECT * FROM arcade_engagement_visitors WHERE hash=? AND expires_at>?').bind(hash, now).first<Visitor>();},
         async createVisitor(hash: string, now: number, session: string, source: TrafficSource) {
             await db.batch([

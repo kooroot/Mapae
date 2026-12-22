@@ -3,7 +3,11 @@ export const DAY_MS = 86_400_000;
 export const RAW_RETENTION_MS = 35 * DAY_MS;
 export const VISITOR_TTL_MS = 90 * DAY_MS;
 export const MAX_EVENT_BYTES = 2048;
-export const ENGAGEMENT_LIMITS = {visitorDay: 200, ipMinute: 120, globalDay: 100_000} as const;
+/**
+ * An event writes 11 to 18 D1 rows, indexes included, and 27 when it is the first visitor of a new network. The Free plan allows
+ * 100,000 a day for every feature together: that sets the shared day.
+ */
+export const ENGAGEMENT_LIMITS = {visitorDay: 200, ipMinute: 120, ipDay: 500, ipVisitorDay: 50, globalDay: 2_000} as const;
 export type PracticeEvent = {event: 'practice_opened'; game: GameId; runId: string} | {event: 'practice_finished'; game: GameId; runId: string; result: 'completed' | 'ended_early' | 'abandoned'};
 /** Arriving at a page is a funnel stage, never deliberate interaction: DAU and retention leave these out. */
 export const PASSIVE_EVENTS = ['landing_viewed', 'arcade_entered', 'faucet_opened', 'studio_payment_seen', 'market_arrived'] as const;
