@@ -714,9 +714,12 @@ function writeFailureReceipt(
     c.header(PAYMENT_RESPONSE_HEADER, encodePaymentResponseHeader(receipt));
 }
 
-/** How many settled payments {@link memoryPaymentIdentifiers} keeps before the oldest are dropped. */
+/** How many settled payments {@link memoryPaymentIdentifiers} keeps before the oldest are dropped, and how many old unresolved ones. */
 const MEMORY_BINDING_LIMIT = 100_000;
+/** New ids are refused while this many payments are unresolved and recent enough to still be collected. */
 const MEMORY_PENDING_LIMIT = 5_000;
+/** How long an unresolved payment counts as recent: twice the 300 seconds a payment can stay collectable. */
+const MEMORY_PENDING_WINDOW_MS = 600_000;
 
 /**
  * Bindings kept in this process — what a paywall uses when it is given none.
@@ -729,7 +732,9 @@ const MEMORY_PENDING_LIMIT = 5_000;
  * past the limit costs the same and nothing more, which is why the limit is safe.
  *
  * A request that charged nobody leaves no row once it ends (the paywall releases it), so the
- * rows that stay are payments that settled or ended in doubt.
+ * rows that stay are payments that settled or ended in doubt. One left in doubt stops filling
+ * the queue when it can no longer be collected, or the queue would end up closed for good; its
+ * row stays, under a limit of its own.
  *
  * One thing it cannot tell apart on its own: a copy presented under a made-up identifier to
  * a process that has lost the payment's row, whose first attempt ends in doubt (a lost
@@ -741,11 +746,16 @@ export function memoryPaymentIdentifiers(): PaymentIdentifierBinding {
     // Insertion order is binding order: the first key of each map is its oldest row.
     const rows = new Map<string, Row>();
     const namesOf = new Map<Hex, Set<string>>();
+    // Every row is in exactly one of these three, oldest first. `recent` holds when each was bound.
+    const recent = new Map<string, number>();
+    const doubtful = new Set<string>();
     const settledIds = new Set<string>();
     const drop = (id: string): void => {
         const row = rows.get(id);
         if (!row) return;
         rows.delete(id);
+        recent.delete(id);
+        doubtful.delete(id);
         settledIds.delete(id);
         const names = namesOf.get(row.paymentIntentId);
         names?.delete(id);
@@ -755,7 +765,15 @@ export function memoryPaymentIdentifiers(): PaymentIdentifierBinding {
         bind({id, fingerprint, paymentIntentId}) {
             const row = rows.get(id);
             if (!row) {
-                if (rows.size - settledIds.size >= MEMORY_PENDING_LIMIT) return {kind: "full"};
+                const now = Date.now();
+                for (const [old, boundAt] of recent) {
+                    if (boundAt > now - MEMORY_PENDING_WINDOW_MS) break;
+                    recent.delete(old);
+                    doubtful.add(old);
+                    if (doubtful.size > MEMORY_BINDING_LIMIT) drop(doubtful.values().next().value!);
+                }
+                if (recent.size >= MEMORY_PENDING_LIMIT) return {kind: "full"};
+                recent.set(id, now);
                 rows.set(id, {fingerprint, paymentIntentId});
                 let names = namesOf.get(paymentIntentId);
                 if (!names) namesOf.set(paymentIntentId, names = new Set());
@@ -778,9 +796,11 @@ export function memoryPaymentIdentifiers(): PaymentIdentifierBinding {
             const row = rows.get(id);
             if (!row || row.settled) throw new Error("Payment identifier is not pending");
             row.settled = {payer, ...(transaction === undefined ? {} : {transaction})};
+            recent.delete(id);
+            doubtful.delete(id);
             settledIds.add(id);
-            // Only an older confirmed result may leave this cache. Its position
-            // in the settled queue is independent of unresolved payments.
+            // Only an older confirmed result makes room for a confirmed one:
+            // unresolved payments, however many, never push it out.
             if (settledIds.size > MEMORY_BINDING_LIMIT) drop(settledIds.values().next().value!);
         },
     };

@@ -788,7 +788,8 @@ describe("payment-identifier — 같은 이름으로 다른 결제는 받지 않
 
     test("미확정 한도에 도달하면 새 결제만 거절하고 오래된 결제의 첫 식별자를 보존한다", async () => {
         const {store, pay, stub} = shop();
-        const at = Date.now() - 31 * 24 * 3_600_000;
+        // 한도를 채우는 것은 최근 10분(PENDING_IDENTIFIER_WINDOW_MS) 안에 묶인 식별자뿐이다.
+        const at = Date.now() - 60_000;
         const intent = `0x${"11".repeat(32)}` as const;
         const id = (i: number) => `pay_pending_${String(i).padStart(16, "0")}`;
         for (let i = 0; i < MAX_PENDING_IDENTIFIERS; i++) {

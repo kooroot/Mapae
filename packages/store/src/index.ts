@@ -256,6 +256,14 @@ export interface RecordedPayment {
 /** Existing ids keep their place even when the unresolved queue is full. */
 export const MAX_PENDING_IDENTIFIERS = 5_000;
 
+/**
+ * How long an unresolved identifier counts towards the limit: twice the 300 seconds a
+ * payment can stay collectable, so a payment that may still settle is always counted.
+ * An older row stays on file and only stops counting; without that, every attempt whose
+ * outcome was never learnt would take a place for good and the queue would end up closed.
+ */
+export const PENDING_IDENTIFIER_WINDOW_MS = 600_000;
+
 export type PaymentIdentifierBindResult =
     | {kind: "full"}
     /** `created` is false when an earlier attempt had already put the row on file. */
@@ -275,7 +283,8 @@ export interface PaymentIdentifiers {
      *
      * An unresolved row returns created:false for the same intent. Only the
      * facilitator journal can tell whether that payment has moved money.
-     * A full queue refuses new ids before verification or settlement.
+     * A full queue refuses new ids before verification or settlement. Only ids bound
+     * within `PENDING_IDENTIFIER_WINDOW_MS` before `at` fill it.
      */
     bind(payment: {
         id: string;
@@ -301,7 +310,10 @@ export interface PaymentIdentifiers {
     release(id: string): void;
     /** Write the settled half. Only after the transfer is confirmed; never before. */
     record(settlement: {id: string; payer: HexString; txHash?: HexString | null; at: number}): void;
-    /** Aggregate only. Neither the id nor the fingerprint belongs in monitoring. */
+    /**
+     * Every unresolved row, however old: what an operator still has to resolve, not how
+     * full the queue is. Neither the id nor the fingerprint belongs in monitoring.
+     */
     pending(): {count: number; oldestAt: number | null};
 }
 
@@ -887,11 +899,12 @@ function createPaymentIdentifiers(db: Database): PaymentIdentifiers {
     const pending = db.query<{count: number; oldestAt: number | null}, []>(
         `SELECT COUNT(*) AS count, MIN(bound_at) AS oldestAt FROM payment_identifiers WHERE settled_at IS NULL`,
     );
-    // The limit and insert share one SQLite statement, including across processes.
+    // The limit and insert share one SQLite statement, including across processes. The count
+    // is a range of the `payment_identifiers_pending` index, so old rows cost it nothing.
     const insert = db.query<PaymentIdentifierDbRow, Params>(
         `INSERT INTO payment_identifiers (id, fingerprint, payment_intent_id, bound_at)
          SELECT $id, $fingerprint, $paymentIntentId, $at
-         WHERE (SELECT COUNT(*) FROM payment_identifiers WHERE settled_at IS NULL) < $limit
+         WHERE (SELECT COUNT(*) FROM payment_identifiers WHERE settled_at IS NULL AND bound_at > $since) < $limit
          ON CONFLICT (id) DO NOTHING
          RETURNING *`,
     );
@@ -916,12 +929,14 @@ function createPaymentIdentifiers(db: Database): PaymentIdentifiers {
         bind({id, fingerprint, paymentIntentId, at}) {
             const key = identifierKey(id);
             const print = fingerprintHex(fingerprint);
+            const boundAt = millis(at, "at");
             const inserted = insert.get({
                 limit: MAX_PENDING_IDENTIFIERS,
+                since: boundAt - PENDING_IDENTIFIER_WINDOW_MS,
                 id: key,
                 fingerprint: print,
                 paymentIntentId,
-                at: millis(at, "at"),
+                at: boundAt,
             });
             if (inserted) return {kind: "new", created: true};
             // Retries and conflicts must still be answered when admission is closed.

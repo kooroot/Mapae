@@ -1,4 +1,4 @@
-import {describe, expect, spyOn, test} from "bun:test";
+import {describe, expect, setSystemTime, spyOn, test} from "bun:test";
 import {Hono} from "hono";
 import type {SmartAccountsEnvironment} from "@metamask/smart-accounts-kit";
 import {encodeDelegations} from "@metamask/smart-accounts-kit/utils";
@@ -1681,6 +1681,28 @@ describe("memoryPaymentIdentifiers", () => {
         expect(await memory.bind(claim(0))).toEqual({kind: "new", created: false});
         await memory.record({id: claim(0).id, payer: PAYER, transaction: TX});
         expect(await memory.bind(claim(5_000))).toEqual({kind: "new", created: true});
+    });
+
+    test("a payment whose outcome was never learnt stops filling the queue once it can no longer be collected", async () => {
+        const start = new Date("2026-12-22T00:00:00Z").getTime();
+        const memory = memoryPaymentIdentifiers();
+        const claim = (n: number) => ({id: `claim-${n}`, fingerprint: "f", paymentIntentId: INTENT});
+        try {
+            setSystemTime(start);
+            for (let i = 0; i < 5_000; i++) await memory.bind(claim(i));
+            // A payment can be collected for 300 seconds, so within twice that every one of them counts.
+            setSystemTime(start + 599_999);
+            expect(await memory.bind(claim(5_000))).toEqual({kind: "full"});
+            setSystemTime(start + 600_000);
+            expect(await memory.bind(claim(5_000))).toEqual({kind: "new", created: true});
+            // The old rows are still on file: the first name keeps its place, and a late result still lands on it.
+            expect(await memory.bind({...claim(0), fingerprint: "g"})).toEqual({kind: "conflict", reason: "fingerprint", settled: null});
+            expect(await memory.first(INTENT)).toBe("claim-0");
+            await memory.record({id: "claim-0", payer: PAYER, transaction: TX});
+            expect(await memory.bind(claim(0))).toEqual({kind: "settled", settled: {payer: PAYER, transaction: TX}});
+        } finally {
+            setSystemTime();
+        }
     });
 
     test("only a settlement makes room: requests that pay nothing never push a settled payment out", async () => {

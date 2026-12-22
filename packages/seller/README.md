@@ -243,7 +243,9 @@ order and — once settled — the payer and transaction hash. An optional fifth
 The paywall releases new rows after a definite refusal. Keep unresolved rows until the
 original payment has been reconciled against the facilitator journal and receipts. Age
 and volume cannot establish that a charge failed. The hosted store and memory provider
-both stop admitting **new** ids at 5,000 pending payments. Existing claims can still be
+both stop admitting **new** ids while 5,000 payments bound within the last ten minutes are
+pending. An older one can no longer be collected, so it keeps its row and stops counting;
+the memory provider keeps the latest 100,000 of those. Existing claims can still be
 retried. Each durable binding must keep the first id by insertion order and its confirmed
 result. Monitor pending count and oldest timestamp. Do not log buyer identifiers.
 

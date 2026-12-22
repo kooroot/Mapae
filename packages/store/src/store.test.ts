@@ -8,6 +8,7 @@ import {
     IN_MEMORY,
     SCHEMA_VERSION,
     MAX_PENDING_IDENTIFIERS,
+    PENDING_IDENTIFIER_WINDOW_MS,
     mintTicket,
     openStore,
     type MapaeStore,
@@ -1215,6 +1216,26 @@ describe("payment identifiers", () => {
         journal.record({id: claim(0).id, payer: ALICE, txHash: TX, at: T0 + 31 * 24 * HOUR});
         expect(journal.bind(claim(MAX_PENDING_IDENTIFIERS))).toEqual({kind: "new", created: true});
         expect(journal.bind(claim(0))).toEqual({kind: "settled", settled: {payer: ALICE, txHash: TX}});
+    }, 15_000);
+
+    test("identifiers unresolved for longer than the window stop counting, and still hold their payment", () => {
+        // `validateDelegatedPayment` refuses a term above 300 seconds, so nothing older can still settle.
+        expect(PENDING_IDENTIFIER_WINDOW_MS).toBeGreaterThan(300_000);
+        const {paymentIdentifiers: journal} = open();
+        const claim = (n: number, at: number) => ({
+            id: `pay_pending_${String(n).padStart(16, "0")}`, fingerprint: PRINT, paymentIntentId: INTENT, at,
+        });
+        for (let n = 0; n < MAX_PENDING_IDENTIFIERS; n++) journal.bind(claim(n, T0));
+        const late = claim(MAX_PENDING_IDENTIFIERS, T0 + PENDING_IDENTIFIER_WINDOW_MS - 1);
+        expect(journal.bind(late)).toEqual({kind: "full"});
+        expect(journal.bind({...late, at: T0 + PENDING_IDENTIFIER_WINDOW_MS})).toEqual({kind: "new", created: true});
+
+        // Age frees the queue, never the row: the first binder is still the first binder.
+        const later = T0 + 31 * 24 * HOUR;
+        expect(journal.firstFor(INTENT)).toEqual({id: claim(0, T0).id, settled: false});
+        expect(journal.bind(claim(0, later))).toEqual({kind: "new", created: false});
+        expect(journal.bind({...claim(0, later), paymentIntentId: OTHER_INTENT})).toMatchObject({kind: "conflict"});
+        expect(journal.pending()).toEqual({count: MAX_PENDING_IDENTIFIERS + 1, oldestAt: T0});
     }, 15_000);
 
     test("a definite refusal makes space for a new attempt", () => {
