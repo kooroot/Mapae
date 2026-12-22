@@ -49,7 +49,7 @@ check() {
     for u in "$FAC" "$SEL" "$REV" "$BOOT"; do
         p=$(pid "$u"); dir=$(sudo readlink "/proc/$p/cwd"); bun=$(sudo readlink "/proc/$p/exe")
         case "$bun" in *"(deleted)") die "$u 가 켜진 뒤 Bun이 교체됐습니다. Bun 변경은 따로 진행하세요";; */bun) ;; *) die "$u 의 실행 파일이 bun이 아닙니다: $bun";; esac
-        v=$("$bun" --version 2>/dev/null || sudo "$bun" --version)
+        v=$("$bun" --version 2>/dev/null || sudo -u "$(sudo stat -c %U "$bun")" "$bun" --version)
         printf '1.4.5\n%s\n' "$v" | sort -VC || die "$u 의 Bun이 $v 입니다. 1.4.5로 먼저 올리세요(d4ab192 그대로, 별도 작업)"
         while [ "$dir" != / ] && ! sudo test -e "$dir/.git"; do dir=$(dirname "$dir"); done
         [ "$dir" != / ] || die "$u 의 Git 폴더를 찾지 못했습니다"
@@ -109,8 +109,9 @@ try {
 } catch (error) { console.log("FAIL", redactForLog(error)); process.exitCode = 1; }
 TS
     [ -n "$(env_of "$FAC" GIWA_SEPOLIA_RPC_URL)" ] || die "정산 프로세스 환경에 GIWA_SEPOLIA_RPC_URL이 없습니다. 어디서 읽는지 먼저 확인하세요"
-    sudo bash -c 'export GIWA_SEPOLIA_RPC_URL="$(tr "\0" "\n" < "/proc/$0/environ" | sed -n "s/^GIWA_SEPOLIA_RPC_URL=//p")"; cd "$1/apps/facilitator-erc7710" && exec "$2" --no-env-file preflight.ts' \
-        "$(pid "$FAC")" "$PREP" "$BUN" || die "이 RPC로는 새 정산 서버가 켜지지 않습니다. 배포하지 마세요"
+    # 주소만 root로 읽어 표준 입력으로 넘긴다. 패키지 코드는 root로 실행하지 않는다.
+    env_of "$FAC" GIWA_SEPOLIA_RPC_URL | own sh -c 'IFS= read -r GIWA_SEPOLIA_RPC_URL && export GIWA_SEPOLIA_RPC_URL && cd "$0" && exec "$1" --no-env-file preflight.ts' \
+        "$PREP/apps/facilitator-erc7710" "$BUN" || die "이 RPC로는 새 정산 서버가 켜지지 않습니다. 배포하지 마세요"
     touch "$STATE.prepared"
     say "준비 완료. 기존 백업을 한 번 실행하고 GCS에 네 파일이 올라간 것을 확인한 다음 stop으로 넘어가세요"
 }
