@@ -364,6 +364,12 @@ describe("revokeRefusalMessage", () => {
         expect(revokeRefusalMessage("fee_below_basefee")).toContain("fees");
         expect(revokeRefusalMessage("base_fee_unreadable")).toContain("Try again");
         expect(revokeRefusalMessage("invalid_submission")).toContain("permission");
+        // Neither says to try again shortly: the first names its hour, and no retry helps the second.
+        // Nor that the permission is active: the service checks that it is not revoked, and an
+        // expired one is not revoked either.
+        expect(revokeRefusalMessage("sender_cooldown")).toContain("up to one hour");
+        expect(revokeRefusalMessage("sender_cooldown")).toContain("has not been revoked");
+        expect(revokeRefusalMessage("unsupported_account")).toContain("has not been revoked");
     });
 
     test("an unknown or missing reason maps to the generic sentence, never to raw server text", () => {
@@ -386,6 +392,9 @@ describe("revokeRefusalMessage", () => {
         expect(revokeRefusalMessage("fee_below_basefee", "ko")).toContain("수수료");
         expect(revokeRefusalMessage("base_fee_unreadable", "ko")).toContain("잠시 후");
         expect(revokeRefusalMessage("invalid_submission", "ko")).toContain("권한");
+        expect(revokeRefusalMessage("sender_cooldown", "ko")).toContain("최대 1시간");
+        expect(revokeRefusalMessage("sender_cooldown", "ko")).toContain("아직 회수되지 않았습니다");
+        expect(revokeRefusalMessage("unsupported_account", "ko")).toContain("아직 회수되지 않았습니다");
         expect(revokeRefusalMessage("brand_new_reason", "ko")).toBe("회수를 완료하지 못했습니다.");
         expect(revokeRefusalMessage(undefined, "ko")).toBe("회수를 완료하지 못했습니다.");
     });

@@ -45,6 +45,8 @@ export const SUITES = [
             "packages/seller/src",
             "packages/store/src",
             "apps/facilitator-erc7710",
+            "apps/revocation-submitter",
+            "apps/account-bootstrap",
             "apps/delegated-seller",
             "apps/faucet",
             "apps/payment-scheduler",

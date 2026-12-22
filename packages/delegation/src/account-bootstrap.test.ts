@@ -478,6 +478,25 @@ describe("FixedWindowLimiter", () => {
         expect(limiter.tryConsume("a", 1_000)).toBe(true);
     });
 
+    test("a unit given back can be used again, and never adds one", () => {
+        const limiter = new FixedWindowLimiter(1, 1_000);
+        limiter.tryConsume("a", 0);
+        limiter.giveBack("a", 1);
+        limiter.giveBack("a", 2);
+        limiter.giveBack("never seen", 2);
+        expect(limiter.tryConsume("a", 3)).toBe(true);
+        expect(limiter.tryConsume("a", 4)).toBe(false);
+        expect(limiter.size).toBe(1);
+    });
+
+    test("a unit of a window that is over gives nothing to the next one", () => {
+        const limiter = new FixedWindowLimiter(1, 1_000);
+        limiter.tryConsume("a", 0);
+        limiter.giveBack("a", 1_000);
+        expect(limiter.tryConsume("a", 1_000)).toBe(true);
+        expect(limiter.tryConsume("a", 1_001)).toBe(false);
+    });
+
     test("sweep drops expired windows so distinct keys cannot grow the map forever", () => {
         const limiter = new FixedWindowLimiter(1, 1_000);
         for (let i = 0; i < 50; i += 1) limiter.tryConsume(`k${i}`, 0);

@@ -247,6 +247,12 @@ export class FixedWindowLimiter {
         return true;
     }
 
+    /** Undo one `tryConsume` of this window, for a request that did none of what the limit is for. */
+    giveBack(key: string, now: number): void {
+        const entry = this.#hits.get(key);
+        if (entry && now < entry.resetAt && entry.count > 0) entry.count -= 1;
+    }
+
     /** Drop expired windows so a stream of distinct keys cannot grow the map forever. */
     sweep(now: number): void {
         for (const [key, entry] of this.#hits) {

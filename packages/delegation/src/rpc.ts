@@ -19,6 +19,12 @@ export interface ThrottledHttpOptions {
     maxAttempts?: number;
     /** Upper bound on exponential backoff between attempts. */
     maxBackoffMs?: number;
+    /**
+     * Requests that may wait behind the one in flight; one more fails at once. Unlimited
+     * unless set: a verifier has to finish, however long its line. A service answering
+     * callers that give up after a while sets it, so overload is an error and not a delay.
+     */
+    maxWaiting?: number;
 }
 
 const PUBLIC_PACE_MS = 400;
@@ -83,21 +89,30 @@ export function throttledHttp(
     const paceMs = options.paceMs ?? defaultPaceMs(url);
     const maxAttempts = options.maxAttempts ?? DEFAULT_MAX_ATTEMPTS;
     const maxBackoffMs = options.maxBackoffMs ?? DEFAULT_MAX_BACKOFF_MS;
+    const maxWaiting = options.maxWaiting ?? Infinity;
     const inner = http(url, httpConfig);
 
     return (config) => {
         const transport = inner(config);
         // Requests are chained rather than run concurrently; the queue is the throttle.
         let queue: Promise<unknown> = Promise.resolve();
+        // The one in flight and those behind it.
+        let held = 0;
 
-        const send = async (args: Parameters<typeof transport.request>[0]) => {
+        // `options` is how viem says that one request must not be repeated: it sends every
+        // transaction with `retryCount: 0`. Dropped here, a 502 after the node took one would
+        // post it again, and once it is mined the second post is answered `nonce too low`, a
+        // refusal of a transaction that went through. `postSigned` is where a second post belongs:
+        // it does not take that answer for one. A rate-limited post was not processed, so the
+        // ladder below repeats that one all the same.
+        const send = async (...[args, options]: Parameters<typeof transport.request>) => {
             let lastError: unknown;
             for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
                 if (attempt > 0) {
                     await delay(Math.min(500 * 2 ** attempt, maxBackoffMs));
                 }
                 try {
-                    const result = await transport.request(args);
+                    const result = await transport.request(args, options);
                     if (paceMs > 0) await delay(paceMs);
                     return result;
                 } catch (error) {
@@ -110,14 +125,16 @@ export function throttledHttp(
 
         return {
             ...transport,
-            request: ((args: Parameters<typeof transport.request>[0]) => {
-                const run = () => send(args);
+            request: ((...request: Parameters<typeof transport.request>) => {
+                if (held > maxWaiting) return Promise.reject(new Error("RPC queue is full"));
+                held += 1;
+                const run = () => send(...request);
                 const next = queue.then(run, run);
+                const leave = () => {
+                    held -= 1;
+                };
                 // Keep the chain alive after a rejection so later reads still run.
-                queue = next.then(
-                    () => undefined,
-                    () => undefined,
-                );
+                queue = next.then(leave, leave);
                 return next;
             }) as typeof transport.request,
         };

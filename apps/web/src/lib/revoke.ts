@@ -232,6 +232,8 @@ const REFUSAL_COPY: Record<
         invalidSignature: string;
         staleNonce: string;
         senderBusy: string;
+        senderCooldown: string;
+        unsupportedAccount: string;
         budgetExhausted: string;
         feeBelowBaseFee: string;
         pathNotReady: string;
@@ -246,6 +248,10 @@ const REFUSAL_COPY: Record<
             "The signature does not match this account's owner. Sign again with the owner wallet.",
         staleNonce: "This request used an old account nonce. Sign a fresh revocation request.",
         senderBusy: "Another revocation for this account is in progress. Try again shortly.",
+        senderCooldown:
+            "The last revocation for this account failed on chain, so this service will not send another for up to one hour. The permission has not been revoked.",
+        unsupportedAccount:
+            "This service cannot revoke for this type of account. The permission has not been revoked.",
         budgetExhausted:
             "Today's sponsored revocation allowance is used up. Try again later.",
         feeBelowBaseFee: "Network fees are temporarily high. Try again shortly.",
@@ -260,6 +266,10 @@ const REFUSAL_COPY: Record<
             "서명이 이 계정의 소유자와 일치하지 않습니다. 소유자 지갑으로 다시 서명해 주세요.",
         staleNonce: "계정의 이전 nonce로 서명한 요청입니다. 회수를 새로 서명해 주세요.",
         senderBusy: "이 계정의 다른 회수가 처리 중입니다. 잠시 후 다시 시도해 주세요.",
+        senderCooldown:
+            "이 계정의 지난 회수가 온체인에서 실패해 최대 1시간 동안 이 서비스로는 다시 보낼 수 없습니다. 권한은 아직 회수되지 않았습니다.",
+        unsupportedAccount:
+            "이 서비스는 이 유형의 계정을 회수할 수 없습니다. 권한은 아직 회수되지 않았습니다.",
         budgetExhausted:
             "오늘 대납 가능한 회수 한도를 모두 사용했습니다. 잠시 후 다시 시도해 주세요.",
         feeBelowBaseFee: "네트워크 수수료가 일시적으로 높습니다. 잠시 후 다시 시도해 주세요.",
@@ -285,6 +295,10 @@ export function revokeRefusalMessage(
             return t.staleNonce;
         case "sender_busy":
             return t.senderBusy;
+        case "sender_cooldown":
+            return t.senderCooldown;
+        case "unsupported_account":
+            return t.unsupportedAccount;
         case "budget_exhausted":
         case "sponsor_unfunded":
             return t.budgetExhausted;

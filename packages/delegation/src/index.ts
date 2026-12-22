@@ -1,6 +1,7 @@
 export * from "./account-bootstrap.js";
 export * from "./admin.js";
 export * from "./agent-runtime.js";
+export * from "./broadcast.js";
 export * from "./config.js";
 export * from "./composition.js";
 export * from "./delegation-abi.js";

@@ -6,6 +6,7 @@ import {
     SpendBudget,
     SPONSORED_BROWSER_ORIGINS,
     assertFundedKeySeparation,
+    broadcastAndWait,
     buildSponsoredBootstrapApproval,
     costOfReceipt,
     judgeCorsRequest,
@@ -26,15 +27,13 @@ import {
 } from "@mapae/shared";
 import {
     createPublicClient,
-    createWalletClient,
     getAddress,
     isAddress,
-    publicActions,
     zeroAddress,
     type Address,
     type Hex,
 } from "viem";
-import {privateKeyToAccount, nonceManager} from "viem/accounts";
+import {privateKeyToAccount} from "viem/accounts";
 
 /**
  * Two body bounds, in two units, because they are enforced at two different layers.
@@ -181,7 +180,7 @@ if (ENABLED && process.env.BOOTSTRAP_APPROVAL?.trim() !== EXPECTED_APPROVAL) {
     );
 }
 
-const sponsor = privateKeyToAccount(readBootstrapKey(), {nonceManager});
+const sponsor = privateKeyToAccount(readBootstrapKey());
 const expectedSponsor = readAddressEnv("BOOTSTRAP_ADDRESS");
 if (sponsor.address !== expectedSponsor) {
     throw new Error(
@@ -279,11 +278,8 @@ if (ENABLED && STORE_PATH === ":memory:") {
 }
 
 const publicClient = createPublicClient({chain: giwaSepolia, transport: throttledHttp(RPC_URL)});
-const sponsorClient = createWalletClient({
-    account: sponsor,
-    chain: giwaSepolia,
-    transport: throttledHttp(RPC_URL),
-}).extend(publicActions);
+// Its own queue: a deployment does not stand behind the reads of every other visitor.
+const broadcastClient = createPublicClient({chain: giwaSepolia, transport: throttledHttp(RPC_URL)});
 
 // The day's charged gas lives in the store, so a redeploy resumes it instead of resetting
 // it — a bound a restart clears is not a bound.
@@ -361,28 +357,35 @@ async function bootstrap(validated: ValidatedAccountBootstrap): Promise<Bootstra
 
     let charged = 0n;
     try {
-        const hash = await sponsorClient.sendTransaction({
-            to: validated.factoryTarget,
-            data: validated.factoryData,
-            value: 0n,
-            gas: deployGas,
-            maxFeePerGas: MAX_FEE_PER_GAS,
-            maxPriorityFeePerGas: PRIORITY_FEE_PER_GAS,
-        });
-        // The sponsor's gas is committed the moment the node accepts this. Anything that
-        // throws from here — a receipt timeout, a transient RPC error — leaves a
-        // transaction that still mines, so the pessimistic charge goes in *now* and the
-        // measured one replaces it. Settling 0 for a broadcast we merely failed to observe
-        // is how a daily cap quietly stops bounding anything.
-        charged = reservation;
-        const receipt = await publicClient.waitForTransactionReceipt({
-            hash,
-            confirmations: 1,
-            timeout: RECEIPT_TIMEOUT_MS,
-        });
-        charged = costOfReceipt(receipt, reservation);
+        const receipt = await broadcastAndWait(
+            {client: broadcastClient, account: sponsor, receiptTimeoutMs: RECEIPT_TIMEOUT_MS},
+            {
+                to: validated.factoryTarget,
+                data: validated.factoryData,
+                value: 0n,
+                gas: deployGas,
+                maxFeePerGas: MAX_FEE_PER_GAS,
+                maxPriorityFeePerGas: PRIORITY_FEE_PER_GAS,
+            },
+            {
+                // The sponsor's gas is committed the moment this leaves. Whatever is thrown from
+                // here — a lost answer, a receipt timeout — leaves a transaction that may still
+                // mine, so the pessimistic charge goes in *now* and the measured one replaces it.
+                // Settling 0 for a broadcast we merely failed to observe is how a daily cap
+                // quietly stops bounding anything.
+                onSend: () => {
+                    charged = reservation;
+                },
+                onRefused: () => {
+                    charged = 0n;
+                },
+                onReceipt: (_, mined) => {
+                    charged = costOfReceipt(mined, reservation);
+                },
+            },
+        );
         if (receipt.status !== "success") throw new Refused("bootstrap_unavailable", 502);
-        return {status: "deployed", account: validated.account, transaction: hash, network: GIWA_SEPOLIA_CAIP2};
+        return {status: "deployed", account: validated.account, transaction: receipt.transactionHash, network: GIWA_SEPOLIA_CAIP2};
     } finally {
         budget.settle(hold, charged, Date.now());
     }

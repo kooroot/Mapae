@@ -1,5 +1,7 @@
 import {describe, expect, test} from "bun:test";
-import {defaultPaceMs, isRateLimitError} from "./rpc.js";
+import {giwaSepolia} from "@mapae/shared";
+import {createPublicClient} from "viem";
+import {defaultPaceMs, isRateLimitError, throttledHttp, type ThrottledHttpOptions} from "./rpc.js";
 
 /**
  * This predicate decides whether a failure is retried or surfaced. A false positive
@@ -76,5 +78,94 @@ describe("defaultPaceMs", () => {
 
     test("a dedicated provider endpoint runs unpaced", () => {
         expect(defaultPaceMs("https://giwa-sepolia.provider.example/v1/abc123")).toBe(0);
+    });
+});
+
+describe("throttledHttp waiting line", () => {
+    /** A transport whose node answers only when told to; `sent` counts what reached it. */
+    function gated(options: ThrottledHttpOptions) {
+        const answers: (() => void)[] = [];
+        let sent = 0;
+        const transport = throttledHttp("https://rpc.example", {paceMs: 0, ...options}, {
+            retryCount: 0,
+            fetchFn: async () => {
+                const result = `0x${(sent += 1).toString(16)}`;
+                await new Promise<void>((resolve) => answers.push(resolve));
+                return Response.json({jsonrpc: "2.0", id: 1, result});
+            },
+        })({chain: giwaSepolia});
+        const ask = () => transport.request({method: "eth_blockNumber"}) as Promise<string>;
+        const answer = async () => {
+            while (answers.length === 0) await Bun.sleep(1);
+            answers.shift()!();
+        };
+        return {ask, answer, sent: () => sent};
+    }
+
+    test("a full line refuses the next request at once and keeps the ones it holds", async () => {
+        const node = gated({maxWaiting: 2});
+        const held = [node.ask(), node.ask(), node.ask()];
+        // Nothing has been answered yet, so a refusal here did not wait for its turn.
+        await expect(Promise.race([node.ask(), Bun.sleep(200)])).rejects.toThrow("RPC queue is full");
+        expect(node.sent()).toBe(1);
+        for (const _ of held) await node.answer();
+        expect(await Promise.all(held)).toEqual(["0x1", "0x2", "0x3"]);
+        const later = node.ask();
+        await node.answer();
+        expect(await later).toBe("0x4");
+    });
+
+    test("a failed request gives its place back", async () => {
+        let up = false;
+        const transport = throttledHttp("https://rpc.example", {paceMs: 0, maxWaiting: 0}, {
+            retryCount: 0,
+            fetchFn: async () => {
+                if (!up) throw new Error("node down");
+                return Response.json({jsonrpc: "2.0", id: 1, result: "0x1"});
+            },
+        })({chain: giwaSepolia});
+        await expect(transport.request({method: "eth_blockNumber"})).rejects.toThrow("node down");
+        up = true;
+        expect(await transport.request({method: "eth_blockNumber"})).toBe("0x1");
+    });
+
+    test("without a limit every caller waits its turn, one request at a time", async () => {
+        const node = gated({});
+        const held = Array.from({length: 60}, () => node.ask());
+        for (let i = 1; i <= held.length; i += 1) {
+            await node.answer();
+            expect(await held[i - 1]).toBe(`0x${i.toString(16)}`);
+            expect(node.sent()).toBeLessThanOrEqual(i + 1);
+        }
+    });
+});
+
+describe("throttledHttp and a lost answer", () => {
+    /** A gateway that answers 502 whatever the node behind it did; `posts` counts what reached it. */
+    function lossy() {
+        let posts = 0;
+        const client = createPublicClient({
+            chain: giwaSepolia,
+            transport: throttledHttp("https://rpc.example", {paceMs: 0}, {
+                retryDelay: 1,
+                fetchFn: async () => {
+                    posts += 1;
+                    return new Response("bad gateway", {status: 502});
+                },
+            }),
+        });
+        return {client, posts: () => posts};
+    }
+
+    test("a transaction is posted once: the node may have taken the first post", async () => {
+        const node = lossy();
+        await expect(node.client.sendRawTransaction({serializedTransaction: "0x02"})).rejects.toThrow("502");
+        expect(node.posts()).toBe(1);
+    });
+
+    test("a read is asked again", async () => {
+        const node = lossy();
+        await expect(node.client.getBlockNumber()).rejects.toThrow("502");
+        expect(node.posts()).toBe(4);
     });
 });

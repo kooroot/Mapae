@@ -33,7 +33,8 @@ import {
 } from "./config.js";
 import type {FrameworkDeploymentManifest} from "./deployment-record.js";
 
-const EIP1967_IMPLEMENTATION_SLOT =
+/** `keccak256("eip1967.proxy.implementation") - 1`, where a proxy names the code it runs. */
+export const EIP1967_IMPLEMENTATION_SLOT =
     "0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc" as Hex;
 
 export const OWNER_ACCOUNT_PROXY_RUNTIME_CODE_HASH =

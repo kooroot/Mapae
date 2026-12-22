@@ -10,7 +10,10 @@ GIWA 활성화 절차(예치금 arming, 서비스 배포, 키 보관)는 이 문
 
 - `STORE_PATH`는 쓰기 가능한 영구 SQLite 파일이어야 한다. 기본값은
   `./data/revocation.sqlite`이고, 스폰서드 모드는 `:memory:`를 거절한다.
-  일일 사용액은 `revocation-sponsor` 범위에 저장한다.
+  일일 사용액은 지갑별로 저장한다. 스폰서는 `revocation-sponsor`, 릴레이어 가스는
+  `revocation-relayer` 범위다. 릴레이어 한도는 `REVOCATION_RELAYER_DAILY_WEI`(기본
+  0.0007 ETH)이고, loopback `/health`의 `relayerBudgetLimitWei`·`relayerSpentTodayWei`·
+  `relayerBudgetRemainingWei`로 확인한다.
 - 메모리 예산만 쓰던 프로세스에서 전환할 때는 재시작 전 loopback `/health`의
   오늘 사용액·잔여 예산과 후원 지갑 잔액·미확정 거래를 확인한다. 기존 메모리의
   지출은 새 DB로 자동 이전되지 않으므로 전환일의 한도가 다시 충전되지 않게 한다.
@@ -82,8 +85,9 @@ bun run test:e2e:revoke
 `PASS — N cases (ABC…)`로 출력하며, 이 표가 그 글자의 정본이다.
 유닛 테스트가 검증기를, 반례 수트가 온체인 강제를 각각 덮지만, 서비스 자체가
 부팅되는지 — env 파싱, 배포 아티팩트 읽기, 시작 시 릴레이어 확인, `/health`,
-single-flight, simulate→broadcast, `UserOperationEvent.success` 판정 — 는 이
-명령만이 실행한다.
+single-flight, simulate→broadcast, `UserOperationEvent.success` 판정 — 를 실제
+컨트랙트까지 왕복하는 것은 이 명령뿐이다. 가짜 노드를 상대로 한 스폰서드 부팅과
+거절 응답은 `apps/revocation-submitter`의 유닛 테스트도 실행한다.
 
 | 케이스 | 증명 대상 | 기대 응답 |
 |---|---|---|
@@ -127,7 +131,9 @@ K가 스폰서드 모드의 축이다. EntryPoint는 서명보다 예치금을 �
 도달하지 못한다 — 먼저 예치하면 쓰레기 서명 하나하나가 실제 `depositTo`를
 소모한다. 그래서 스폰서드 경로는 예치 전에 계정 자신의
 `getPackedUserOperationTypedDataHash` + `isValidSignature` 두 번의 `eth_call`로
-서명을 묻는다. 판정 주체는 여전히 체인이고, 달라진 것은 시점뿐이다.
+서명을 묻는다. 판정 주체는 여전히 체인이고, 달라진 것은 시점뿐이다. 예치금이 이미 있는
+계정도 같은 검사를 받는다. 이어서 계정이 고정된 `HybridDeleGator` 프록시인지 확인하고,
+계정 단위 빈도 제한과 릴레이어 일일 예산을 적용한 뒤에만 브로드캐스트한다.
 
 J가 측정하는 **잔여 예치(leftover)** 는 이 설계의 비용 상한이다. EntryPoint는
 안 쓴 선납분을 **요청자 계정의 예치금으로** 환급하므로, 스폰서드 프로파일
@@ -156,14 +162,16 @@ cap만 바닥을 대면 cap은 바닥값이고 tip은 0인 오퍼레이션이 �
 | `409 prefund_short` | 예치금 부족. payer는 설계상 ETH 0이라 **기본 상태**다 | `EntryPoint.depositTo(payer)`로 arming |
 | `409 fee_below_basefee` | 서명된 `maxFeePerGas`가 현재 base fee 아래 | 다시 빌드·서명. 그대로 태우면 성공하면서 운영자만 잃는다 |
 | `409 relayer_unfunded` | 릴레이어 잔액 부족 | 릴레이어 충전 |
-| `400 invalid_submission` | 검증기가 거절. 메시지가 필드를 지목한다 | 바디를 `buildRevocationSubmissionBody`로 다시 생성 |
+| `400 invalid_submission` | 검증기가 거절(핀 모드는 메시지가 필드를 지목한다). 서명된 가스 한도로 계산한 `handleOps` 가스가 1,000,000을 넘어도 이 응답이다 | 바디를 `buildRevocationSubmissionBody`로 다시 생성 |
 | `502` + `AA24 signature error` | 서명자가 계정의 `owner()`가 아니거나 digest가 낡음 | 연결 지갑 확인. nonce를 다시 읽고 한 번에 빌드·서명 |
 | `502` + `AA25 invalid account nonce` | 이미 쓴 UserOperation | 정상 동작. 이미 회수됐는지 확인 |
-| `403 invalid_account_signature` | (스폰서드) 계정의 ERC-1271이 서명을 거절 — 예치 전에 끊은 것 | 소유자 지갑으로 다시 서명 |
+| `403 invalid_account_signature` | (스폰서드) 계정의 ERC-1271이 서명을 거절 — 예치와 브로드캐스트 전에 끊은 것 | 소유자 지갑으로 다시 서명 |
+| `403 unsupported_account` | (스폰서드) 고정된 `HybridDeleGator` 프록시가 아닌 계정 | 이 서비스는 실어 주지 않는다. 소유자가 다른 릴레이어나 직접 `handleOps`로 회수 |
 | `409 already_revoked` | (스폰서드) 이미 끝난 회수의 재제출 | 정상 동작. 할 일 없음 |
-| `409 sender_busy` | (스폰서드) 같은 계정의 다른 회수가 진행 중 | 잠시 후 재시도 |
+| `409 sender_busy` | (스폰서드) 같은 계정의 다른 회수가 진행 중이거나, 앞서 보낸 거래(예치 또는 `handleOps`)의 결과를 아직 모름. 영수증이 나오면 풀리고, 늦어도 브로드캐스트 10분 뒤에는 풀린다. 이 답은 주소당 시간당 20번까지 시도 횟수를 쓰지 않는다 | 잠시 후 재시도 |
 | `429 rate_limited` | (스폰서드) IP 또는 계정 단위 빈도 초과 | 잠시 후 재시도 |
-| `503 budget_exhausted` / `sponsor_unfunded` | (스폰서드) 일일 예산 소진 또는 스폰서 잔액 부족 | 운영자가 예산·잔액 확인 |
+| `429 sender_cooldown` | (스폰서드) 이 계정의 `handleOps`가 온체인에서 revert되어 한 시간 동안 실어 주지 않음. 이미 회수된 위임이면 이 답보다 `already_revoked`가 먼저 나온다 | 한 시간 뒤 재시도. 급하면 다른 릴레이어나 직접 `handleOps`로 회수 |
+| `503 budget_exhausted` / `sponsor_unfunded` | (스폰서드) 스폰서나 릴레이어의 일일 예산 소진, 또는 스폰서 잔액 부족 | 운영자가 loopback `/health`에서 어느 지갑인지 확인 |
 
 스폰서드 모드의 응답 본문은 **닫힌 enum**이다 — `detail.message`가 없다. 핀
 모드는 loopback에서 소유자 자신에게 답하므로 검증 메시지를 싣지만, 공개 모드에서

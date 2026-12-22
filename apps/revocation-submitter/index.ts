@@ -3,23 +3,15 @@ import {
     FRAMEWORK_COMPOSITION_ID,
     FixedWindowLimiter,
     PaymentIntentSingleFlight,
-    SpendBudget,
     assertFundedKeySeparation,
-    buildPrefundDepositCall,
     buildSponsoredRevocationApproval,
-    costOfReceipt,
-    isDelegationRevoked,
     judgeCorsRequest,
     SPONSORED_BROWSER_ORIGINS,
-    judgeSubmissionReadiness,
     parseActiveDeploymentArtifactJson,
     parseBootstrapOrigins,
     parseCorsAllowlist,
-    readRevocationNonce,
-    readRevocationPrefundState,
     throttledHttp,
     validateRevocationSubmission,
-    verifyRevocationSignature,
     type RevocationSubmissionPolicy,
     type ValidatedRevocationSubmission,
 } from "@mapae/delegation";
@@ -35,18 +27,23 @@ import {EntryPoint as EntryPointAbi} from "@metamask/delegation-abis";
 import {openStore} from "@mapae/store";
 import {
     createPublicClient,
-    createWalletClient,
     encodeAbiParameters,
     getAddress,
     isAddress,
     keccak256,
-    parseEventLogs,
-    publicActions,
     zeroAddress,
     type Address,
     type Hex,
 } from "viem";
-import {privateKeyToAccount, nonceManager} from "viem/accounts";
+import {privateKeyToAccount} from "viem/accounts";
+import {
+    SubmissionRefused,
+    createPinnedSubmitter,
+    createSponsoredSubmitter,
+    type CarrierConfig,
+    type RevokeRefusal,
+    type RevokeResponse,
+} from "./submission.js";
 
 /**
  * Two body bounds, in two units, because they are enforced at two different layers.
@@ -67,32 +64,6 @@ import {privateKeyToAccount, nonceManager} from "viem/accounts";
  */
 const MAX_BODY_BYTES = 200_000;
 const MAX_BODY_CHARACTERS = 150_000;
-
-/**
- * Every refusal this service can emit, as a closed set.
- *
- * In sponsored mode the body is one of these and the caller's own numbers, nothing else —
- * no `error.message`, no viem string. That mode answers the public internet through the
- * tunnel, `check:logging` covers `console.*` but not response bodies, and viem embeds the
- * whole transport URL (path key included) in its errors. The pinned loopback mode keeps a
- * verbose `detail.message` because it answers the account's own owner about their own kill
- * switch on the same machine — the split `apps/account-bootstrap` documents.
- */
-type RevokeRefusal =
-    | "origin_refused"
-    | "invalid_submission"
-    | "rate_limited"
-    | "already_revoked"
-    | "invalid_account_signature"
-    | "stale_nonce"
-    | "sender_busy"
-    | "budget_exhausted"
-    | "sponsor_unfunded"
-    | "prefund_short"
-    | "base_fee_unreadable"
-    | "fee_below_basefee"
-    | "relayer_unfunded"
-    | "submission_failed";
 
 function readPort(): number {
     const value = Number(process.env.PORT ?? 8082);
@@ -205,12 +176,7 @@ for (const legacy of [
     }
 }
 
-// `nonceManager` because this service is now multi-tenant: `inFlightSenders` serialises
-// one account against itself and `singleFlight` coalesces identical operations, but two
-// different owners revoking at the same moment both reach `handleOps`. Without it viem
-// fills both nonces from `eth_getTransactionCount(pending)`, the node refuses the second,
-// and that owner gets a 502 *after* the sponsor already paid their deposit.
-const relayer = privateKeyToAccount(readKeyEnv("REVOCATION_RELAYER_PRIVATE_KEY"), {nonceManager});
+const relayer = privateKeyToAccount(readKeyEnv("REVOCATION_RELAYER_PRIVATE_KEY"));
 const expectedRelayer = readAddressEnv("REVOCATION_RELAYER_ADDRESS");
 if (relayer.address !== expectedRelayer) {
     throw new Error(
@@ -233,7 +199,6 @@ assertFundedKeySeparation({
 
 const deployment = await readDeployment();
 const entryPoint = getAddress(deployment.environment.EntryPoint);
-const delegationManager = getAddress(deployment.environment.DelegationManager);
 
 /**
  * Which of the two shapes this process is.
@@ -298,12 +263,6 @@ if ((await publicClient.getCode({address: relayer.address})) !== undefined) {
     );
 }
 
-const relayerClient = createWalletClient({
-    account: relayer,
-    chain: giwaSepolia,
-    transport: throttledHttp(RPC_URL),
-}).extend(publicActions);
-
 /**
  * Sponsored-mode configuration. Every read below happens only when SPONSORED, so a pinned
  * deployment needs none of these variables.
@@ -324,9 +283,7 @@ function readSponsorConfig() {
         );
     }
 
-    const account = privateKeyToAccount(readKeyEnv("REVOCATION_SPONSOR_PRIVATE_KEY"), {
-        nonceManager,
-    });
+    const account = privateKeyToAccount(readKeyEnv("REVOCATION_SPONSOR_PRIVATE_KEY"));
     const expected = readAddressEnv("REVOCATION_SPONSOR_ADDRESS");
     if (account.address !== expected) {
         throw new Error(
@@ -341,7 +298,8 @@ function readSponsorConfig() {
     // so nonces alone would not have justified it. What does: merging them merges their
     // balances, and an account that armed its own EntryPoint deposit needs no sponsor at
     // all. That self-funded path is the censorship-resistant one, and a griefing run that
-    // drains the sponsored budget must not take it down with it.
+    // drains the sponsored budget must not take it down with it. The relayer's own daily
+    // budget is a separate total for the same reason.
     assertFundedKeySeparation({
         REVOCATION_SPONSOR_ADDRESS: account.address,
         REVOCATION_RELAYER_ADDRESS: relayer.address,
@@ -366,6 +324,14 @@ function readSponsorConfig() {
          */
         dailyBudget: readPositiveInteger("REVOCATION_DAILY_WEI", 700_000_000_000_000n),
         /**
+         * What the relayer may lose in a day, to operations that reverted, never got a
+         * receipt, or were paid back short. The same 0.0007 ETH as the sponsor's: one
+         * operation holds 773,999 gas × 1e7 plus 1e12 for the L1 fee = 8.74e12 wei, less than
+         * the 1e13 a sponsored one holds there, and all of it comes back once the EntryPoint
+         * has paid the relayer. So this total is not the first to run out on honest traffic.
+         */
+        relayerDailyBudget: readPositiveInteger("REVOCATION_RELAYER_DAILY_WEI", 700_000_000_000_000n),
+        /**
          * Sized against the budget, not picked for feel.
          *
          * One sponsored request reserves shortfall (7e12) + deposit gas (3e12) = 1e13 wei,
@@ -379,7 +345,7 @@ function readSponsorConfig() {
          * deploys a real `HybridDeleGator` for any keypair at sponsor expense, and
          * `disableDelegation` accepts a hash that was never granted, so a fresh sender
          * with a genuine owner signature is free. The per-sender bucket shapes one
-         * account's burst; the budget is what actually bounds the day.
+         * account's burst; the budgets are what actually bound the day.
          */
         ratePerHour: Number(readPositiveInteger("REVOCATION_RATE_PER_HOUR", 2n)),
     };
@@ -401,25 +367,65 @@ if (sponsorConfig) {
     }
 }
 
-const sponsorClient = sponsorConfig
-    ? createWalletClient({
-          account: sponsorConfig.account,
-          chain: giwaSepolia,
-          transport: throttledHttp(RPC_URL),
-      }).extend(publicActions)
-    : undefined;
+const carrier: CarrierConfig = {
+    publicClient,
+    entryPoint,
+    relayer,
+    relayerPriorityFeePerGas: REVOCATION_RELAYER_PRIORITY_FEE_WEI,
+    receiptTimeoutMs: RECEIPT_TIMEOUT_MS,
+};
 
-const limiter = sponsorConfig ? new FixedWindowLimiter(sponsorConfig.ratePerHour, 3_600_000) : undefined;
-// A public sponsor's daily ceiling must survive a process restart. Keep it in a
-// dedicated SQLite file and refuse an in-memory store in sponsored mode.
-const storePath = process.env.STORE_PATH?.trim() || "./data/revocation.sqlite";
-if (sponsorConfig && storePath === ":memory:") {
-    throw new Error("sponsored revocation requires a persistent STORE_PATH");
+const HOUR_MS = 3_600_000;
+/**
+ * `sender_busy` tells the owner to try again shortly, so doing that must not use up the two
+ * tries an hour they have: the wait is ten minutes at most, and running out of tries locks them
+ * out for the rest of the hour. One retry every 30 s of that wait is free. The bound is there
+ * because each answer still costs a validation and one read of the chain.
+ */
+const BUSY_ANSWERS_PER_HOUR = 20;
+
+function openSponsoredService(sponsor: ReturnType<typeof readSponsorConfig>) {
+    const accountImplementation = deployment.environment.implementations.HybridDeleGatorImpl;
+    if (!accountImplementation) throw new Error("the deployment artifact names no HybridDeleGator");
+    // A public spender's daily ceilings must survive a process restart. Keep them in a
+    // dedicated SQLite file and refuse an in-memory store in sponsored mode.
+    const storePath = process.env.STORE_PATH?.trim() || "./data/revocation.sqlite";
+    if (storePath === ":memory:") {
+        throw new Error("sponsored revocation requires a persistent STORE_PATH");
+    }
+    const limiter = new FixedWindowLimiter(sponsor.ratePerHour, HOUR_MS);
+    const busyAnswers = new FixedWindowLimiter(BUSY_ANSWERS_PER_HOUR, HOUR_MS);
+    const submitter = createSponsoredSubmitter({
+        ...carrier,
+        delegationManager: getAddress(deployment.environment.DelegationManager),
+        accountImplementation: getAddress(accountImplementation),
+        sponsor,
+        relayerDailyBudget: sponsor.relayerDailyBudget,
+        budgets: openStore(storePath).budget,
+        limiter,
+        now: Date.now,
+    });
+    return {
+        ...submitter,
+        sponsor: sponsor.account.address,
+        limiter,
+        /** Take one of this address's tries. False when it has none left. */
+        admit(address: string): boolean {
+            const now = Date.now();
+            limiter.sweep(now);
+            busyAnswers.sweep(now);
+            return limiter.tryConsume(address, now);
+        },
+        /** Give the try back to an address that was only told to wait. */
+        excuse(address: string): void {
+            const now = Date.now();
+            if (busyAnswers.tryConsume(address, now)) limiter.giveBack(address, now);
+        },
+    };
 }
-const store = sponsorConfig ? openStore(storePath) : undefined;
-const budget = sponsorConfig
-    ? new SpendBudget(sponsorConfig.dailyBudget, Date.now(), store!.budget.scoped("revocation-sponsor"))
-    : undefined;
+
+const sponsored = sponsorConfig ? openSponsoredService(sponsorConfig) : undefined;
+const submit = sponsored ? sponsored.submit : createPinnedSubmitter(carrier);
 
 /**
  * A stable identity for one signed operation.
@@ -455,312 +461,13 @@ function submissionKey(submission: ValidatedRevocationSubmission): Hex {
     );
 }
 
-interface RevokeResponse {
-    success: boolean;
-    transaction?: Hex;
-    delegationHash?: Hex;
-    network: typeof GIWA_SEPOLIA_CAIP2;
-    /** Present only on refusals the owner can act on; opaque otherwise. */
-    reason?: RevokeRefusal;
-    detail?: Record<string, string>;
-}
-
 const singleFlight = new PaymentIntentSingleFlight<RevokeResponse>();
-
-/**
- * `submissionKey` coalesces identical operations, but two *different* signed ops for the
- * same account would each pass it and race the deposit leg — two sponsor deposits for one
- * revocation. One account revokes one grant at a time; the second caller is told so.
- */
-const inFlightSenders = new Set<Address>();
-
-/**
- * Raised for a refusal the owner can fix — an unarmed deposit above all.
- *
- * Deliberately not folded into the opaque rejection the facilitator uses. That service
- * answers an untrusted seller; this one answers an account's own owner about their own
- * kill switch. Telling them "rejected" when the answer is "you are 0.0007 ETH short"
- * would make the safety mechanism unusable. In sponsored mode the detail carries numbers
- * from the caller's own submission and public chain state, never an error string.
- */
-class SubmissionRefused extends Error {
-    constructor(
-        readonly reason: RevokeRefusal,
-        readonly detail: Record<string, string>,
-        readonly httpStatus: number = 409,
-    ) {
-        super(reason);
-        this.name = "SubmissionRefused";
-    }
-}
-
-function refusalDetail(refusal: Record<string, unknown>): Record<string, string> {
-    return Object.fromEntries(
-        Object.entries(refusal)
-            .filter(([key]) => key !== "reason")
-            .map(([key, value]) => [key, String(value)]),
-    );
-}
-
-async function submit(submission: ValidatedRevocationSubmission): Promise<RevokeResponse> {
-    if (!SPONSORED) return submitPinned(submission);
-    if (inFlightSenders.has(submission.sender)) {
-        throw new SubmissionRefused("sender_busy", {sender: submission.sender});
-    }
-    inFlightSenders.add(submission.sender);
-    try {
-        return await submitSponsored(submission);
-    } finally {
-        inFlightSenders.delete(submission.sender);
-    }
-}
-
-/** The original single-payer flow: the account's own deposit pays, nobody sponsors. */
-async function submitPinned(submission: ValidatedRevocationSubmission): Promise<RevokeResponse> {
-    const [prefund, block, relayerBalance] = await Promise.all([
-        readRevocationPrefundState({
-            publicClient,
-            entryPoint,
-            sender: submission.sender,
-            requiredPrefund: submission.requiredPrefund,
-        }),
-        publicClient.getBlock({blockTag: "latest"}),
-        publicClient.getBalance({address: relayer.address}),
-    ]);
-
-    const readiness = judgeSubmissionReadiness({
-        deposit: prefund.deposit,
-        requiredPrefund: submission.requiredPrefund,
-        // Not `?? 0n`: a base fee we could not read must reach the judge as unknown.
-        // Substituting zero makes `maxFeePerGas < baseFeePerGas` false for every input and
-        // turns the guard that protects the relayer into a no-op.
-        baseFeePerGas: block.baseFeePerGas ?? undefined,
-        maxFeePerGas: submission.gas.maxFeePerGas,
-        relayerBalance,
-    });
-    if (!readiness.ok) {
-        const {refusal} = readiness;
-        throw new SubmissionRefused(refusal.reason, refusalDetail(refusal));
-    }
-    return carry(submission);
-}
-
-/**
- * The sponsored flow. The ordering is the design:
- *
- * 1. `already_revoked` — the cheapest refusal, and what makes a replay of a successful
- *    revocation spend nothing.
- * 2. Judge the *non-deposit* conditions as if the deposit were already made. A fee below
- *    the base fee or an unfunded relayer refuses the operation regardless, so finding out
- *    after the deposit would gift the prefund for nothing.
- * 3. Only then, if the deposit is short: per-sender rate limit, then the account's own
- *    ERC-1271 answer. The EntryPoint checks the prefund before the signature (`AA21`
- *    precedes `AA24`), so simulation can never give a signature verdict on an unfunded
- *    account — these two reads are how the chain stays the authority without the sponsor
- *    paying to find out. A garbage signature refuses here, before any spend.
- * 4. Reserve against the daily budget, deposit exactly the shortfall, settle what the
- *    receipt says (pessimistically the reservation, never zero, if it cannot be read).
- * 5. Carry the operation exactly as the pinned mode would.
- */
-async function submitSponsored(submission: ValidatedRevocationSubmission): Promise<RevokeResponse> {
-    const config = sponsorConfig!;
-    const client = sponsorClient!;
-
-    if (
-        await isDelegationRevoked({
-            publicClient,
-            delegationManager,
-            delegation: submission.delegation,
-        })
-    ) {
-        throw new SubmissionRefused("already_revoked", {delegationHash: submission.delegationHash});
-    }
-
-    // EntryPoint's AA25 check otherwise runs only after the sponsor has deposited.
-    // Studio signs key 0; a stale or different-key operation must not buy a fresh gift.
-    const currentNonce = await readRevocationNonce({publicClient, entryPoint, sender: submission.sender});
-    if (submission.packed.nonce !== currentNonce) {
-        throw new SubmissionRefused("stale_nonce", {}, 409);
-    }
-
-    const [prefund, block, relayerBalance] = await Promise.all([
-        readRevocationPrefundState({
-            publicClient,
-            entryPoint,
-            sender: submission.sender,
-            requiredPrefund: submission.requiredPrefund,
-        }),
-        publicClient.getBlock({blockTag: "latest"}),
-        publicClient.getBalance({address: relayer.address}),
-    ]);
-
-    const afterDeposit = judgeSubmissionReadiness({
-        deposit: submission.requiredPrefund,
-        requiredPrefund: submission.requiredPrefund,
-        baseFeePerGas: block.baseFeePerGas ?? undefined,
-        maxFeePerGas: submission.gas.maxFeePerGas,
-        relayerBalance,
-    });
-    if (!afterDeposit.ok) {
-        const {refusal} = afterDeposit;
-        throw new SubmissionRefused(refusal.reason, refusalDetail(refusal));
-    }
-
-    if (prefund.shortfall > 0n) {
-        if (!(await verifyRevocationSignature({publicClient, packed: submission.packed}))) {
-            throw new SubmissionRefused(
-                "invalid_account_signature",
-                {sender: submission.sender},
-                403,
-            );
-        }
-        const now = Date.now();
-        /**
-         * Consumed *after* the signature check, not before.
-         *
-         * The root delegation's own signature is never verified on this path — it does not
-         * need to be, because `disableDelegation` on a hash that was never granted is
-         * harmless. But it means anyone who knows a victim's payer address can post a
-         * forged delegation naming them as delegator with 65 random signature bytes: the
-         * byte-equality callData check passes, and only the account's ERC-1271 refuses.
-         * Consuming the victim's token before that refusal would let an attacker lock a
-         * specific kill switch out of the sponsored path for a full window at the cost of
-         * their own IP tokens. The check above is a free `eth_call`, and the per-IP limit
-         * at the route already bounds volume, so the token belongs here.
-         */
-        if (!limiter!.tryConsume(`sender:${submission.sender}`, now)) {
-            throw new SubmissionRefused("rate_limited", {}, 429);
-        }
-
-        const gasReservation = config.depositGas * config.maxFeePerGas;
-        const reservation = prefund.shortfall + gasReservation;
-        const sponsorBalance = await publicClient.getBalance({address: config.account.address});
-        // The node's own upfront rule is `balance >= value + gasLimit * maxFeePerGas`;
-        // checking only a floor leaves a band where every broadcast fails with an opaque
-        // error instead of the refusal that tells the operator to top up.
-        if (sponsorBalance < config.minBalance + reservation) {
-            throw new SubmissionRefused("sponsor_unfunded", {}, 503);
-        }
-        const hold = budget!.reserve(reservation, now);
-        if (!hold) {
-            throw new SubmissionRefused("budget_exhausted", {}, 503);
-        }
-
-        let charged = 0n;
-        try {
-            const call = buildPrefundDepositCall({
-                entryPoint,
-                sender: submission.sender,
-                amount: prefund.shortfall,
-            });
-            const hash = await client.sendTransaction({
-                to: call.to,
-                data: call.data,
-                value: call.value,
-                gas: config.depositGas,
-                maxFeePerGas: config.maxFeePerGas,
-                maxPriorityFeePerGas: config.priorityFeePerGas,
-            });
-            // The sponsor's ETH is committed the moment the node accepts this; anything
-            // that throws below leaves a transaction that still mines, so the pessimistic
-            // charge goes in now and the measured one replaces it.
-            charged = reservation;
-            const receipt = await publicClient.waitForTransactionReceipt({
-                hash,
-                confirmations: 1,
-                timeout: RECEIPT_TIMEOUT_MS,
-            });
-            if (receipt.status !== "success") {
-                // A reverted depositTo returned the value but still burned gas.
-                charged = costOfReceipt(receipt, gasReservation);
-                throw new Error("sponsor depositTo reverted");
-            }
-            charged = prefund.shortfall + costOfReceipt(receipt, gasReservation);
-        } finally {
-            budget!.settle(hold, charged, Date.now());
-        }
-    }
-
-    return carry(submission);
-}
-
-/** Simulate, broadcast, and prove the revocation actually executed. */
-async function carry(submission: ValidatedRevocationSubmission): Promise<RevokeResponse> {
-    // Simulate before broadcasting. For a funded account this is where an
-    // `AA24 signature error` surfaces; for the sponsored path the signature was already
-    // answered by the account itself, and this still catches nonce reuse (`AA25`).
-    await publicClient.simulateContract({
-        address: entryPoint,
-        abi: EntryPointAbi,
-        functionName: "handleOps",
-        args: [[submission.packed], relayer.address],
-        account: relayer,
-    });
-
-    /**
-     * Price the relayer's own transaction against the operation it is carrying.
-     *
-     * Left to viem this is `baseFee + eth_maxPriorityFeePerGas`, and GIWA suggests a
-     * 1,000,000 wei tip over a 267 wei base fee — so the relayer routinely pays far more
-     * per gas than the EntryPoint reimburses, which is `min(maxFeePerGas, tip + baseFee)`
-     * of the *signed* operation. Capping our own fee at the operation's own
-     * `maxFeePerGas` makes the reimbursement an upper bound on the spend rather than an
-     * unrelated number. Safe because `judgeSubmissionReadiness` already refused anything
-     * signed below the current base fee, so this cap is never under it.
-     */
-    const relayerPriority =
-        REVOCATION_RELAYER_PRIORITY_FEE_WEI < submission.gas.maxFeePerGas
-            ? REVOCATION_RELAYER_PRIORITY_FEE_WEI
-            : submission.gas.maxFeePerGas;
-    // The call is re-stated rather than spread from `simulation.request`: that object
-    // carries viem's own fee shape (a legacy `gasPrice` and a `type` discriminant), which
-    // cannot be merged with an explicit 1559 pair. The simulation above is still the gate
-    // — its job is to surface `AA24`/`AA25` before anything is broadcast — and the
-    // arguments below are the same ones it was given.
-    const hash = await relayerClient.writeContract({
-        address: entryPoint,
-        abi: EntryPointAbi,
-        functionName: "handleOps",
-        args: [[submission.packed], relayer.address],
-        account: relayer,
-        chain: giwaSepolia,
-        maxFeePerGas: submission.gas.maxFeePerGas,
-        maxPriorityFeePerGas: relayerPriority,
-    });
-    const receipt = await publicClient.waitForTransactionReceipt({
-        hash,
-        confirmations: 1,
-        timeout: RECEIPT_TIMEOUT_MS,
-    });
-    if (receipt.status !== "success") throw new Error("handleOps transaction reverted");
-
-    // A successful receipt is NOT proof the revocation happened. `EntryPoint.sol` catches
-    // an inner-call revert, emits `UserOperationRevertReason`, and lets the transaction
-    // succeed. `UserOperationEvent.success` is the only field that answers the question.
-    const events = parseEventLogs({
-        abi: EntryPointAbi,
-        logs: receipt.logs,
-        eventName: "UserOperationEvent",
-    });
-    const event = events[0];
-    if (!event) throw new Error("no UserOperationEvent — the operation never executed");
-    if (!(event.args as {success: boolean}).success) {
-        throw new Error("UserOperationEvent.success is false — disableDelegation reverted inside");
-    }
-
-    return {
-        success: true,
-        transaction: hash,
-        delegationHash: submission.delegationHash,
-        network: GIWA_SEPOLIA_CAIP2,
-    };
-}
 
 /**
  * Pinned mode keeps the loopback console allowlist; sponsored mode must admit the public
  * Studio origin, so it uses the bootstrap parser — which is exactly why its CORS list is
  * *not* access control there (a non-browser client sends no Origin at all). In sponsored
- * mode the budget, the rate limiter, the signature check and the ceilings are the entire
+ * mode the budgets, the rate limiter, the account checks and the ceilings are the entire
  * defense; the origin list only keeps a stray page from queueing work.
  */
 const CORS_POLICY = {
@@ -809,27 +516,26 @@ app.options("/revoke", (c) => {
 
 /**
  * Operator-facing. The sponsored deployment must keep this off the tunnel ingress — it
- * names the sponsor, its remaining budget and the limiter load, a targeting oracle for
- * anyone deciding whether a griefing run is worth starting. The tunnel exposes
- * `POST /revoke` and nothing else.
+ * names the sponsor, what both wallets have left to spend today and the limiter load, a
+ * targeting oracle for anyone deciding whether a griefing run is worth starting. The tunnel
+ * exposes `POST /revoke` and nothing else.
  */
 app.get("/health", async (c) => {
     const relayerBalance = await publicClient
         .getBalance({address: relayer.address})
         .catch(() => undefined);
-    if (SPONSORED) {
-        limiter!.sweep(Date.now());
+    if (sponsored) {
+        sponsored.limiter.sweep(Date.now());
         return c.json({
             ok: relayerBalance !== undefined && relayerBalance > 0n,
             network: GIWA_SEPOLIA_CAIP2,
             mode: "sponsored",
             entryPoint,
             submitter: relayer.address,
-            sponsor: sponsorConfig!.account.address,
+            sponsor: sponsored.sponsor,
             relayerFunded: relayerBalance === undefined ? null : relayerBalance > 0n,
-            budgetRemainingWei: String(budget!.remaining(Date.now())),
-            spentTodayWei: String(budget!.spentToday(Date.now())),
-            rateLimiterKeys: limiter!.size,
+            ...sponsored.spend(),
+            rateLimiterKeys: sponsored.limiter.size,
         });
     }
     const deposit = await publicClient
@@ -855,19 +561,13 @@ app.get("/health", async (c) => {
 });
 
 app.post("/revoke", async (c) => {
-    if (SPONSORED) {
-        // Rate limit before any chain read, so an unauthenticated flood costs us nothing.
-        // Cloudflare sets `CF-Connecting-IP`; the tunnel is the only public path, so a
-        // request arriving without it came over loopback. IPv6 is keyed by its /64, the
-        // block a client owns outright, so hopping addresses inside it buys nothing.
-        const requester = c.req.header("cf-connecting-ip");
-        const bucket = requester === undefined ? "loopback" : ipBucket(requester);
-        const now = Date.now();
-        limiter!.sweep(now);
-        if (!limiter!.tryConsume(`ip:${bucket}`, now)) {
-            return refuse(c, "rate_limited", 429);
-        }
-    }
+    // Rate limit before any chain read, so an unauthenticated flood costs us nothing.
+    // Cloudflare sets `CF-Connecting-IP`; the tunnel is the only public path, so a
+    // request arriving without it came over loopback. IPv6 is keyed by its /64, the
+    // block a client owns outright, so hopping addresses inside it buys nothing.
+    const requester = c.req.header("cf-connecting-ip");
+    const caller = `ip:${requester === undefined ? "loopback" : ipBucket(requester)}`;
+    if (sponsored && !sponsored.admit(caller)) return refuse(c, "rate_limited", 429);
 
     let submission: ValidatedRevocationSubmission;
     try {
@@ -894,6 +594,7 @@ app.post("/revoke", async (c) => {
     } catch (error) {
         console.error(`[revoke] failed — ${redactForLog(error)}`);
         if (error instanceof SubmissionRefused) {
+            if (error.reason === "sender_busy") sponsored?.excuse(caller);
             const response: RevokeResponse = {
                 success: false,
                 network: GIWA_SEPOLIA_CAIP2,
