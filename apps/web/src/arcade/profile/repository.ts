@@ -3,7 +3,8 @@ import type {D1Database} from "@cloudflare/workers-types";
 type Identity = {owner: string; origin: string; expires_at: number};
 export type Challenge = Identity & {message: string};
 export interface ProfileRepository {
-    rateLimit(bucket: string, until: number, limit: number): Promise<boolean>;
+    /** Takes `cost` (one when absent) from the bucket, or nothing at all when that would pass `limit`. */
+    rateLimit(bucket: string, until: number, limit: number, cost?: number): Promise<boolean>;
     challenge(hash: string, value: Challenge): Promise<void>;
     consumeChallenge(hash: string, origin: string, now: number): Promise<Challenge | null>;
     session(hash: string, value: Identity): Promise<void>;
@@ -14,8 +15,8 @@ export interface ProfileRepository {
 /** SQL conditions, not process memory, serialize challenge consumption and session access. */
 export function profileRepository(db: Pick<D1Database, "prepare" | "batch">): ProfileRepository {
     return {
-        async rateLimit(bucket, until, limit) {
-            const row = await db.prepare("INSERT INTO arcade_auth_limits (bucket, count, expires_at) VALUES (?, 1, ?) ON CONFLICT(bucket) DO UPDATE SET count = count + 1 WHERE count < ? RETURNING count").bind(bucket, until, limit).first();
+        async rateLimit(bucket, until, limit, cost = 1) {
+            const row = await db.prepare("INSERT INTO arcade_auth_limits (bucket, count, expires_at) SELECT ?1, ?4, ?2 WHERE ?4 <= ?3 ON CONFLICT(bucket) DO UPDATE SET count = count + ?4 WHERE count + ?4 <= ?3 RETURNING count").bind(bucket, until, limit, cost).first();
             return !!row;
         },
         async challenge(hash, v) {await db.prepare("INSERT INTO arcade_login_challenges (token_hash, owner, origin, message, expires_at) VALUES (?, ?, ?, ?, ?)").bind(hash, v.owner, v.origin, v.message, v.expires_at).run();},

@@ -12,6 +12,7 @@ import {publicReader} from "./public-web";
 import {evidence} from "./evidence";
 import {research} from "./research";
 import {write} from "./ai";
+import {aiBudget} from "../agent-api";
 
 export type Execution = {deps: MarketplaceApiDependencies; actor: string; owner?: string; at: number};
 
@@ -52,13 +53,14 @@ export async function execute(plan: Plan, ctx: Execution, previous: Snapshot[] =
         ];
         return {result, snapshots};
     }
+    const writer = {ai: deps.ai, budget: aiBudget(deps.repo, ctx.actor, at)};
     if (isAI(plan.tool)) {
-        const first = await write(ctx, plan, outputs);
+        const first = await write(writer, plan, outputs);
         result.outputs = [first.output];
         result.ai = first.ai;
     }
     for (const [i, step] of plan.steps.entries()) {
-        const next = await write(ctx, plan, i === 0 ? result.outputs : result.outputs.slice(-1), step);
+        const next = await write(writer, plan, i === 0 ? result.outputs : result.outputs.slice(-1), step);
         result.outputs.push(next.output);
         result.ai = true;
     }

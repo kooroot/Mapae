@@ -11,7 +11,7 @@ import {onchain} from "./chain";
 import {execute, type Execution} from "./execute";
 import {planSchema, type Plan} from "./model";
 import {csv, delimited, parseTable} from "./tables";
-import {aiLimit} from "../agent-api";
+import {aiBudget} from "../agent-api";
 
 const at = Date.parse("2026-12-14T04:00:00Z"),
     owner = toHex(11, {size: 20}),
@@ -181,12 +181,56 @@ test("five writing modes and chat share the per-minute limit and the 180 daily c
         prompts.add(s.calls.at(-1)?.messages[0]?.content);
     }
     expect(prompts.size).toBe(5);
-    expect(await aiLimit(s.db.repo, "actor", at)).toBeNull();
+    expect(await aiBudget(s.db.repo, "actor", at)(1)).toBeNull();
     await expect(execute(plan("blog", ["A"]), s.ctx)).rejects.toThrow("rate_limited");
     const day = Math.floor(at / 86400000);
     s.db.sqlite.query("UPDATE arcade_auth_limits SET count=180 WHERE bucket=?").run("market-ai-day:" + day);
     await expect(execute(plan("blog", ["A"]), {...s.ctx, actor: "other"})).rejects.toThrow("rate_limited");
     expect(s.calls.length).toBe(5);
+});
+test("a translation of many segments with follow-ups finishes as one run of the minute, in order", async () => {
+    using s = setup();
+    const {repo} = s.ctx.deps;
+    let draws = 0;
+    s.ctx.deps.repo = {
+        ...repo,
+        rateLimit: (...args) => {
+            draws++;
+            return repo.rateLimit(...args);
+        },
+    };
+    // The first segment answers last: the document must still come back in source order.
+    const sizes: number[] = [];
+    s.ctx.deps.ai = {
+        run: async (_name, opts) => {
+            const {messages} = JSON.parse(JSON.stringify(opts)) as {messages: {content: string}[]};
+            const turn = sizes.push(messages[1]!.content.length);
+            await Bun.sleep(turn % 5 === 1 ? 5 : 0);
+            return {response: messages[1]!.content};
+        },
+    };
+    const source = Array.from({length: 2000}, (_, i) => "문장" + String(i).padStart(5, "0")).join(" ").slice(0, 15_990);
+    const {result} = await execute({...plan("translation", [source]), steps: ["translate", "translate"]}, s.ctx);
+    expect(result.outputs).toHaveLength(3);
+    expect(result.outputs[0]!.text.replace(/\s/g, "")).toBe(source.replace(/\s/g, ""));
+    expect(sizes.length).toBeGreaterThan(12);
+    // D1 allows 50 queries per invocation: the budget is drawn per stage, not per call.
+    expect(draws).toBeLessThanOrEqual(7);
+    const day = Math.floor(at / 86400000);
+    const count = (bucket: string) => s.db.sqlite.query("SELECT count FROM arcade_auth_limits WHERE bucket=?").get(bucket);
+    expect(count("market-ai-day:" + day)).toEqual({count: sizes.length});
+    for (let i = 0; i < 5; i++) await execute(plan("blog", ["A"]), s.ctx);
+    await expect(execute(plan("blog", ["A"]), s.ctx)).rejects.toThrow("rate_limited");
+});
+test("a stage that does not fit in what is left of the day calls no model and spends nothing", async () => {
+    using s = setup();
+    const day = "market-ai-day:" + Math.floor(at / 86400000);
+    s.db.sqlite.query("INSERT INTO arcade_auth_limits(bucket,count,expires_at) VALUES(?,178,?)").run(day, at + 86400000);
+    await expect(execute(plan("translation", ["말 ".repeat(7900)]), s.ctx)).rejects.toThrow("rate_limited");
+    expect(s.calls).toHaveLength(0);
+    expect(s.db.sqlite.query("SELECT count FROM arcade_auth_limits WHERE bucket=?").get(day)).toEqual({count: 178});
+    await execute(plan("blog", ["A"]), {...s.ctx, actor: "other"});
+    expect(s.calls).toHaveLength(1);
 });
 test("sensitive input, unrecognized operations and wrong types never enter a saved plan", () => {
     for (const p of [

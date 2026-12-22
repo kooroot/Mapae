@@ -929,4 +929,24 @@ describe("public agent and checkout boundaries", () => {
         expect((await run(200)).status).toBe(200);
         expect(runs).toBe(181);
     });
+
+    test("one IP stops at a third of the day's AI budget and leaves the rest to others", async () => {
+        const {fetcher} = network();
+        const day = Math.floor(now / 86_400_000) * 86_400_000;
+        let runs = 0;
+        const d = deps(repo(), fetcher, {ai: {run: async () => {runs++; return {response: {action: "help"}};}}});
+        const run = (ip: string) => marketplaceApi(request("/agent", "POST", ask, {"CF-Connecting-IP": ip}), d);
+        for (let minute = 0; minute < 30; minute++) {
+            d.now = day + minute * 60_000;
+            for (let i = 0; i < 6; i++) await run("203.0.113.7");
+        }
+        expect(runs).toBe(60);
+        const blocked = await run("203.0.113.7");
+        expect([blocked.status, await code(blocked)]).toEqual([429, "rate_limited"]);
+        d.now = day + 30 * 60_000;
+        // Its own day is over, not everybody's: it is told to come back tomorrow, and others are served.
+        expect(Number((await run("203.0.113.7")).headers.get("retry-after"))).toBeGreaterThan(60);
+        expect((await run("198.51.100.9")).status).toBe(200);
+        expect(runs).toBe(61);
+    });
 });

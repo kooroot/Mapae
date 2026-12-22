@@ -1,7 +1,6 @@
-import {aiLimit, MARKET_MODEL} from "../agent-api";
+import {MARKET_MODEL, type AiBudget, type MarketAI} from "../agent-api";
 import {sensitiveInput} from "../agent";
 import {object} from "../../lib/siwe-session";
-import type {Execution} from "./execute";
 import {catalog, isAI, label, languages, limit, stepTitle, type FollowUp, type Tool} from "./catalog";
 import {ToolError, type Plan, type Output} from "./model";
 import {delimited, parseTable} from "./tables";
@@ -61,8 +60,9 @@ function splitText(text: string, max: number) {
     }
     return parts;
 }
-async function generate(ctx: Execution, plan: Plan, task: Operation, source: string) {
-    const {ai, repo} = ctx.deps;
+/** The model and the one budget a whole run draws on. */
+type Writer = {ai?: MarketAI; budget: AiBudget};
+async function generate({ai, budget}: Writer, plan: Plan, task: Operation, source: string) {
     if (!ai) throw new ToolError("ai_offline");
     if (!source.trim()) throw new ToolError("empty");
     const translation = task === "translation" || task === "translate";
@@ -80,9 +80,8 @@ async function generate(ctx: Execution, plan: Plan, task: Operation, source: str
         .join("\n");
     // One invocation per segment. Never return a partial translation as a complete document.
     const parts = translation ? splitText(source, 3600) : [source];
-    const answers: string[] = [];
-    for (const part of parts) {
-        if (await aiLimit(repo, ctx.actor, ctx.at)) throw new ToolError("rate_limited");
+    if (await budget(parts.length)) throw new ToolError("rate_limited");
+    const answer = async (part: string) => {
         let output: unknown;
         try {
             output = await ai.run(MARKET_MODEL, {
@@ -104,9 +103,10 @@ async function generate(ctx: Execution, plan: Plan, task: Operation, source: str
             throw new ToolError("truncated");
         if (typeof output.response !== "string" || !output.response.trim() || output.response.length > 24_000)
             throw new ToolError("ai_offline");
-        answers.push(output.response.trim());
-    }
-    return answers.join("\n");
+        return output.response.trim();
+    };
+    // Segments are independent, and the page waits two minutes for the whole run.
+    return (await Promise.all(parts.map(answer))).join("\n");
 }
 
 export function textFor(outputs: Output[], redact = false) {
@@ -129,7 +129,7 @@ export function textFor(outputs: Output[], redact = false) {
         .join("\n\n");
 }
 export async function write(
-    ctx: Execution,
+    writer: Writer,
     plan: Plan,
     inputs: Output[],
     followUp?: FollowUp,
@@ -146,10 +146,10 @@ export async function write(
             : plan.inputs[0]!;
     if (tool === "table") {
         const parsed = delimited(source);
-        const table = parsed ?? parseTable(await generate(ctx, plan, "table", source));
+        const table = parsed ?? parseTable(await generate(writer, plan, "table", source));
         return {ai: !parsed, output: {title, text: table.length - 1 + (plan.locale === "ko" ? "개 행" : " rows"), table}};
     }
-    const text = await generate(ctx, plan, tool as Operation, source);
+    const text = await generate(writer, plan, tool as Operation, source);
     const links =
         plan.tool === "evidence"
             ? inputs.flatMap((x) => x.links ?? [])

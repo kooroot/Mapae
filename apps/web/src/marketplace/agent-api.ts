@@ -57,7 +57,7 @@ export async function agentResponse(data: unknown, repo: ProfileRepository, ai: 
     const input = parseAgentRequest(data);
     if (!input) return error("invalid_request", 400);
     if (!ai) return error("agent_offline", 503);
-    const limit = await aiLimit(repo,ipHash,now);
+    const limit = await aiBudget(repo, ipHash, now)(1);
     if(limit) return limited(limit,now);
     try {
         const result = await ai.run(MARKET_MODEL, modelInput(input));
@@ -70,11 +70,27 @@ export async function agentResponse(data: unknown, repo: ProfileRepository, ai: 
     } catch {return error("agent_offline", 503);}
 }
 
-/** All market chats, scheduled work and tools draw from the same model budget. */
-export async function aiLimit(repo: ProfileRepository, ipHash:string, now:number) {
+const RUNS_PER_MINUTE = 6;
+const CALLS_PER_DAY = 180;
+/** A third of the day for each actor: one address, or one wallet's scheduled agents or scheduled purchases.
+ * It has to hold the longest tool run, four stages of at most six segments. */
+const CALLS_PER_ACTOR_DAY = 60;
+
+/** Reserves model calls before they are made. Resolves to when to come back, or null when they are granted. */
+export type AiBudget = (calls: number) => Promise<number | null>;
+
+/** All market chats, scheduled work and tools draw from the same model budget. One budget covers one
+ * run: the minute counts runs, since a long translation is many calls, and the day counts calls.
+ * `actor` is whoever the run is for: a hashed address, or a hashed wallet for scheduled work. */
+export function aiBudget(repo: ProfileRepository, actor: string, now: number): AiBudget {
     const minute = Math.floor(now / 60_000), day = Math.floor(now / 86_400_000);
     const endMinute = (minute + 1) * 60_000, endDay = (day + 1) * 86_400_000;
-    if (!await repo.rateLimit(`market-ai-ip:${ipHash}:${minute}`, endMinute, 6)) return endMinute;
-    if (!await repo.rateLimit(`market-ai-day:${day}`, endDay, 180)) return endDay;
-    return null;
+    let admitted = false;
+    return async (calls) => {
+        admitted ||= await repo.rateLimit(`market-ai-ip:${actor}:${minute}`, endMinute, RUNS_PER_MINUTE);
+        if (!admitted) return endMinute;
+        if (!await repo.rateLimit(`market-ai-actor:${actor}:${day}`, endDay, CALLS_PER_ACTOR_DAY, calls)) return endDay;
+        if (!await repo.rateLimit(`market-ai-day:${day}`, endDay, CALLS_PER_DAY, calls)) return endDay;
+        return null;
+    };
 }
