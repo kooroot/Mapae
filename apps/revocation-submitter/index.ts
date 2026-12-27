@@ -20,7 +20,7 @@ import {
     giwaSepolia,
     ipBucket,
     isLoopbackHost,
-    parseNodeRpcUrl,
+    requireGiwaRpcUrl,
     redactForLog,
 } from "@mapae/shared";
 import {EntryPoint as EntryPointAbi} from "@metamask/delegation-abis";
@@ -128,9 +128,7 @@ async function readDeployment() {
 
 const HOST = readHost();
 const PORT = readPort();
-const RPC_URL = parseNodeRpcUrl(
-    process.env.GIWA_SEPOLIA_RPC_URL?.trim() || giwaSepolia.rpcUrls.default.http[0],
-);
+const RPC_URL = requireGiwaRpcUrl(process.env.GIWA_SEPOLIA_RPC_URL);
 const RECEIPT_TIMEOUT_MS = Number(readPositiveInteger("REVOCATION_RECEIPT_TIMEOUT_MS", 60_000n));
 /**
  * Bun closes a connection after `idleTimeout` seconds without bytes, and its default is 10 s.

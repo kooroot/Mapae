@@ -16,6 +16,11 @@ and both this app and the Worker import them. Before every POST, the collector r
 payload through the Worker's own parser, so a payload the Worker would refuse fails on
 this machine first.
 
+Both schedules require the same private GIWA Sepolia QuickNode URL in
+`GIWA_SEPOLIA_RPC_URL`. Set it on the job that runs the collector. A secret on the
+Cloudflare monitor cannot configure this process. Keep the token in the service
+environment. The transport sends it in the `x-token` header and refuses redirects.
+
 ## Hourly items
 
 | Item | Fails when |
@@ -53,10 +58,8 @@ independent customers or prove attribution. See `scripts/ops/README.txt`.
 The indexer starts at the block of the Framework's first deployment transaction
 (`deployments/giwa-sepolia.framework-chain-journal.json`) and reads up to the `finalized`
 head. It reads at most `METRICS_LOG_SPAN` blocks per `eth_getLogs` call. The default is
-10,000, the public endpoint's limit, and a provider endpoint may allow fewer. The first
-run covers every block since that deployment, about 1,000 calls per event at the default
-span, plus a receipt and a block for every event found, and takes well over an hour on
-the public endpoint. An interrupted first run resumes at its cursor. Its cursor and decoded events
+10,000. Set a lower limit for a plan that requires it. The first run covers every block
+since that deployment, plus a receipt and a block for every event found. An interrupted first run resumes at its cursor. Its cursor and decoded events
 are stored in `METRICS_DB_PATH`, keyed by `(txHash, logIndex)`. A repeated or interrupted
 run never counts an event twice. Use separate files for the seller, facilitator and
 collector. Create the private parent directory of `METRICS_DB_PATH` before the first

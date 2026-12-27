@@ -188,7 +188,7 @@ function outcome(proof: Settlement, row: Row, response: Delivery | null | undefi
     );
 }
 
-export async function reviewOrders(ctx: Execution, ko: boolean, client: ChainReader = marketReader(ctx.deps.rpcUrl)): Promise<Sample> {
+export async function reviewOrders(ctx: Execution, ko: boolean, reader?: ChainReader): Promise<Sample> {
     const {
         owner,
         at,
@@ -218,6 +218,7 @@ export async function reviewOrders(ctx: Execution, ko: boolean, client: ChainRea
     }
     const key = await vault(taskKey);
     const rows = results.slice(0, PAGE);
+    const client = reader ?? marketReader(ctx.deps.rpcUrl);
     const safe = rows.some((r) => r.state === "paid" && r.tx) ? await safeHeight(client) : null;
     const table = [
         ko

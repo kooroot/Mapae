@@ -227,7 +227,7 @@ const COPY: Record<
         lastBlocks: (blocks) => `Last ${blocks} blocks`,
         settlementsInWindow: "Settlements found in this window",
         readWindow: "Read window",
-        readWindowDetail: "Read within the public GIWA RPC's log range.",
+        readWindowDetail: "Checked the selected GIWA block range.",
         onchainActivity: "On-chain activity",
         emptyWindowTitle: "No settlements in this window.",
         emptyWindowNote: (fromBlock) =>
@@ -325,7 +325,7 @@ const COPY: Record<
         lastBlocks: (blocks) => `최근 ${blocks} 블록`,
         settlementsInWindow: "조회 구간에서 확인된 정산",
         readWindow: "조회 범위",
-        readWindowDetail: "GIWA 공개 RPC의 로그 범위 안에서 읽었습니다.",
+        readWindowDetail: "선택한 구간의 GIWA 블록을 확인했습니다.",
         onchainActivity: "온체인 활동",
         emptyWindowTitle: "이 조회 구간에는 정산이 없습니다.",
         emptyWindowNote: (fromBlock) =>

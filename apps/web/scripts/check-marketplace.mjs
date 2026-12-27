@@ -426,13 +426,15 @@ export async function checkMarketplace(marketplace, faucet) {
                     if (req.method() === "OPTIONS") return route.fulfill({status: 204, headers: {
                         "Access-Control-Allow-Origin": market, "Access-Control-Allow-Methods": "POST", "Access-Control-Allow-Headers": "content-type",
                     }});
-                    if (req.method() === "POST" && url.origin === "https://sepolia-rpc.giwa.io") {
-                        const {id, method} = req.postDataJSON();
-                        if (method === "eth_call") return route.fulfill({
-                            json: {id, jsonrpc: "2.0", result: "0x" + balance.toString(16).padStart(64, "0")}, headers: {"Access-Control-Allow-Origin": market},
-                        });
-                        errors.push(method);
-                    }
+                    return route.abort();
+                }
+                if (req.method() === "POST" && path === "/api/giwa") {
+                    const {id, method} = req.postDataJSON();
+                    if (method === "eth_call") return route.fulfill({
+                        json: {id, jsonrpc: "2.0", result: "0x" + balance.toString(16).padStart(64, "0")},
+                    });
+                    if (method === "eth_getBalance") return route.fulfill({json: {id, jsonrpc: "2.0", result: "0x0"}});
+                    errors.push(method);
                     return route.abort();
                 }
                 if (path === "/api/arcade/engagement") {

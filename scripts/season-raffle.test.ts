@@ -81,10 +81,10 @@ describe('verifyPrizeClaim',()=>{
 describe('parseRaffleOptions',()=>{
     const collection='0x5555555555555555555555555555555555555555' as Address,signature=`0x${'ab'.repeat(65)}` as Hex;
     test('check defaults to the live hall and public RPC; verify needs every claim field; junk is refused',()=>{
-        expect(parseRaffleOptions(['--season','1'])).toEqual({command:'check',season:1,hallUrl:'https://mapae.io/api/arcade/ranking/hall/s1',rpc:expect.stringMatching(/^https:\/\//)});
-        expect(parseRaffleOptions(['--season','2','--hall-url','https://staging.example/hall/s2','--rpc','https://rpc.example'])).toEqual({command:'check',season:2,hallUrl:'https://staging.example/hall/s2',rpc:'https://rpc.example'});
+        expect(parseRaffleOptions(['--season','1'])).toEqual({command:'check',season:1,hallUrl:'https://mapae.io/api/arcade/ranking/hall/s1'});
+        expect(parseRaffleOptions(['--season','2','--hall-url','https://staging.example/hall/s2'])).toEqual({command:'check',season:2,hallUrl:'https://staging.example/hall/s2'});
         expect(parseRaffleOptions(['verify','--collection',collection,'--token','407','--handle','mapae_fan','--signature',signature]))
-            .toEqual({command:'verify',claim:{season:1,tokenId:'407',handle:'mapae_fan',signature},collection,rpc:expect.stringMatching(/^https:\/\//)});
+            .toEqual({command:'verify',claim:{season:1,tokenId:'407',handle:'mapae_fan',signature},collection});
         for(const argv of [['--season','0'],['--season','x'],['--hall-url','http://mapae.io/hall/s1'],['--rpc','http://rpc'],['--token','407'],['draw'],['verify'],
             ['verify','--collection','0x12','--token','407','--handle','a','--signature',signature],['verify','--collection',collection,'--token','0','--handle','a','--signature',signature],
             ['verify','--collection',collection,'--token','407','--handle','@mapae_fan','--signature',signature],['verify','--collection',collection,'--token','407','--handle','a','--signature','0xab'],

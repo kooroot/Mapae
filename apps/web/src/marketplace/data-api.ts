@@ -11,7 +11,7 @@ import {
     type Address,
     type PublicClient,
 } from "viem";
-import {deployment, publicClient} from "../lib/chain-client";
+import {deployment} from "../lib/chain-client";
 import {body, error, json} from "../lib/siwe-session";
 import {flowAnalysis} from "./flow-analysis";
 import {marketReader} from "./service";
@@ -29,7 +29,7 @@ export async function tokenLogs(client: PublicClient, address: Address, fromBloc
 }
 
 /** Bound every read to one known chain, asset and recent window, with no user-selected RPC or contract call. */
-export async function marketData(input: DataRequest, client: PublicClient = publicClient, minOut?: bigint) {
+export async function marketData(input: DataRequest, client: PublicClient, minOut?: bigint) {
     if ((await client.getChainId()) !== giwaSepolia.id) throw new Error("wrong_chain");
     const block = await client.getBlock({blockTag: "latest"});
     if (block.number === null || block.gasLimit <= 0n || block.gasUsed > block.gasLimit) throw new Error("invalid_block");

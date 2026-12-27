@@ -3,7 +3,7 @@
  * errors and never echoed: an error message here ends up in launchd's stderr log.
  */
 import {resolve} from "node:path";
-import {giwaSepolia, isLoopbackHost, parseNodeRpcUrl} from "@mapae/shared/chain";
+import {isLoopbackHost, requireGiwaRpcUrl} from "@mapae/shared/chain";
 import {INGEST_TOKEN_PATTERN} from "@mapae/shared/ops-ingest";
 import {getAddress, isAddress, type Address} from "viem";
 
@@ -23,7 +23,7 @@ export interface Config {
     metricsDb: string;
     cohortFile?: string;
     snapshotDir?: string;
-    /** Private when `GIWA_SEPOLIA_RPC_URL` is set — then a credential, path key and all. */
+    /** Required for both schedules. Treat the entire URL as a credential. */
     rpcUrl: string;
     /** Most blocks one `eth_getLogs` call may cover on `rpcUrl`. */
     logSpan: bigint;
@@ -100,9 +100,8 @@ export function parseConfig(env: Env): Config {
         metricsDb,
         cohortFile: value(env, "METRICS_COHORT_FILE"),
         snapshotDir: value(env, "METRICS_SNAPSHOT_DIR"),
-        rpcUrl: parseNodeRpcUrl(value(env, "GIWA_SEPOLIA_RPC_URL") ?? giwaSepolia.rpcUrls.default.http[0]),
-        // The public endpoint's limit, measured 2026-11-15: 10,001 blocks pass and 10,002 are
-        // refused ("block range greater than 10000 max"). A provider plan can be tighter.
+        rpcUrl: requireGiwaRpcUrl(env.GIWA_SEPOLIA_RPC_URL),
+        // Keep the range within the limit of the selected QuickNode plan.
         logSpan: positive(env, "METRICS_LOG_SPAN", 10_000n),
         signer,
         sponsor,

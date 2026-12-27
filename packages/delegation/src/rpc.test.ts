@@ -3,6 +3,26 @@ import {giwaSepolia} from "@mapae/shared";
 import {createPublicClient} from "viem";
 import {defaultPaceMs, isRateLimitError, throttledHttp, type ThrottledHttpOptions} from "./rpc.js";
 
+test("QuickNode tokens stay out of request URLs and viem errors, including a redirect", async () => {
+    const origin = "https://test.giwa-sepolia.quiknode.pro/";
+    const sent: Request[] = [];
+    const transport = throttledHttp(origin + "only-in-header/", {maxAttempts: 1}, {
+        retryCount: 0,
+        fetchFn: async (url, init) => {
+            sent.push(new Request(url, init));
+            return Response.redirect("https://other.example/", 307);
+        },
+    });
+    const client = createPublicClient({chain: giwaSepolia, transport});
+    const reason = await client.getChainId().catch((failure: unknown) => String(failure));
+    expect(typeof reason).toBe("string");
+    expect(String(reason)).not.toContain("only-in-header");
+    expect(sent).toHaveLength(1);
+    expect(sent[0]?.url).toBe(origin);
+    expect(sent[0]?.redirect).toBe("manual");
+    expect(sent[0]?.headers.get("x-token")).toBe("only-in-header");
+});
+
 /**
  * This predicate decides whether a failure is retried or surfaced. A false positive
  * is not harmless: it sends a real error through the whole backoff ladder — roughly

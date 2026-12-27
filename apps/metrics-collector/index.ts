@@ -96,15 +96,13 @@ async function main(mode: string | undefined): Promise<void> {
     const config = parseConfig(process.env);
     const send = (payload: Parameters<typeof postIngest>[3]) => postIngest(fetch as Fetch, config.ingestUrl, config.ingestToken, payload);
 
+    const client = createPublicClient({chain: giwaSepolia, transport: throttledHttp(config.rpcUrl)});
     if (mode === "hourly") {
-        // Balances come from the public endpoint: an hourly read needs no private quota.
-        const client = createPublicClient({chain: giwaSepolia, transport: throttledHttp(giwaSepolia.rpcUrls.default.http[0])});
         await send({kind: "hourly", items: await hourlyItems(config, Date.now(), address => client.getBalance({address}))});
         return;
     }
 
     const deployment = loadDeployment();
-    const client = createPublicClient({chain: giwaSepolia, transport: throttledHttp(config.rpcUrl)});
     const source = viemChainSource(client, {delegationManager: deployment.delegationManager, simpleFactory: deployment.simpleFactory});
     const db = openMetricsDb(config.metricsDb);
     let snapshot: DailySnapshot;

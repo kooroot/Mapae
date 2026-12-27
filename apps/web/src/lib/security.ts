@@ -50,7 +50,7 @@ export function createSsrNonce(): string | undefined {
  *
  * `connect-src` is what the page fetches, not what it links to. The explorer is
  * reached only through `<a href>`, which CSP does not police, so it is not here; the
- * RPC host is what viem reads, and the facilitator host carries both `/bootstrap` and
+ * Worker serves chain reads on this origin, and the facilitator host carries both `/bootstrap` and
  * `/revoke` — CSP polices origins, not paths, so the one entry is a precondition of
  * onboarding and of the kill switch alike.
  *
@@ -93,7 +93,6 @@ export function createContentSecurityPolicy(nonce: string, {turnstile = false}: 
         "img-src 'self' data:",
         [
             "connect-src 'self'",
-            "https://sepolia-rpc.giwa.io",
             "https://facilitator.mapae.io",
             "https://fortuna-staging.dourolabs.app",
         ].join(" "),

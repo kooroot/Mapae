@@ -1,5 +1,5 @@
-import {BaseError, ContractFunctionRevertedError, createPublicClient, http, isAddress, type Address, type Hex} from "viem";
-import {giwaSepolia, parseNodeRpcUrl} from "@mapae/shared";
+import {BaseError, ContractFunctionRevertedError, createPublicClient, isAddress, type Address, type Hex} from "viem";
+import {giwaSepolia, giwaServiceHttp} from "@mapae/shared";
 import {guardianAbi} from "@mapae/arcade/guardian-abi";
 import {GUARDIAN_MAX_SUPPLY, guardianName, guardianTraits, guardianTokenId} from "@mapae/arcade/guardians";
 import {BACKDROP_COLORS, SEAL_COLORS} from "@mapae/arcade/guardian-art";
@@ -13,7 +13,7 @@ type ArtDependencies = {
     /** Every miss is an RPC read on the endpoint the payment services share, and most of the 10,000 ids are not minted. */
     misses: MissBudget;
     collection?: string;
-    /** The operator's dedicated GIWA RPC (Worker secret `GIWA_SEPOLIA_RPC_URL`); unset only in local dev. */
+    /** A cache miss requires the Worker secret GIWA_SEPOLIA_RPC_URL. */
     rpcUrl?: string;
     assets: {fetch(request: Request): Promise<Response>};
     /** The edge cache; absent where the runtime has none. */
@@ -33,14 +33,9 @@ const unavailable = (cause?: unknown) => error(503, {"Retry-After": retryAfter(c
 /** What a browser keeps of a stored answer. A hit cannot tell its own life, but its kind can: a 404, revealed art with its tag, or the pending picture. */
 const clientCache = (hit: Response) => hit.status === 404 ? MISSING_CACHE : hit.headers.has("ETag") ? CLIENT_CACHE : PENDING_CACHE;
 
-/** The dedicated endpoint when configured, else the public one (the same rule as the sponsor's `RPC_URL`). Cloudflare egress is often refused by the public endpoint. */
-export function guardianArtRpcUrl(rpcUrl?: string): string {
-    return parseNodeRpcUrl(rpcUrl?.trim() || giwaSepolia.rpcUrls.default.http[0]);
-}
-
 /** One `birth` read per uncached image, so pacing has nothing to do. viem retries 403/408/429/5xx and rate-limit codes once: a throttled endpoint is not asked three times over. */
 export function birthReader(collection: Address, rpcUrl?: string): (id: bigint) => Promise<Birth> {
-    const client = createPublicClient({chain: giwaSepolia, transport: http(guardianArtRpcUrl(rpcUrl), {retryCount: 1, retryDelay: 200, timeout: 4000})});
+    const client = createPublicClient({chain: giwaSepolia, transport: giwaServiceHttp(rpcUrl, {retryCount: 1, retryDelay: 200, timeout: 4000})});
     return async tokenId => {
         const [seed, , revealed] = await client.readContract({address: collection, abi: guardianAbi, functionName: "birth", args: [tokenId]});
         return {seed, revealed};

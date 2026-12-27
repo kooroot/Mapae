@@ -177,10 +177,11 @@ describe("dapReport", () => {
             urls.push(url);
             return new Response(JSON.stringify({result: txs}));
         }) as unknown as typeof fetch;
-        expect(await liveChainClient(fetcher).firstFunding(owner)).toEqual({firstFunder: "0x3333333333333333333333333333333333333333", firstTxAt: 100});
+        const client = liveChainClient(fetcher, "http://127.0.0.1:8545");
+        expect(await client.firstFunding(owner)).toEqual({firstFunder: "0x3333333333333333333333333333333333333333", firstTxAt: 100});
         expect(urls[0]).toContain(`address=${owner}`);
         txs.pop();
-        expect(await liveChainClient(fetcher).firstFunding(owner)).toBeNull();
+        expect(await client.firstFunding(owner)).toBeNull();
     });
 
     test("seller orders cross-check counts settlements with no order", async () => {

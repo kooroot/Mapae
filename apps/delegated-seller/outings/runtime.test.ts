@@ -9,7 +9,7 @@ import {TransactionReceiptNotFoundError, type Hex, type Log} from 'viem';
 
 const tx=`0x${'ab'.repeat(32)}` as Hex;
 const payer='0x1234567890123456789012345678901234567890' as const;
-const config=readOutingConfig({ARCADE_OUTINGS_ENABLED:'true',ARCADE_RECEIPT_TOKEN:'test-only-outing-bridge-token-123456789',ARCADE_AGENT_PRIVATE_KEY:`0x${'22'.repeat(32)}`})!;
+const config=readOutingConfig({GIWA_SEPOLIA_RPC_URL:'http://127.0.0.1:8545',ARCADE_OUTINGS_ENABLED:'true',ARCADE_RECEIPT_TOKEN:'test-only-outing-bridge-token-123456789',ARCADE_AGENT_PRIVATE_KEY:`0x${'22'.repeat(32)}`})!;
 const job={payer, context:'0x', agent:config.account.address} as Job;
 const pending:Pending={game:'stamp',seed:1,header:'same-recorded-header',transaction:null};
 const resource={ticket:{shop:{slug:'mapae-arcade'},item:{key:'stamp'},code:'ticket-123',transaction:tx},receipt:{transaction:tx,payer,method:'erc7710',network:GIWA_SEPOLIA_CAIP2,amount:'1',asset:MOCK_USDC.address,payTo:ARCADE_PAY_TO}};

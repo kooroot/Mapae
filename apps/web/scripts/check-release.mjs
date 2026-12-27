@@ -45,10 +45,10 @@ for (const signal of ["SIGTERM", "SIGINT"]) process.once(signal, () => {stopWork
 
 async function preview(config, state, site) {
     const args = ["dev", "--config", config, "--local", "--ip", "127.0.0.1", "--port", "0", "--inspector-port", "0", "--persist-to", state];
+    if (site) args.push("--var", "GIWA_SEPOLIA_RPC_URL:http://127.0.0.1:" + rpc.address().port);
     if (site === "marketplace") args.push("--host", "marketplace.mapae.io", "--upstream-protocol", "https",
         "--var", "MARKET_TASK_KEY:" + "01".repeat(32),
-        "--var", "CMC_PRO_API_KEY:local-briefing-fixture",
-        "--var", "GIWA_SEPOLIA_RPC_URL:http://127.0.0.1:" + rpc.address().port);
+        "--var", "CMC_PRO_API_KEY:local-briefing-fixture");
     const child = spawn(wrangler, args, {cwd: temp, env, detached: true, stdio: ["ignore", "pipe", "pipe"]});
     workers.add(child);
     let log = "";
@@ -87,6 +87,17 @@ try {
             }
         }
         const origin = await preview(config, state, site);
+        const rpcOrigin = site === "marketplace" ? "https://marketplace.mapae.io" : origin;
+        const post = (method, from = rpcOrigin) => fetch(origin + "/api/giwa", {
+            method: "POST", headers: {"Content-Type": "application/json", Origin: from},
+            body: JSON.stringify({jsonrpc: "2.0", id: 42, method, params: []}), redirect: "error",
+        });
+        const chain = await post("eth_chainId");
+        assert.equal(chain.status, 200, site + " GIWA gateway");
+        assert.deepEqual(await chain.json(), {jsonrpc: "2.0", id: 42, result: "0x164ce"});
+        assert.equal((await post("personal_sign")).status, 400);
+        assert.equal((await post("eth_chainId", "https://other.example")).status, 403);
+        console.log("LOCAL_GIWA_GATEWAY_OK", site);
         run(process.execPath, ["scripts/check-loading.mjs", origin, site]);
         if (site === "landing") {
             landing = origin;

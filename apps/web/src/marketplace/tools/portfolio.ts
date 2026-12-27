@@ -1,6 +1,5 @@
-import {explorerAddressUrl, explorerTxUrl, fromTokenAmount, giwaSepolia, MOCK_USDC, parseNodeRpcUrl, toTokenAmount} from "@mapae/shared";
-import {createPublicClient, erc20Abi, formatEther, formatUnits, getAddress, http, parseEther, type PublicClient} from "viem";
-import {rpcUrl} from "../../lib/config";
+import {explorerAddressUrl, explorerTxUrl, fromTokenAmount, giwaSepolia, giwaServiceHttp, MOCK_USDC, toTokenAmount} from "@mapae/shared";
+import {createPublicClient, erc20Abi, formatEther, formatUnits, getAddress, parseEther, type PublicClient} from "viem";
 import {marketData, tokenLogs} from "../data-api";
 import {flowAnalysis, presentTransfer, tokenTransfers} from "../flow-analysis";
 import {ToolError, type Plan, type Sample, type Snapshot} from "./model";
@@ -126,14 +125,13 @@ export async function walletAnalysis(plan: Plan, client: PublicClient): Promise<
 // Four windows, two directions each. The longest catch-up takes 16 log batches
 // instead of 128 HTTP calls. Keep this transport separate from settlement clients.
 const windows = 4;
-export function whaleReader(url = rpcUrl) {
+export function whaleReader(url: string | undefined) {
     return createPublicClient({
         chain: giwaSepolia,
-        transport: http(parseNodeRpcUrl(url), {
+        transport: giwaServiceHttp(url, {
             batch: {batchSize: windows * 2},
             retryCount: 1,
             timeout: 5000,
-            fetchOptions: {redirect: "manual"},
         }),
     });
 }

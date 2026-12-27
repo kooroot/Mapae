@@ -14,8 +14,7 @@ import {
 import {
     GIWA_SEPOLIA_CAIP2,
     buildErc7710SupportedPayload,
-    giwaSepolia,
-    parseNodeRpcUrl,
+    requireGiwaRpcUrl,
     redactForLog,
     toTokenAmount,
 } from "@mapae/shared";
@@ -87,12 +86,6 @@ function readHost(): string {
     return value;
 }
 
-function readRpcUrl(): string {
-    return parseNodeRpcUrl(
-        process.env.GIWA_SEPOLIA_RPC_URL?.trim() || giwaSepolia.rpcUrls.default.http[0],
-    );
-}
-
 // FACILITATOR_SIGNER_* is this wallet's only name across every service.
 function readRelayerKey(): Hex {
     const value =
@@ -150,7 +143,7 @@ function readStorePath(): string {
 
 const HOST = readHost();
 const PORT = readPort();
-const RPC_URL = readRpcUrl();
+const RPC_URL = requireGiwaRpcUrl(process.env.GIWA_SEPOLIA_RPC_URL);
 const MAX_AMOUNT = toTokenAmount(process.env.MAX_SETTLEMENT_AMOUNT ?? "10.00");
 const STORE_PATH = readStorePath();
 const METRICS_TOKEN = readMetricsToken(process.env.METRICS_TOKEN);

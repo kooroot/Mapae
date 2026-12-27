@@ -4,7 +4,7 @@ import {giwaSepolia} from "@mapae/shared";
 import {guardianAbi} from "@mapae/arcade/guardian-abi";
 import {guardianTraits} from "@mapae/arcade/guardians";
 import {siteBudget} from "../../lib/test-rate-limits";
-import {ART_REVISION, birthReader, guardianArtApi, guardianArtCacheKey, guardianArtRpcUrl} from "./api";
+import {ART_REVISION, birthReader, guardianArtApi, guardianArtCacheKey} from "./api";
 
 const url = 'https://mapae.io/api/arcade/guardians/1/image.svg';
 const collection = `0x${'11'.repeat(20)}`;
@@ -116,10 +116,9 @@ test('the cache key pins the collection and the art revision, and the reader pre
     expect(key.pathname).toBe('/api/arcade/guardians/7/image.svg');
     expect(key.searchParams.get('collection')).toBe(`0x${'ab'.repeat(20)}`);
     expect(key.searchParams.get('art')).toBe(String(ART_REVISION));
-    expect(guardianArtRpcUrl('https://giwa.example/v1/key ')).toBe('https://giwa.example/v1/key');
-    expect(guardianArtRpcUrl(undefined)).toBe(new URL(giwaSepolia.rpcUrls.default.http[0]).toString());
-    expect(guardianArtRpcUrl('  ')).toBe(guardianArtRpcUrl(undefined));
-    expect(() => guardianArtRpcUrl('http://giwa.example')).toThrow();
+    expect(() => birthReader(collection as Hex, "https://test.giwa-sepolia.quiknode.pro/fake-token/")).not.toThrow();
+    for (const url of [undefined, "  ", giwaSepolia.rpcUrls.default.http[0], "http://giwa.example"])
+        expect(() => birthReader(collection as Hex, url)).toThrow("GIWA_SEPOLIA_RPC_URL");
 });
 test('a misconfigured dedicated RPC fails closed as an outage, not a missing token', async () => {
     const result = await guardianArtApi(new Request(url), {collection, misses: siteBudget('GUARDIAN_ART'), rpcUrl: 'ftp://giwa.example', assets: {fetch: async () => image()}});

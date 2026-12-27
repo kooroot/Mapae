@@ -303,9 +303,14 @@ cd apps/web
 bunx wrangler secret put MARKETPLACE_SERVICE_TOKEN --env marketplace   # apps/delegated-seller/.env와 같은 값
 ```
 
-**체인 읽기.** 배포할 때 기존 전용 GIWA Sepolia RPC를 `GIWA_SEPOLIA_RPC_URL`이라는 Worker 비밀로 마켓에도 바인딩한다.
-`bunx wrangler secret put GIWA_SEPOLIA_RPC_URL --env marketplace`를 사용한다. 브라우저의 `VITE_RPC_URL`에는 노출하지 않는다.
-데이터 도구, 예약 결제, 판매 통계의 정산 확인은 이 서버에 연결한다.
+#### GIWA 연결
+
+네 웹 Worker(`landing`, `app`, `faucet`, `marketplace`)에 각각 `GIWA_SEPOLIA_RPC_URL` 비밀값을 설정한다. GIWA Sepolia QuickNode의 토큰 포함 HTTPS 주소를 사용한다. 서버가 토큰을 `x-token` 헤더로 옮기며 다른 호스트로의 리디렉션을 따르지 않는다. 설정이 없거나 잘못되면 체인 요청을 중단한다. `VITE_RPC_URL`은 빌드 단계에서 거부한다. 로컬 테스트에는 `.dev.vars`에 루프백 노드를 지정할 수 있다.
+
+- 브라우저의 viem과 wagmi는 같은 출처의 `POST /api/giwa`만 호출한다. 요청당 한 건, 본문 64 KiB, 로그 1만 블록까지다. 네 사이트가 Cloudflare 위치별 한도(네트워크당 분당 120회, 전체 600회)를 공유한다. 제공자 계정의 전역 사용량 한도는 별도다.
+- 지갑 서명은 기기에서 한다. 브라우저 키로 서명한 수호신 발행·성장·공개 복구 트랜잭션만 체인·계약·로그인 소유자를 대조한 후 전달한다. x402 결제는 기존 정산 경로를 따른다. 외부 지갑의 네트워크 설정과 내려받은 개인 MCP 클라이언트에는 운영 키를 제공하지 않는다.
+- 서버의 데이터 도구, 지급 계정·주문 검증, 예약 결제, 고래 추적과 수호신 이미지 조회도 같은 비밀값을 쓴다. 마켓 상태는 `POST /api/marketplace/data`에서 `{"tool":"network"}`로 점검한다. GIWA 상태 페이지, 탐색기 통계, OP 메인넷의 Chainlink 기준가는 독립된 출처다.
+- 배포 시 기존 `MARKET_TASK_KEY`와 서비스 토큰을 유지한다. Worker 버전과 비밀값을 함께 배포할 때는 `wrangler deploy --env <환경> --secrets-file /dev/stdin`에 GIWA 변수 한 개만 담은 비밀 JSON을 파이프로 전달한다. 실제 키를 명령행, 저장소, 빌드 파일, 로그에 기록하지 않는다.
 
 #### 주문 검증과 결과 복구
 
@@ -316,7 +321,7 @@ bunx wrangler secret put MARKETPLACE_SERVICE_TOKEN --env marketplace   # apps/de
 - 호스팅 티켓은 판매자 서비스 `POST /marketplace/ticket`에서 이미 발급된 한 건만 조회한다. 외부 API는 동일한 판매처와 수취인이 지갑으로 인증한 뒤 기존 결과를 제출한다. 두 경로 모두 유료 요청을 재실행하지 않는다. 기존 결과가 전혀 없으면 원본을 만들어낼 수 없다. 주문에 판매처 정보가 없으면 외부 재전달을 허용하지 않는다.
 - 판매자용 검수 화면은 정산, 서버 응답, 보관, 조건 검사, 수령 상태와 시각만 반환한다. 구매자 주소, 원문, AI 분석은 전달하지 않는다. 구매자가 확인한 버전은 재전달로 교체할 수 없다.
 
-운영 반영 순서는 `ARCADE_DB`에 `apps/web/schema/market.sql` 적용, 운영 Mac mini를 통한 Cloud Run 판매자 서비스 배포, 마켓 Worker 배포다. 기존 `MARKET_TASK_KEY`와 판매자 서비스 토큰의 바인딩을 확인한다. 키 형식이 잘못됐거나 D1 바인딩이 없으면 견적과 구매를 중지한다.
+`ARCADE_DB`에 `apps/web/schema/market.sql`을 먼저 적용한다. 마켓 Worker에서 기존 `MARKET_TASK_KEY`와 판매자 서비스 토큰의 바인딩을 확인한다. 키 형식이 잘못됐거나 D1 바인딩이 없으면 견적과 구매를 중지한다. 웹을 먼저 배포하면 저장된 결과 조회와 주문 검증을 사용할 수 있다. 원장에만 남은 티켓의 재조회는 [운영 Mac mini에서 판매자 서비스를 배포](../../scripts/ops/upgrade-giwa.ko.md)한 뒤 검증한다.
 
 **결제와 결과 보관 운영.** 마켓 전용 [Worker 비밀](https://developers.cloudflare.com/workers/configuration/secrets/) `MARKET_TASK_KEY`를 최초 배포 전에 한 번 등록한다.
 다른 환경과 공유하지 않는 무작위 32바이트를 64자리 소문자 16진 문자열로 사용한다. 복구용 원본이 필요하면 운영자가 관리하는 비밀 저장소에만 보관한다.

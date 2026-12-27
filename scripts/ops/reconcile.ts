@@ -1,7 +1,7 @@
 import {Database} from "bun:sqlite";
 import {statSync} from "node:fs";
-import {isHash, createPublicClient, http} from "viem";
-import {giwaSepolia} from "../../packages/shared/src/chain";
+import {isHash, createPublicClient} from "viem";
+import {giwaSepolia, giwaServiceHttp} from "../../packages/shared/src/chain";
 import {MAX_PENDING_IDENTIFIERS, SCHEMA_VERSION} from "../../packages/store/src/index";
 import {isReleaseCheckShop} from "../../packages/shared/src/marketplace";
 
@@ -153,7 +153,7 @@ export async function reconcile(sellerFile: string, facilitatorFile: string, now
         }
         if (sinceMs === undefined) shops = catalog.totals();
     } finally {seller.close(); facilitator?.close();}
-    // Don't hold a read snapshot open while waiting for a public RPC.
+    // Don't hold a read snapshot open while waiting for the RPC.
     if (receipt) for (const issue of issues) {
         if (!issue.transaction || !["settled_without_order", "settlement_source_unknown", "pending_over_5m"].includes(issue.code)) continue;
         try {issue.chain = await receipt(issue.transaction);} catch {issue.chain = "unresolved";}
@@ -169,8 +169,8 @@ if (import.meta.main) {
     const chain = flags.includes("--chain"), profileAt = flags.indexOf("--profiles"), profileFile = profileAt < 0 ? undefined : flags[profileAt + 1];
     try {
         if (!seller || !facilitator || (profileAt >= 0 && !profileFile) || flags.some((f, i) => f !== "--chain" && f !== "--profiles" && (profileAt < 0 || i !== profileAt + 1))) throw new Error("usage");
-        const client = createPublicClient({chain: giwaSepolia, transport: http(giwaSepolia.rpcUrls.default.http[0], {timeout: 10_000, retryCount: 0})});
-        const receipt = async (hash: string) => {if (!isHash(hash)) throw new Error("Invalid hash"); return (await client.getTransactionReceipt({hash})).status;};
+        const client = chain ? createPublicClient({chain: giwaSepolia, transport: giwaServiceHttp(process.env.GIWA_SEPOLIA_RPC_URL, {timeout: 10_000, retryCount: 0})}) : null;
+        const receipt = async (hash: string) => {if (!client || !isHash(hash)) throw new Error("Invalid hash"); return (await client.getTransactionReceipt({hash})).status;};
         const result = await reconcile(seller, facilitator, Date.now(), chain ? receipt : undefined, profileFile);
         console.log(JSON.stringify(result, null, 2)); process.exitCode = result.ok ? 0 : 1;
     } catch {console.error("Read-only reconciliation failed. Usage: bun scripts/ops/reconcile.ts SELLER_DB FACILITATOR_DB [--chain] [--profiles D1_EXPORT_SQLITE]"); process.exitCode = 1;}

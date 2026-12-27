@@ -6,6 +6,8 @@ interface __BaseEnv_Env {
 	ASSETS: Fetcher;
 	ARCADE_GUARDIAN_ADDRESS?: string;
 	ARCADE_DB: D1Database;
+	GIWA_RPC_NETWORK_MISSES: RateLimit;
+	GIWA_RPC_ALL_MISSES: RateLimit;
 	GUARDIAN_ART_NETWORK_MISSES?: RateLimit;
 	GUARDIAN_ART_ALL_MISSES?: RateLimit;
 	RANKING_NETWORK_MISSES?: RateLimit;
@@ -34,6 +36,8 @@ declare namespace Cloudflare {
 		ASSETS: Fetcher;
 		ARCADE_GUARDIAN_ADDRESS?: string;
 		ARCADE_DB: D1Database;
+		GIWA_RPC_NETWORK_MISSES: RateLimit;
+		GIWA_RPC_ALL_MISSES: RateLimit;
 		GUARDIAN_ART_NETWORK_MISSES: RateLimit;
 		GUARDIAN_ART_ALL_MISSES: RateLimit;
 		RANKING_NETWORK_MISSES: RateLimit;
@@ -47,6 +51,8 @@ declare namespace Cloudflare {
 		ASSETS: Fetcher;
 		ARCADE_GUARDIAN_ADDRESS?: string;
 		ARCADE_DB: D1Database;
+		GIWA_RPC_NETWORK_MISSES: RateLimit;
+		GIWA_RPC_ALL_MISSES: RateLimit;
 		GUARDIAN_ART_NETWORK_MISSES: RateLimit;
 		GUARDIAN_ART_ALL_MISSES: RateLimit;
 		RANKING_NETWORK_MISSES: RateLimit;
@@ -59,6 +65,9 @@ declare namespace Cloudflare {
 	interface FaucetEnv {
 		ASSETS: Fetcher;
 		ARCADE_DB: D1Database;
+		GIWA_RPC_NETWORK_MISSES: RateLimit;
+		GIWA_RPC_ALL_MISSES: RateLimit;
+		GIWA_SEPOLIA_RPC_URL?: string;
 		FAUCET_SERVICE_TOKEN?: string;
 		FAUCET_IP_SALT?: string;
 		TURNSTILE_SECRET_KEY?: string;
@@ -69,6 +78,8 @@ declare namespace Cloudflare {
 		MARKET_JOBS: Queue<string | number>;
 		ASSETS: Fetcher;
 		ARCADE_DB: D1Database;
+		GIWA_RPC_NETWORK_MISSES: RateLimit;
+		GIWA_RPC_ALL_MISSES: RateLimit;
 		MARKETPLACE_SERVICE_TOKEN?: string;
 		MARKET_TASK_KEY?: string;
 		CMC_PRO_API_KEY?: string;

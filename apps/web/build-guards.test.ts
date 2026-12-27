@@ -24,77 +24,26 @@ import {
     assertBuildEnv,
     assertLoopbackSubmitter,
     assertPublicSubmitterEndpoint,
-    assertPublishableRpc,
+    assertNoBrowserRpc,
     assertSiteSurface,
     BUILD_GUARDS,
     PUBLIC_BOOTSTRAP_HOST,
-    PUBLIC_GIWA_HOST,
 } from "./build-guards";
 
-/**
- * A private endpoint of the shape this repository actually uses: the API key is a path
- * segment, not userinfo and not a query parameter. That is why a URL parser cannot help —
- * `parseNodeRpcUrl` rejects `url.username`/`url.password` and waves a path key straight
- * through — and why the host allowlist is the only thing standing between this value and
- * every visitor's browser.
- */
 const KEYED_PATH_SECRET = "kEyThAtMuStNeVeRbEpRiNtEd";
 const KEYED_PRIVATE_RPC = `https://giwa-sepolia.private-provider.example/v2/${KEYED_PATH_SECRET}`;
 
-describe("assertPublishableRpc", () => {
-    test("refuses a private endpoint whose API key is a path segment", () => {
-        expect(() => assertPublishableRpc(KEYED_PRIVATE_RPC)).toThrow(/must be the public GIWA/);
-    });
-
-    test("refusal names the host and never the path", () => {
-        // The message reaches build logs and CI output. Naming the path would move the
-        // credential from the bundle into the log — the same leak by a shorter route.
-        let message = "";
-        try {
-            assertPublishableRpc(KEYED_PRIVATE_RPC);
-        } catch (error) {
-            message = error instanceof Error ? error.message : String(error);
-        }
-        expect(message).toContain("giwa-sepolia.private-provider.example");
-        expect(message).not.toContain(KEYED_PATH_SECRET);
-        expect(message).not.toContain("/v2/");
-    });
-
-    test("accepts the public GIWA endpoint", () => {
-        expect(() => assertPublishableRpc(`https://${PUBLIC_GIWA_HOST}`)).not.toThrow();
-    });
-
-    test.each(["http://127.0.0.1:8545", "http://localhost:8545", "http://[::1]:8545"])(
-        "accepts loopback %s",
-        (url) => {
-            expect(() => assertPublishableRpc(url)).not.toThrow();
+describe("assertNoBrowserRpc", () => {
+    test.each([KEYED_PRIVATE_RPC, "https://sepolia-rpc.giwa.io", "http://127.0.0.1:8545", "invalid"])(
+        "rejects an explicit browser RPC without echoing it",
+        (value) => {
+            expect(() => assertNoBrowserRpc(value)).toThrow("VITE_RPC_URL is forbidden");
+            try {assertNoBrowserRpc(value);} catch (error) {expect(String(error)).not.toContain(value);}
         },
     );
 
-    test("refuses a value that is not a URL", () => {
-        expect(() => assertPublishableRpc("sepolia-rpc.giwa.io")).toThrow(/not a valid URL/);
-    });
-
-    // The comparison has to be exact, and each of these fails under a different way of
-    // relaxing it: `endsWith` admits the first, `startsWith` the second, `includes` all
-    // three. Written as three cases rather than one because a single probe silently stops
-    // testing the moment someone picks the other loose comparison — measured: the earlier
-    // one-value version of this test passed with `===` swapped for `endsWith`.
-    test.each([
-        [`x${PUBLIC_GIWA_HOST}`, "endsWith"],
-        [`${PUBLIC_GIWA_HOST}.attacker.test`, "startsWith"],
-        [`a.${PUBLIC_GIWA_HOST}.b`, "includes"],
-    ])("refuses %s, which a %s allowlist would admit", (hostname) => {
-        expect(() => assertPublishableRpc(`https://${hostname}`)).toThrow(
-            /must be the public GIWA/,
-        );
-    });
-
-    test.each([undefined, "", "   "])("an unset value (%p) is not a failure", (value) => {
-        // Deliberate: absence means the variable is unset, which is a legitimate
-        // development state. What was wrong was never this branch — it was that no
-        // configured value was checked anywhere.
-        expect(() => assertPublishableRpc(value)).not.toThrow();
+    test.each([undefined, "", "   "])("allows an unset browser RPC (%p)", (value) => {
+        expect(() => assertNoBrowserRpc(value)).not.toThrow();
     });
 });
 
@@ -222,7 +171,7 @@ describe("assertBuildEnv", () => {
         // `loadEnv` only sees `.env` files. A credential exported in the shell reaches the
         // bundle by the same route and must fail the same way.
         expect(() => assertBuildEnv({}, {VITE_RPC_URL: KEYED_PRIVATE_RPC})).toThrow(
-            /must be the public GIWA/,
+            /VITE_RPC_URL is forbidden/,
         );
     });
 
@@ -232,9 +181,9 @@ describe("assertBuildEnv", () => {
         expect(() =>
             assertBuildEnv(
                 {VITE_RPC_URL: KEYED_PRIVATE_RPC},
-                {VITE_RPC_URL: `https://${PUBLIC_GIWA_HOST}`},
+                {VITE_RPC_URL: ""},
             ),
-        ).toThrow(/must be the public GIWA/);
+        ).toThrow(/VITE_RPC_URL is forbidden/);
     });
 
     test("deployment surfaces must match and both sponsor origins are required for Studio and Arcade", () => {
@@ -281,7 +230,7 @@ describe("the Vite config applies the guards", () => {
                 mode: string;
             }) => unknown;
             expect(() => config({command: "build", mode: "production"})).toThrow(
-                /must be the public GIWA/,
+                /VITE_RPC_URL is forbidden/,
             );
         } finally {
             process.chdir(cwd);

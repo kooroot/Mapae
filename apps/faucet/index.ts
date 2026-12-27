@@ -6,7 +6,7 @@ import {
     throttledHttp,
 } from "@mapae/delegation";
 import {parseFaucetMissionList} from "@mapae/delegation/faucet-policy";
-import {GIWA_SEPOLIA_CAIP2, MOCK_USDC, giwaSepolia, parseNodeRpcUrl, redactForLog} from "@mapae/shared";
+import {GIWA_SEPOLIA_CAIP2, MOCK_USDC, giwaSepolia, requireGiwaRpcUrl, redactForLog} from "@mapae/shared";
 import {openFaucetStore} from "@mapae/store/faucet";
 import {
     BaseError,
@@ -96,7 +96,7 @@ const PORT = readPort();
 const ENABLED = readSwitch("FAUCET_ENABLED");
 const TOKEN = process.env.FAUCET_SERVICE_TOKEN?.trim() ?? "";
 if (TOKEN.length < 32) throw new Error("FAUCET_SERVICE_TOKEN must be at least 32 characters; the Worker sends the same value");
-const RPC_URL = parseNodeRpcUrl(process.env.GIWA_SEPOLIA_RPC_URL?.trim() || giwaSepolia.rpcUrls.default.http[0]);
+const RPC_URL = requireGiwaRpcUrl(process.env.GIWA_SEPOLIA_RPC_URL);
 const ETH_MISSIONS = parseFaucetMissionList(process.env.FAUCET_ETH_MISSIONS);
 const ETH_DAILY_WEI = readPositiveInteger("FAUCET_ETH_DAILY_WEI", 50_000_000_000_000_000n);
 const MIN_BALANCE_WEI = readPositiveInteger("FAUCET_MIN_BALANCE_WEI", 20_000_000_000_000_000n);

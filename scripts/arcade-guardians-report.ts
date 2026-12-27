@@ -3,7 +3,7 @@ import {createHash} from 'node:crypto';
 import {readFileSync,statSync} from 'node:fs';
 import {parseArgs} from 'node:util';
 import {createPublicClient,decodeEventLog,isAddress,isHash,type Address,type Hex,type Log} from 'viem';
-import {giwaSepolia,MOCK_USDC} from '../packages/shared/src/index';
+import {requireGiwaRpcUrl, giwaSepolia,MOCK_USDC} from '../packages/shared/src/index';
 import {reconcileSettlementReceipt,throttledHttp} from '../packages/delegation/src/index';
 import {ARCADE_PAY_TO,ARCADE_TICKET_AMOUNT} from '../packages/arcade/src/tickets';
 import {guardianAbi} from '../packages/arcade/src/guardian-abi';
@@ -411,7 +411,7 @@ export async function guardiansReport(options:ReportOptions,client?:ChainClient)
         return [...active].filter(([owner,days])=>days.size>=2&&paid.has(owner)).length;
     })():null;
     const scanned=options.chain?await chainActivity(options,agent.payments,agent.coverage.status==='available',start,end,
-        client??createPublicClient({chain:giwaSepolia,transport:throttledHttp(giwaSepolia.rpcUrls.default.http[0],{}, {timeout:15_000,retryCount:0})}),agent.excludedPayments):null;
+        client??createPublicClient({chain:giwaSepolia,transport:throttledHttp(requireGiwaRpcUrl(process.env.GIWA_SEPOLIA_RPC_URL),{}, {timeout:15_000,retryCount:0})}),agent.excludedPayments):null;
     const {exclusion:chainExclusion,payersByDay,...chain}=scanned??{exclusion:null,payersByDay:null};
     const chainReport=scanned?chain as Omit<NonNullable<typeof scanned>,'exclusion'|'payersByDay'>:null;
     // A day with no kept payment has zero payers only when the payments were actually checked.

@@ -27,6 +27,7 @@ afterEach(() => rmSync(dir, {recursive: true, force: true}));
 const env = (over: Record<string, string> = {}) => ({
     OPS_INGEST_URL: "https://mapae-ops-monitor.example.workers.dev/ingest",
     INGEST_TOKEN: TOKEN,
+    GIWA_SEPOLIA_RPC_URL: "http://127.0.0.1:8545",
     SELLER_STORE_PATH: join(dir, "seller.sqlite"),
     FACILITATOR_STORE_PATH: join(dir, "facilitator.sqlite"),
     METRICS_DB_PATH: ":memory:",

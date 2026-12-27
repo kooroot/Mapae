@@ -224,7 +224,8 @@ export async function marketplaceApi(request: Request, deps: MarketplaceApiDepen
             const minute = Math.floor(now / 60_000), until = (minute + 1) * 60_000;
             if (!await deps.repo.rateLimit(`market-orders:${owner}:${minute}`, until, 25)) return limited(until,now);
             const {buyerOrders, replyOrder} = await import("./orders/api");
-            const rt = {db: deps.db, taskKey: deps.taskKey, chain: marketReader(deps.rpcUrl), service, token: deps.serviceToken, now};
+            let chain: ReturnType<typeof marketReader> | undefined;
+            const rt = {db: deps.db, taskKey: deps.taskKey, get chain() {return chain ??= marketReader(deps.rpcUrl);}, service, token: deps.serviceToken, now};
             if (target.name === "orders") return await buyerOrders(request,rt,owner);
             if (!deps.serviceToken || deps.serviceToken.length < 32) return refusal("marketplace_off",503);
             const verified = await forward({...service,token:deps.serviceToken,owner}, "GET", "/mine", undefined, parseMine, MAX_MINE_BYTES);

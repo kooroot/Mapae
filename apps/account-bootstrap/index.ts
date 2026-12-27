@@ -22,7 +22,7 @@ import {
     GIWA_SEPOLIA_CAIP2,
     giwaSepolia,
     ipBucket,
-    parseNodeRpcUrl,
+    requireGiwaRpcUrl,
     redactForLog,
 } from "@mapae/shared";
 import {
@@ -153,9 +153,7 @@ async function readDeployment() {
 
 const HOST = readHost();
 const PORT = readPort();
-const RPC_URL = parseNodeRpcUrl(
-    process.env.GIWA_SEPOLIA_RPC_URL?.trim() || giwaSepolia.rpcUrls.default.http[0],
-);
+const RPC_URL = requireGiwaRpcUrl(process.env.GIWA_SEPOLIA_RPC_URL);
 
 /**
  * The kill switch, and it defaults to off.

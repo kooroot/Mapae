@@ -1,4 +1,4 @@
-import {defineChain} from "viem";
+import {defineChain, http, type HttpTransportConfig} from "viem";
 
 /**
  * GIWA Sepolia — Upbit's OP Stack L2, settling to Ethereum Sepolia.
@@ -120,6 +120,42 @@ export function parseNodeRpcUrl(value: string): string {
         throw new Error("RPC URL must use HTTPS unless it is loopback");
     }
     return url.toString();
+}
+
+// A service must never silently switch to public chain metadata. Loopback is
+// deliberately explicit so the same binaries can run against isolated Anvil.
+export const GIWA_QUICKNODE_HOST = /^[a-z0-9-]+\.giwa-sepolia\.quiknode\.pro$/;
+
+export function requireGiwaRpcUrl(raw: string | undefined): string {
+    const value = raw?.trim();
+    const invalid = () => new Error("GIWA_SEPOLIA_RPC_URL requires a GIWA Sepolia QuickNode HTTPS URL with a token or a local test node");
+    if (!value) throw invalid();
+    let url: URL;
+    try {
+        url = new URL(parseNodeRpcUrl(value));
+    } catch {
+        // URL parsing errors may carry the entire input, including its credential.
+        throw invalid();
+    }
+    if (isLoopbackHost(url.hostname)) return url.href;
+    if (!GIWA_QUICKNODE_HOST.test(url.hostname) || url.port || url.search || url.hash || !/^\/[\w-]+\/?$/.test(url.pathname)) throw invalid();
+    return url.href;
+}
+
+/** Keep the token out of viem errors, fetch URLs and the Worker subrequest log. */
+export function giwaRpcEndpoint(raw: string | undefined) {
+    const url = new URL(requireGiwaRpcUrl(raw));
+    const headers: Record<string, string> = {};
+    if (GIWA_QUICKNODE_HOST.test(url.hostname)) {
+        headers["x-token"] = url.pathname.split("/")[1]!;
+        url.pathname = "/";
+    }
+    return {url: url.href, headers};
+}
+
+export function giwaServiceHttp(raw: string | undefined, config?: HttpTransportConfig) {
+    const {url, headers} = giwaRpcEndpoint(raw);
+    return http(url, {...config, fetchOptions: {...config?.fetchOptions, headers, redirect: "manual"}});
 }
 
 export function explorerTxUrl(hash: string): string {

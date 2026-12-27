@@ -12,7 +12,6 @@
  * Arcade require both public services so a clean checkout cannot disable them.
  */
 
-export const PUBLIC_GIWA_HOST = "sepolia-rpc.giwa.io";
 /**
  * The sponsor shares the facilitator's hostname and is routed by path.
  *
@@ -32,34 +31,9 @@ export function assertSiteSurface(raw: string | undefined): void {
     );
 }
 
-/**
- * Refuse to build when `VITE_RPC_URL` points anywhere that is not public.
- *
- * The stakes here are the highest in the repo: this bundle is published to Cloudflare for
- * anyone to load, so a keyed RPC URL inlined here is handed to every visitor.
- *
- * Private RPC providers authenticate with an API key in the URL *path*, which the shared
- * `parseNodeRpcUrl` cannot see — it checks userinfo. So "it passed validation" is never
- * evidence that a URL is publishable; only the host allowlist is.
- */
-export function assertPublishableRpc(raw: string | undefined): void {
-    const value = raw?.trim();
-    if (!value) return;
-    let hostname: string;
-    try {
-        hostname = new URL(value).hostname;
-    } catch {
-        throw new Error("VITE_RPC_URL is not a valid URL");
-    }
-    if (hostname === PUBLIC_GIWA_HOST || LOOPBACK_HOSTS.includes(hostname)) return;
-    // Names the host, never the path — this message reaches build logs and CI output,
-    // and the path is the credential.
-    throw new Error(
-        `VITE_RPC_URL must be the public GIWA endpoint (${PUBLIC_GIWA_HOST}) or loopback, got "${hostname}". ` +
-            "Vite inlines this value into the shipped bundle, and this bundle is served publicly, " +
-            "so a private or keyed RPC URL here would be published to every visitor. Keep private " +
-            "endpoints in a server-side GIWA_SEPOLIA_RPC_URL instead.",
-    );
+/** No GIWA URL belongs in a Vite build, including a public or loopback endpoint. */
+export function assertNoBrowserRpc(raw: string | undefined): void {
+    if (raw?.trim()) throw new Error("VITE_RPC_URL is forbidden. Set the Worker secret GIWA_SEPOLIA_RPC_URL.");
 }
 
 /**
@@ -100,7 +74,7 @@ export function assertLoopbackSubmitter(raw: string | undefined): void {
  * `VITE_RPC_URL` would have. Same reason, different variable.
  *
  * The message names the host and never the path, for the same reason as
- * `assertPublishableRpc`: the path is the credential in the case this is guarding against.
+ * `assertNoBrowserRpc`: the path is the credential in the case this is guarding against.
  */
 export function assertBootstrapEndpoint(raw: string | undefined): void {
     const value = raw?.trim();
@@ -160,7 +134,7 @@ export const BUILD_GUARDS: ReadonlyArray<{
     readonly assert: (raw: string | undefined) => void;
 }> = [
     {variable: "VITE_SITE_SURFACE", assert: assertSiteSurface},
-    {variable: "VITE_RPC_URL", assert: assertPublishableRpc},
+    {variable: "VITE_RPC_URL", assert: assertNoBrowserRpc},
     {variable: "VITE_REVOCATION_SUBMITTER_URL", assert: assertLoopbackSubmitter},
     {variable: "VITE_BOOTSTRAP_URL", assert: assertBootstrapEndpoint},
     {variable: "VITE_REVOCATION_SUBMITTER_PUBLIC_URL", assert: assertPublicSubmitterEndpoint},

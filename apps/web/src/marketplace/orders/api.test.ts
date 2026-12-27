@@ -194,6 +194,9 @@ test("requests require the real shop, endpoint and verified settlement. A stale 
 test("hosted lookup is a read of the same issued code, rejects wrong item and never contacts a paid URL", async () => {
     using s = setup(true);
     const fetcher = s.rt.service.fetcher;
+    s.rt.service.fetcher = async () => Response.json({error: {code: "not_found"}}, {status: 404});
+    expect(await (await s.act("restore", 0)).json()).toEqual({error: {code: "ticket_unavailable"}});
+    expect(await s.read()).toMatchObject({revision: 0});
     s.rt.service.fetcher = async () => Response.json({ticket: {...ticket.ticket, item: {key: "another"}}});
     expect((await s.act("restore", 0)).status).toBe(404);
     expect((await s.act("request", 0)).status).toBe(409);

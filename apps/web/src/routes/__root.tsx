@@ -146,10 +146,6 @@ export const Route = createRootRoute({
                     href: isArcade ? "/arcade/arcade-icon.png" : "/favicon.png",
                     sizes: "192x192",
                 },
-                // Preconnect, not preload: the RPC host is contacted only by routes
-                // that read the chain, and a preload of a request that never happens
-                // is a warning in every console that opens this page.
-                {rel: "preconnect", href: "https://sepolia-rpc.giwa.io"},
             ],
         };
     },

@@ -62,8 +62,8 @@ export const sellerGuideUrl = `${githubUrl}/blob/main/docs/seller-guide.md`;
  * quotes them is one that goes stale in public.
  */
 
-/** Public endpoint only. `vite.config.ts` refuses to build with anything else. */
-export const rpcUrl = import.meta.env["VITE_RPC_URL"]?.trim() || giwaSepolia.rpcUrls.default.http[0];
+/** viem and wagmi use this origin. The Worker alone knows the QuickNode token. */
+export const rpcUrl = "/api/giwa";
 
 export const chain = giwaSepolia;
 

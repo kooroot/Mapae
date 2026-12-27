@@ -2,10 +2,35 @@ import {describe, expect, test} from "bun:test";
 import {
     GIWA_SEPOLIA_CAIP2,
     assertRpcTarget,
+    giwaRpcEndpoint,
     giwaSepolia,
     isLoopbackHost,
     parseNodeRpcUrl,
+    requireGiwaRpcUrl,
 } from "./chain.js";
+
+describe("managed GIWA RPC", () => {
+    const host = "test.giwa-sepolia.quiknode.pro";
+    test("only the outbound header carries the token, loopback retains its explicit fixture path", () => {
+        for (const suffix of ["", "/"]) {
+            expect(giwaRpcEndpoint(` https://${host}/fake-secret${suffix} `))
+                .toEqual({url: `https://${host}/`, headers: {"x-token": "fake-secret"}});
+        }
+        const local = "http://127.0.0.1:8149/anvil";
+        expect(giwaRpcEndpoint(local)).toEqual({url: local, headers: {}});
+    });
+    test("no implicit endpoint, public node, wrong network, lookalike or credential-bearing error", () => {
+        for (const raw of [
+            undefined, " ", "bad fake-secret", giwaSepolia.rpcUrls.default.http[0], `https://${host}/`,
+            `https://${host}:8443/fake-secret`, `https://${host}.invalid/fake-secret`, `http://${host}/fake-secret`,
+            "https://test.eth.quiknode.pro/fake-secret", `https://fake-secret@${host}/abc`,
+            `https://${host}/abc?key=fake-secret`, `https://${host}/abc#fake-secret`, `https://${host}/abc/fake-secret`,
+        ]) {
+            expect(() => requireGiwaRpcUrl(raw)).toThrow("GIWA_SEPOLIA_RPC_URL");
+            try {requireGiwaRpcUrl(raw);} catch (cause) {expect(String(cause)).not.toContain("fake-secret");}
+        }
+    });
+});
 
 describe("parseNodeRpcUrl", () => {
     test("accepts HTTPS endpoints", () => {

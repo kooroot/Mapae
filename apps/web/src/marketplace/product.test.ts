@@ -207,8 +207,10 @@ test("scheduler health exposes one bit and expires after five minutes without a 
 });
 
 test("the dedicated GIWA reader selects the configured endpoint and refuses insecure remote URLs", () => {
-    const privateUrl = "https://rpc.example.com/worker-test";
-    expect(marketReader(privateUrl).transport.url).toBe(privateUrl);
+    const privateUrl = "https://test.giwa-sepolia.quiknode.pro/worker-test/";
+    expect(marketReader(privateUrl).transport.url).toBe(new URL(privateUrl).origin + "/");
+    expect(() => marketReader()).toThrow("GIWA_SEPOLIA_RPC_URL");
+    expect(() => marketReader("https://sepolia-rpc.giwa.io")).toThrow();
     expect(() => marketReader("http://rpc.example.com")).toThrow();
     expect(() => marketReader("https://me@rpc.example.com")).toThrow();
 });

@@ -2,7 +2,7 @@ import {createPublicClient, getAddress, isAddress, TransactionReceiptNotFoundErr
 import {privateKeyToAccount} from 'viem/accounts';
 import {giwaSepolia as viemGiwaSepolia} from 'viem/chains';
 import {throttledHttp, reconcileSettlementReceipt, type ThrottledHttpOptions} from '@mapae/delegation';
-import {giwaSepolia, parseNodeRpcUrl, MOCK_USDC} from '@mapae/shared';
+import {giwaSepolia, requireGiwaRpcUrl, MOCK_USDC} from '@mapae/shared';
 import {ARCADE_RULESET_VERSION} from '@mapae/arcade';
 import {ARCADE_PAY_TO, ARCADE_REDEEMER, ARCADE_TICKET_AMOUNT} from '@mapae/arcade/tickets';
 import {guardianAbi} from '@mapae/arcade/guardian-abi';
@@ -32,7 +32,7 @@ export function readGuardianConfig(env: Record<string,string | undefined> = proc
         const value = env[name]?.trim(); if (value && (!isAddress(value) || getAddress(value) === signer.address)) throw new Error('Result signer role conflict');
     }
     if (signer.address === ARCADE_PAY_TO || signer.address === ARCADE_REDEEMER) throw new Error('Result signer role conflict');
-    return {collection: getAddress(address), signer, rpcUrl: parseNodeRpcUrl(env.GIWA_SEPOLIA_RPC_URL?.trim() || giwaSepolia.rpcUrls.default.http[0])};
+    return {collection: getAddress(address), signer, rpcUrl: requireGiwaRpcUrl(env.GIWA_SEPOLIA_RPC_URL)};
 }
 type Config = NonNullable<ReturnType<typeof readGuardianConfig>>;
 export type GuardianClient = Pick<PublicClient, 'readContract' | 'getBlock' | 'getTransactionReceipt' | 'getChainId'>;

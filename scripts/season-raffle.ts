@@ -3,12 +3,12 @@
  * broadcast or written. The hall comes from the ranking proxy, the close block from an independent binary search, and the
  * draw from the same keccak256 formula the seller used.
  *
- *   bun --no-env-file scripts/season-raffle.ts --season 1 [--hall-url URL] [--rpc URL]
- *   bun --no-env-file scripts/season-raffle.ts verify --collection 0x… --token 407 --handle name --signature 0x… [--season 1] [--rpc URL]
+ *   bun --no-env-file scripts/season-raffle.ts --season 1 [--hall-url URL]
+ *   bun --no-env-file scripts/season-raffle.ts verify --collection 0x… --token 407 --handle name --signature 0x… [--season 1]
  */
 import {parseArgs} from 'node:util';
 import {createPublicClient,isAddress,verifyMessage,type Address,type Hex} from 'viem';
-import {giwaSepolia,redactForLog} from '../packages/shared/src/index';
+import {giwaSepolia,redactForLog,requireGiwaRpcUrl} from '../packages/shared/src/index';
 import {throttledHttp} from '../packages/delegation/src/index';
 import {byTokenId,findCloseBlock,raffleDraw,type BlockReader,type SealedHall} from '../packages/arcade/src/hall';
 import {SEASON,seasonEndsAt} from '../packages/arcade/src/season';
@@ -45,20 +45,18 @@ export async function verifyPrizeClaim(claim:PrizeClaim,ownerOf:OwnerReader):Pro
     return {owner,message,valid:await verifyMessage({address:owner,message,signature:claim.signature})};
 }
 
-export type RaffleOptions={command:'check';season:number;hallUrl:string;rpc:string}|{command:'verify';claim:PrizeClaim;collection:Address;rpc:string};
+export type RaffleOptions={command:'check';season:number;hallUrl:string}|{command:'verify';claim:PrizeClaim;collection:Address};
 export function parseRaffleOptions(argv:string[]):RaffleOptions{
     const {values,positionals}=parseArgs({args:argv,strict:true,allowPositionals:true,options:{
-        season:{type:'string'},'hall-url':{type:'string'},rpc:{type:'string'},collection:{type:'string'},token:{type:'string'},handle:{type:'string'},signature:{type:'string'},
+        season:{type:'string'},'hall-url':{type:'string'},collection:{type:'string'},token:{type:'string'},handle:{type:'string'},signature:{type:'string'},
     }});
     const season=values.season===undefined?SEASON.id:/^[1-9]\d{0,3}$/.test(values.season)?Number(values.season):NaN;
     if(!Number.isInteger(season))throw failure('invalid_season');
-    const rpc=values.rpc??giwaSepolia.rpcUrls.default.http[0]!;
-    if(!/^https:\/\//.test(rpc))throw failure('invalid_rpc');
     if(positionals.length===0){
         if(values.collection||values.token||values.handle||values.signature)throw failure('verify_command_required');
         const url=values['hall-url']??hallUrl(season);
         if(!/^https:\/\//.test(url))throw failure('invalid_hall_url');
-        return {command:'check',season,hallUrl:url,rpc};
+        return {command:'check',season,hallUrl:url};
     }
     if(positionals.length!==1||positionals[0]!=='verify'||values['hall-url'])throw failure('unknown_command');
     const {collection,token,handle,signature}=values;
@@ -66,10 +64,10 @@ export function parseRaffleOptions(argv:string[]):RaffleOptions{
     if(!token||!/^[1-9]\d{0,9}$/.test(token))throw failure('invalid_token');
     if(!handle||!/^[A-Za-z0-9_]{1,15}$/.test(handle))throw failure('invalid_handle');
     if(!signature||!/^0x[0-9a-fA-F]{130}$/.test(signature))throw failure('invalid_signature');
-    return {command:'verify',claim:{season,tokenId:token,handle,signature:signature as Hex},collection,rpc};
+    return {command:'verify',claim:{season,tokenId:token,handle,signature:signature as Hex},collection};
 }
 export async function run(options:RaffleOptions):Promise<{output:unknown;ok:boolean}>{
-    const client=createPublicClient({chain:giwaSepolia,transport:throttledHttp(options.rpc,{},{timeout:15_000,retryCount:0})});
+    const client=createPublicClient({chain:giwaSepolia,transport:throttledHttp(requireGiwaRpcUrl(process.env.GIWA_SEPOLIA_RPC_URL),{},{timeout:15_000,retryCount:0})});
     if(options.command==='check'){
         const check=await checkRaffle(await fetchHall(options.hallUrl,options.season),query=>client.getBlock(query));
         return {output:check,ok:check.match};
@@ -79,5 +77,5 @@ export async function run(options:RaffleOptions):Promise<{output:unknown;ok:bool
 }
 if(import.meta.main){
     try{const {output,ok}=await run(parseRaffleOptions(process.argv.slice(2)));console.log(JSON.stringify(output,null,2));process.exitCode=ok?0:1;}
-    catch(error){console.error('Raffle check failed:',redactForLog(error),'Usage: --season N [--hall-url URL] [--rpc URL], or verify --collection ADDRESS --token ID --handle NAME --signature 0x… [--season N]. Nothing was written.');process.exitCode=1;}
+    catch(error){console.error('Raffle check failed:',redactForLog(error),'Usage: --season N [--hall-url URL], or verify --collection ADDRESS --token ID --handle NAME --signature 0x… [--season N]. Nothing was written.');process.exitCode=1;}
 }

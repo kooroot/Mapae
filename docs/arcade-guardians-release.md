@@ -33,7 +33,7 @@ bun run check
 bun --no-env-file scripts/arcade-guardians-preflight.ts
 ```
 
-독립적으로 수정한 submodule이나 환경 파일을 덮어쓰지 않는다. preflight는 공개 RPC의 체인 ID, 최신·safe 블록, Entropy 배포와 공급자, 현재 수수료·잔여 시퀀스와 readiness만 읽는다. 성공해도 콜백까지 입증하지 않는다. 출력 JSON을 배포 기록에 보관한다.
+독립적으로 수정한 submodule이나 환경 파일을 덮어쓰지 않는다. preflight는 서버 환경 변수 `GIWA_SEPOLIA_RPC_URL`에 지정한 QuickNode의 체인 ID, 최신·safe 블록, Entropy 배포와 공급자, 현재 수수료·잔여 시퀀스와 readiness만 읽는다. 성공해도 콜백까지 입증하지 않는다. 출력 JSON을 배포 기록에 보관한다.
 
 ## 2. 계약과 서명 역할 준비
 
@@ -276,7 +276,7 @@ seller는 체인에서 기록됨을 확인한 결과를 DB에 표시해 두고 �
 - **운영 순서.**
   1. 종료 — 종료일 다음 날 0시 KST에 seller `/season`이 `closed`를 답하고 웹은 집계 중으로 바뀐다. 아무것도 하지 않는다.
   2. 봉인 확인 — 화요일 0시 KST 뒤 `curl https://mapae.io/api/arcade/ranking/hall/s1`에서 `"sealed": true`를 본다. `false`가 이어지면 seller 로그의 RPC 오류를 보고 한 번 더 읽는다(읽기가 곧 재시도).
-  3. 추첨 검증 — `bun --no-env-file scripts/season-raffle.ts --season 1`이 공개 RPC에서 종료 블록을 다시 찾고 당첨자를 다시 뽑아 비교한다(불일치면 종료 코드 1 — 그때는 봉인 데이터를 의심하고 공지하지 않는다). JSON 출력(블록 번호·해시·풀·당첨 5명)은 비공개 저장소 `season-1-result.md`에 남기고, X 공지에는 블록 번호와 해시를 적는다.
+  3. 추첨 검증 — `bun --no-env-file scripts/season-raffle.ts --season 1`이 같은 QuickNode에서 종료 블록을 다시 찾고 당첨자를 다시 뽑아 비교한다(불일치면 종료 코드 1 — 그때는 봉인 데이터를 의심하고 공지하지 않는다). JSON 출력(블록 번호·해시·풀·당첨 5명)은 비공개 저장소 `season-1-result.md`에 남기고, X 공지에는 블록 번호와 해시를 적는다.
   4. DM 처리 — 당첨 전령의 주인이 `@mapae_io`에 전령 번호를 DM으로 보내면 `Mapae Arcade Season 1 prize\nGuardian #<id>\nX: @<handle>` 문장을 지갑에서 서명해 달라고 안내하고, `bun --no-env-file scripts/season-raffle.ts verify --collection <전령 계약> --token <id> --handle <handle> --signature 0x…`로 `ownerOf`와 대조한다(가스·트랜잭션 없음). X 계정 하나에 상품 하나. 기록은 token·X 계정·발송일만 남기고 지갑 주소와 서명 본문은 남기지 않는다. 시즌 뒤 양도된 전령은 서명 시점의 소유자가 받는다.
   5. 배포 순서 — seller 재시작 → `deploy:landing` → `deploy:app`. 옛 seller에 새 웹이 붙으면 `/hall/s1`이 404라 프록시가 503을 내고 전당 영역만 오류 안내를 띄운다(순위표·시즌 상태는 그대로). 공유 카드는 `CARD_REVISION` 3으로 봉인 뒤 문양 줄이 더 그려진다.
 

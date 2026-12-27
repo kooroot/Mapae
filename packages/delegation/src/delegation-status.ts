@@ -344,9 +344,8 @@ function periodIndexOf(args: {
 }
 
 /**
- * Most blocks one `eth_getLogs` call may cover, both ends included. The public GIWA
- * endpoint answers `block range greater than 10000 max` past this (measured 2026-11-28;
- * it used to allow 100k), and Studio reads through that endpoint from the browser.
+ * Maximum inclusive span shared by Studio and the GIWA gateway. Verified with
+ * the GIWA Sepolia QuickNode endpoint. Longer histories are queried in chunks.
  */
 export const LOG_SPAN_BLOCKS = 10_000n;
 

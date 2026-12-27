@@ -81,7 +81,7 @@ ETH 청구 여럿이 같은 잔액을 보고 바닥까지 함께 쓰는 일을 �
 | --- | --- | --- |
 | `HOST` / `PORT` | `127.0.0.1` / `8084` | loopback만 허용 |
 | `FAUCET_ENABLED` | `false` | `"true"`일 때만 켠다. 그 외 값은 기동 거부 |
-| `GIWA_SEPOLIA_RPC_URL` | 공개 엔드포인트 | 유료 전용 RPC를 넣는다(`throttledHttp`) |
+| `GIWA_SEPOLIA_RPC_URL` | 필수 | GIWA Sepolia QuickNode 전용 HTTPS 주소. 웹 Worker와 이 프로세스에 각각 설정한다. |
 | `FAUCET_PRIVATE_KEY` / `FAUCET_ADDRESS` | 필수 | 이 서비스 전용 지갑. 둘이 맞지 않으면 기동 거부 |
 | `FAUCET_SERVICE_TOKEN` | 필수 | 32자 이상. Worker 비밀과 같은 값 |
 | `STORE_PATH` | `./data/faucet.sqlite` | 청구 원장 |

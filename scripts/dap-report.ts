@@ -42,7 +42,7 @@ import {Database} from "bun:sqlite";
 import {readFileSync} from "node:fs";
 import {parseArgs} from "node:util";
 import {createPublicClient, isAddress, type Address} from "viem";
-import {giwaSepolia} from "../packages/shared/src/chain";
+import {requireGiwaRpcUrl, giwaSepolia} from "../packages/shared/src/chain";
 import {redactForLog} from "../packages/shared/src/errors";
 import {countDailyActivatedPayers, type DapDay, type OwnerFunding, type SettledPayment} from "../packages/shared/src/metrics/dap";
 import {throttledHttp} from "../packages/delegation/src/index";
@@ -150,8 +150,8 @@ export async function dapReport(input: DapReportInput) {
 const ownerAbi = [{type: "function", name: "owner", stateMutability: "view", inputs: [], outputs: [{type: "address"}]}] as const;
 
 /** Live GIWA Sepolia client: owner() over RPC, oldest transactions from the Blockscout explorer. */
-export function liveChainClient(fetcher: typeof fetch = fetch): ChainClient {
-    const rpc = createPublicClient({chain: giwaSepolia, transport: throttledHttp(giwaSepolia.rpcUrls.default.http[0], {}, {timeout: 15_000, retryCount: 0})});
+export function liveChainClient(fetcher: typeof fetch = fetch, rpcUrl = process.env.GIWA_SEPOLIA_RPC_URL): ChainClient {
+    const rpc = createPublicClient({chain: giwaSepolia, transport: throttledHttp(requireGiwaRpcUrl(rpcUrl), {}, {timeout: 15_000, retryCount: 0})});
     const explorer = giwaSepolia.blockExplorers.default.url;
     return {
         async ownerOf(account) {

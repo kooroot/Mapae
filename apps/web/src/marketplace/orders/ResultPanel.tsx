@@ -5,6 +5,7 @@ import type {Address, Hex} from "viem";
 import {useLocale} from "../../lib/locale";
 import {CopyButton} from "../Browse";
 import {marketRequest, MarketError} from "../client";
+import {ERROR_COPY} from "../copy";
 import {ticketCode} from "../checkout";
 import {parseChecked, type CheckedOrder} from "./model";
 import {actions, reason} from "./copy";
@@ -96,9 +97,7 @@ export function ResultPanel({owner, tx}: {owner: Address; tx: Hex}) {
         } catch (error) {
             setFailure(
                 error instanceof MarketError && error.code === "ticket_unavailable"
-                    ? ko
-                        ? "판매자 원장에 일치하는 티켓이 없습니다. 주문 번호를 판매자에게 알려 주세요."
-                        : "No matching ticket. Share the order reference with the seller."
+                    ? ERROR_COPY.ticket_unavailable[locale]
                     : ko
                       ? "변경 여부를 확인하지 못했습니다. 최신 상태를 확인해 주세요."
                       : "Could not confirm the update. Check the latest status.",

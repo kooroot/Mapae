@@ -42,7 +42,7 @@ export function readCookie(request: Request, name: string): string | null {
     return value && /^[a-f0-9]{64}$/.test(value) ? value : null;
 }
 /** A JSON body read to at most `max` bytes; past that the stream is cancelled, not buffered. */
-export async function body(request: Request, max: number): Promise<unknown> {
+export async function body(request: Pick<Request, "body">, max: number): Promise<unknown> {
     const reader = request.body?.getReader(); if (!reader) throw new Error("invalid_body");
     const chunks: Uint8Array[] = []; let size = 0;
     for (;;) {const next = await reader.read(); if (next.done) break; size += next.value.byteLength; if (size > max) {await reader.cancel(); throw new Error("body_too_large");} chunks.push(next.value);}

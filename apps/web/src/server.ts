@@ -19,7 +19,8 @@ import {
 } from "@tanstack/react-start/server";
 import {createServerEntry} from "@tanstack/react-start/server-entry";
 import {createContentSecurityPolicy} from "./lib/security";
-import {appUrl, faucetUrl, landingUrl, marketplaceUrl, siteSurface} from "./lib/config";
+import {appUrl, faucetUrl, landingUrl, marketplaceUrl, rpcUrl, siteSurface} from "./lib/config";
+import {giwaRpcApi} from "./lib/giwa-rpc";
 import {crawlFile} from "./lib/crawl";
 import {surfaceRedirect} from "./lib/surface-routing";
 import {arcadeProductionApi} from "./arcade/production-api";
@@ -51,6 +52,11 @@ const entry = createServerEntry({fetch: (request, options) => {
     const crawl = crawlFile(siteSurface, request, {landing: landingUrl, app: appUrl, faucet: faucetUrl, marketplace: marketplaceUrl});
     if (crawl) return crawl;
     const url = new URL(request.url), path = url.pathname;
+    if (path === rpcUrl) return giwaRpcApi(request, {
+        rpcUrl: env.GIWA_SEPOLIA_RPC_URL, collection: env.ARCADE_GUARDIAN_ADDRESS,
+        budget: {network: env.GIWA_RPC_NETWORK_MISSES, all: env.GIWA_RPC_ALL_MISSES},
+        sessionOwner: () => profileSessionOwner(request, profileRepository(env.ARCADE_DB)),
+    });
     const elsewhere = surfaceRedirect(siteSurface, url, {landingUrl, faucetUrl, marketplaceUrl});
     if (elsewhere) return elsewhere;
     if (path.startsWith("/api/arcade/guardians/")) return guardianArtApi(request, {

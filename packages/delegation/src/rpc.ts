@@ -1,4 +1,4 @@
-import {giwaSepolia, isLoopbackHost} from "@mapae/shared";
+import {GIWA_QUICKNODE_HOST, giwaSepolia, giwaServiceHttp, isLoopbackHost} from "@mapae/shared";
 import {http, type HttpTransportConfig, type Transport} from "viem";
 
 /**
@@ -90,7 +90,10 @@ export function throttledHttp(
     const maxAttempts = options.maxAttempts ?? DEFAULT_MAX_ATTEMPTS;
     const maxBackoffMs = options.maxBackoffMs ?? DEFAULT_MAX_BACKOFF_MS;
     const maxWaiting = options.maxWaiting ?? Infinity;
-    const inner = http(url, httpConfig);
+    // SDK callers can supply their own node. Managed services validate the URL at startup.
+    const inner = GIWA_QUICKNODE_HOST.test(new URL(url).hostname)
+        ? giwaServiceHttp(url, httpConfig)
+        : http(url, httpConfig);
 
     return (config) => {
         const transport = inner(config);

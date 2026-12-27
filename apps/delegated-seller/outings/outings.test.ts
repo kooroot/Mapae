@@ -73,7 +73,7 @@ describe('restricted ownership and permission', () => {
         const db = store(), job = db.insert(owner.address, request, permission, agent.address, now, guardian(request.tokenId));
         expect(job.profile.name).toBe(guardianName(request.tokenId, 'ko'));
         const pending = {game: 'stamp' as const, seed: 1, header: null, transaction: null};
-        const config = readOutingConfig({ARCADE_OUTINGS_ENABLED:'true',ARCADE_RECEIPT_TOKEN:token,ARCADE_AGENT_PRIVATE_KEY:`0x${'22'.repeat(32)}`})!;
+        const config = readOutingConfig({GIWA_SEPOLIA_RPC_URL:'http://127.0.0.1:8545',ARCADE_OUTINGS_ENABLED:'true',ARCADE_RECEIPT_TOKEN:token,ARCADE_AGENT_PRIVATE_KEY:`0x${'22'.repeat(32)}`})!;
         let persisted: string | null = null, dispatches = 0;
         const local = (r: Request) => {
             const header = r.headers.get('Payment-Signature');
@@ -97,7 +97,7 @@ describe('restricted ownership and permission', () => {
     test('a refused first submission says whether the payer was charged',async()=>{
         const request=await signed(),permission=await validatePermission(owner.address,request,agent.address,now);
         const db=store(),job=db.insert(owner.address,request,permission,agent.address,now,guardian(request.tokenId));
-        const config=readOutingConfig({ARCADE_OUTINGS_ENABLED:'true',ARCADE_RECEIPT_TOKEN:token,ARCADE_AGENT_PRIVATE_KEY:`0x${'22'.repeat(32)}`})!;
+        const config=readOutingConfig({GIWA_SEPOLIA_RPC_URL:'http://127.0.0.1:8545',ARCADE_OUTINGS_ENABLED:'true',ARCADE_RECEIPT_TOKEN:token,ARCADE_AGENT_PRIVATE_KEY:`0x${'22'.repeat(32)}`})!;
         const body={x402Version:2 as const,accepts:[buildErc7710PaymentRequirements({amount:'1000000',payTo:ARCADE_PAY_TO,
             facilitatorAddresses:[ARCADE_REDEEMER],delegationManager:deployment.environment.DelegationManager})]};
         const submit=(status:number,errorReason?:string,transaction:Hex|''='')=>createOutingPayment(config,r=>r.headers.get('Payment-Signature')
@@ -120,14 +120,14 @@ describe('restricted ownership and permission', () => {
     test('disabled by default; never substitute a funded signer or silently enable malformed flags', () => {
         expect(readOutingConfig({})).toBeNull();
         expect(() => readOutingConfig({ARCADE_OUTINGS_ENABLED:'yes'})).toThrow();
-        expect(() => readOutingConfig({ARCADE_OUTINGS_ENABLED:'true',ARCADE_RECEIPT_TOKEN:token})).toThrow();
-        expect(() => readOutingConfig({ARCADE_OUTINGS_ENABLED:'true',ARCADE_RECEIPT_TOKEN:token,ARCADE_AGENT_PRIVATE_KEY:`0x${'22'.repeat(32)}`, FACILITATOR_SIGNER_PRIVATE_KEY:`0x${'22'.repeat(32)}`})).toThrow('same account');
-        expect(readOutingConfig({ARCADE_OUTINGS_ENABLED:'true',ARCADE_RECEIPT_TOKEN:token,ARCADE_AGENT_PRIVATE_KEY:`0x${'22'.repeat(32)}`})?.account.address).toBe(agent.address);
+        expect(() => readOutingConfig({GIWA_SEPOLIA_RPC_URL:'http://127.0.0.1:8545',ARCADE_OUTINGS_ENABLED:'true',ARCADE_RECEIPT_TOKEN:token})).toThrow();
+        expect(() => readOutingConfig({GIWA_SEPOLIA_RPC_URL:'http://127.0.0.1:8545',ARCADE_OUTINGS_ENABLED:'true',ARCADE_RECEIPT_TOKEN:token,ARCADE_AGENT_PRIVATE_KEY:`0x${'22'.repeat(32)}`, FACILITATOR_SIGNER_PRIVATE_KEY:`0x${'22'.repeat(32)}`})).toThrow('same account');
+        expect(readOutingConfig({GIWA_SEPOLIA_RPC_URL:'http://127.0.0.1:8545',ARCADE_OUTINGS_ENABLED:'true',ARCADE_RECEIPT_TOKEN:token,ARCADE_AGENT_PRIVATE_KEY:`0x${'22'.repeat(32)}`})?.account.address).toBe(agent.address);
     });
     test('receipt reads follow GIWA_SEPOLIA_RPC_URL like the other services', () => {
         const base = {ARCADE_OUTINGS_ENABLED:'true',ARCADE_RECEIPT_TOKEN:token,ARCADE_AGENT_PRIVATE_KEY:`0x${'22'.repeat(32)}`};
-        expect(readOutingConfig(base)?.rpcUrl).toBe('https://sepolia-rpc.giwa.io/');
-        expect(readOutingConfig({...base, GIWA_SEPOLIA_RPC_URL:'https://rpc.provider.example/v1/key'})?.rpcUrl).toBe('https://rpc.provider.example/v1/key');
+        expect(() => readOutingConfig(base)).toThrow('GIWA_SEPOLIA_RPC_URL');
+        expect(readOutingConfig({...base, GIWA_SEPOLIA_RPC_URL:'https://test.giwa-sepolia.quiknode.pro/fake-token'})?.rpcUrl).toBe('https://test.giwa-sepolia.quiknode.pro/fake-token');
         expect(() => readOutingConfig({...base, GIWA_SEPOLIA_RPC_URL:'http://rpc.provider.example'})).toThrow('HTTPS');
     });
 });
@@ -524,7 +524,7 @@ describe('a signed header always ends, and never by guessing',()=>{
     test('a facilitator that is down when the seller starts costs an old expired outing nothing',async()=>{
         const path=file(),before=store(path),job=insert(before,undefined,1);
         job.status='paused';job.error='payment_unresolved';job.pending={game:'stamp',seed:3,header:'paid-days-ago',transaction:null};before.save(job);before.close();
-        const db=store(path),config=readOutingConfig({ARCADE_OUTINGS_ENABLED:'true',ARCADE_RECEIPT_TOKEN:token,ARCADE_AGENT_PRIVATE_KEY:`0x${'22'.repeat(32)}`})!;
+        const db=store(path),config=readOutingConfig({GIWA_SEPOLIA_RPC_URL:'http://127.0.0.1:8545',ARCADE_OUTINGS_ENABLED:'true',ARCADE_RECEIPT_TOKEN:token,ARCADE_AGENT_PRIVATE_KEY:`0x${'22'.repeat(32)}`})!;
         let clock=now+3*DAY,up=false,asked=0;
         const seller=(request:Request)=>{
             asked++;expect(request.headers.get('Payment-Signature')).toBe('paid-days-ago');

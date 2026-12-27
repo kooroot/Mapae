@@ -13,13 +13,15 @@ import {vault} from "./vault";
 
 async function runtime(deps: MarketplaceApiDependencies, service: Service): Promise<Runtime> {
     if (!deps.db) throw new Error("missing_task_db");
+    // Listing, stopping and queue heartbeats must still work when the chain is offline.
+    let chain: Runtime["chain"] | undefined;
     return {
         db: deps.db,
         repo: deps.repo,
         ai: deps.ai,
         service,
         vault: await vault(deps.taskKey),
-        chain: marketReader(deps.rpcUrl),
+        get chain() {return chain ??= marketReader(deps.rpcUrl);},
         now: () => deps.now ?? Date.now(),
     };
 }

@@ -5,7 +5,7 @@ import {createMapaeDelegationProvider} from '@mapae/delegation/x402';
 import {payForDelegatedResource} from '@mapae/delegation/payment-client';
 import {PAYMENT_IDENTIFIER_SETTLED, reconcileSettlementReceipt, throttledHttp} from '@mapae/delegation';
 import {ARCADE_PAY_TO, ARCADE_REDEEMER, ARCADE_SELLER, ARCADE_TICKET_AMOUNT} from '@mapae/arcade/tickets';
-import {decodePaymentResponseHeader, GIWA_SEPOLIA_CAIP2, MOCK_USDC, giwaSepolia, PAYMENT_RESPONSE_HEADER, parseNodeRpcUrl, toTokenAmount} from '@mapae/shared';
+import {decodePaymentResponseHeader, GIWA_SEPOLIA_CAIP2, MOCK_USDC, giwaSepolia, PAYMENT_RESPONSE_HEADER, requireGiwaRpcUrl, toTokenAmount} from '@mapae/shared';
 import {deployment} from '../deployment';
 import {object} from './validation';
 import {MAX_LEAF_SECONDS, OutingPaymentError, type OutingPayment} from './runner';
@@ -34,7 +34,7 @@ export function readOutingConfig(env: Record<string, string | undefined> = proce
     // Compare only the new role to siblings: existing same-role key/address aliases are legal.
     for (const [name, address] of Object.entries(roles)) {if (name !== 'ARCADE_AGENT') assertFundedKeySeparation({ARCADE_AGENT: account.address, [name]: address});}
     if (account.address === ARCADE_REDEEMER || account.address === ARCADE_PAY_TO) throw new Error('ARCADE_AGENT_PRIVATE_KEY must be separate from settlement roles');
-    const rpcUrl = parseNodeRpcUrl(env.GIWA_SEPOLIA_RPC_URL?.trim() || giwaSepolia.rpcUrls.default.http[0]);
+    const rpcUrl = requireGiwaRpcUrl(env.GIWA_SEPOLIA_RPC_URL);
     return {account, token: env.ARCADE_RECEIPT_TOKEN.trim(), rpcUrl};
 }
 

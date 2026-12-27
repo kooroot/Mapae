@@ -34,9 +34,10 @@
                 }
             ],
             // Edge cache misses a minute: from one network, and from everyone (src/lib/miss-budget.ts). Each Cloudflare location
-            // counts for itself, and roughly. Bindings with one id share its count across the account: `app` has these too, because
-            // both sites stand before one seller and one RPC. No other Worker may use them.
+            // counts approximately. The two GIWA budgets are shared by all sites. Only app and landing serve Arcade routes.
             "ratelimits": [
+                {"name": "GIWA_RPC_NETWORK_MISSES", "namespace_id": "7107", "simple": {"limit": 120, "period": 60}},
+                {"name": "GIWA_RPC_ALL_MISSES", "namespace_id": "7108", "simple": {"limit": 600, "period": 60}},
                 // An RPC read each, on the endpoint the payment services share: all 300 are five a second. The arcade draws
                 // guardians itself, so only NFT viewers come here, and 60 cover a full page of theirs.
                 {"name": "GUARDIAN_ART_NETWORK_MISSES", "namespace_id": "7101", "simple": {"limit": 60, "period": 60}},
@@ -70,6 +71,8 @@
             ],
             // The limits of `landing`, by the same ids.
             "ratelimits": [
+                {"name": "GIWA_RPC_NETWORK_MISSES", "namespace_id": "7107", "simple": {"limit": 120, "period": 60}},
+                {"name": "GIWA_RPC_ALL_MISSES", "namespace_id": "7108", "simple": {"limit": 600, "period": 60}},
                 {"name": "GUARDIAN_ART_NETWORK_MISSES", "namespace_id": "7101", "simple": {"limit": 60, "period": 60}},
                 {"name": "GUARDIAN_ART_ALL_MISSES", "namespace_id": "7102", "simple": {"limit": 300, "period": 60}},
                 {"name": "RANKING_NETWORK_MISSES", "namespace_id": "7103", "simple": {"limit": 120, "period": 60}},
@@ -88,6 +91,10 @@
                     "pattern": "faucet.mapae.io",
                     "custom_domain": true
                 }
+            ],
+            "ratelimits": [
+                {"name": "GIWA_RPC_NETWORK_MISSES", "namespace_id": "7107", "simple": {"limit": 120, "period": 60}},
+                {"name": "GIWA_RPC_ALL_MISSES", "namespace_id": "7108", "simple": {"limit": 600, "period": 60}}
             ],
             "d1_databases": [
                 {
@@ -122,6 +129,10 @@
                     "custom_domain": true
                 }
             ],
+            "ratelimits": [
+                {"name": "GIWA_RPC_NETWORK_MISSES", "namespace_id": "7107", "simple": {"limit": 120, "period": 60}},
+                {"name": "GIWA_RPC_ALL_MISSES", "namespace_id": "7108", "simple": {"limit": 600, "period": 60}}
+            ],
             "d1_databases": [
                 {
                     "binding": "ARCADE_DB",
@@ -140,6 +151,8 @@
     ],
     // The limits of `landing`, for local dev. Environments do not inherit them.
     "ratelimits": [
+        {"name": "GIWA_RPC_NETWORK_MISSES", "namespace_id": "7107", "simple": {"limit": 120, "period": 60}},
+        {"name": "GIWA_RPC_ALL_MISSES", "namespace_id": "7108", "simple": {"limit": 600, "period": 60}},
         {"name": "GUARDIAN_ART_NETWORK_MISSES", "namespace_id": "7101", "simple": {"limit": 60, "period": 60}},
         {"name": "GUARDIAN_ART_ALL_MISSES", "namespace_id": "7102", "simple": {"limit": 300, "period": 60}},
         {"name": "RANKING_NETWORK_MISSES", "namespace_id": "7103", "simple": {"limit": 120, "period": 60}},

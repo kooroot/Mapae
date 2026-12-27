@@ -57,8 +57,9 @@ when investigating gaps. Its browser check exercises both Faucet tabs in English
 and Korean with all API calls intercepted. This runner measures its own disk.
 See apps/ops-monitor/README.md.
 
-BACKEND UPGRADE d4ab192 -> c1643b4 (systemd VM)
-Follow scripts/ops/upgrade-c1643b4.ko.md. Download the script outside the
+BACKEND UPGRADE GIWA QuickNode and order recovery
+Follow scripts/ops/upgrade-giwa.ko.md for the active Cloud Run or VM target.
+Only for a systemd VM, download the script outside the
 serving checkout and never run git pull there while the services are running.
 The rollback command changes the source only and keeps the active databases.
 
@@ -88,6 +89,7 @@ be started as if no newer transactions happened. No tool here sends a transactio
 
 READ-ONLY FINANCIAL RECONCILIATION
   bun scripts/ops/reconcile.ts /absolute/seller.sqlite /absolute/facilitator.sqlite
+  # --chain requires server-only GIWA_SEPOLIA_RPC_URL (GIWA Sepolia QuickNode).
   bun scripts/ops/reconcile.ts /absolute/seller.sqlite /absolute/facilitator.sqlite --chain
 Optional --profiles /recovery/d1-export.sqlite joins durable cloud admissions.
 The cloud file is an isolated SQLite database loaded from a D1 export, never a

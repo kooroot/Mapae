@@ -1,6 +1,6 @@
 import {openStore, type PaymentSchedule} from "@mapae/store";
 import {loadDelegatedAgentRuntime} from "@mapae/delegation";
-import {redactForLog} from "@mapae/shared";
+import {redactForLog, requireGiwaRpcUrl} from "@mapae/shared";
 import {paymentExecutor, tick} from "./scheduler.js";
 async function main() {
     const [command, argument] = process.argv.slice(2);
@@ -26,6 +26,7 @@ async function main() {
             print(command === "runs" ? store.schedules.runs(argument) : store.schedules.get(argument)); return;
         }
         // Loading keys/RPC is only needed when executing jobs, never for local management.
+        requireGiwaRpcUrl(process.env.GIWA_SEPOLIA_RPC_URL);
         const runtime = await loadDelegatedAgentRuntime();
         const execute = paymentExecutor(store.schedules, runtime);
         let running = true;

@@ -23,7 +23,7 @@ const owner=privateKeyToAccount(`0x${'11'.repeat(32)}`).address, agent=privateKe
 const receiver=privateKeyToAccount(`0x${'33'.repeat(32)}`).address, collection='0x5555555555555555555555555555555555555555' as Address;
 const payer='0x1234567890123456789012345678901234567890' as Address, seed=`0x${'77'.repeat(32)}` as Hex;
 const tx=`0x${'44'.repeat(32)}` as Hex, blockHash=`0x${'55'.repeat(32)}` as Hex;
-const env={ARCADE_OUTINGS_ENABLED:'true',ARCADE_GUARDIAN_ADDRESS:collection,ARCADE_RESULT_PRIVATE_KEY:`0x${'88'.repeat(32)}`,ARCADE_AGENT_PRIVATE_KEY:`0x${'22'.repeat(32)}`};
+const env={GIWA_SEPOLIA_RPC_URL:'http://127.0.0.1:8545',ARCADE_OUTINGS_ENABLED:'true',ARCADE_GUARDIAN_ADDRESS:collection,ARCADE_RESULT_PRIVATE_KEY:`0x${'88'.repeat(32)}`,ARCADE_AGENT_PRIVATE_KEY:`0x${'22'.repeat(32)}`};
 const config=readGuardianConfig(env)!, now=2_000_000_000_000;
 const snapshot=(tokenId='1'):GuardianSnapshot=>({chainId:91342,collection,tokenId,owner,ownershipEpoch:'1',seed,traitsHash:guardianTraitsHash(seed),ruleset:ARCADE_RULESET_VERSION});
 const token=(tokenId='1'):GuardianToken=>({tokenId,owner,ownershipEpoch:'1',seed,sequence:'1',revealed:true,progress:emptyProgress(),honors:emptyHonors()});

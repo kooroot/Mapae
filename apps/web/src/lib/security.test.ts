@@ -54,7 +54,6 @@ describe("document security policy", () => {
         expect(sources(policy, "script-src")).toEqual(["'self'", `'nonce-${NONCE}'`]);
         expect(sources(policy, "connect-src")).toEqual([
             "'self'",
-            "https://sepolia-rpc.giwa.io",
             "https://facilitator.mapae.io",
             "https://fortuna-staging.dourolabs.app",
         ]);
