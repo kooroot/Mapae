@@ -9,7 +9,9 @@ import {body, error, json, object} from "../lib/siwe-session";
 import {parseFacilitators, parseListing, productRef, RESOURCE_BYTES, sameListing, SELLER_ORIGIN, type Listing, type ProductRef} from "./checkout";
 import {parseShelf, resourcePath} from "./contract";
 import {parseFields, parseValues, withValues, type Values} from "./inputs";
-import {noteSale, deliveryStatus} from "./sales";
+import {noteSale, noteResponse, resolveSale} from "./sales";
+import {archivePayload, keepCheckout} from "./orders/archive";
+import {ARCHIVE_BYTES, decodeTerms, type Payload} from "@mapae/shared/delivery";
 import {boundedJson, type Service} from "./service";
 
 const PUBLIC_GET = {method: "GET", redirect: "manual", credentials: "omit", cache: "no-store"} as const;
@@ -28,11 +30,14 @@ export async function currentListing(service: Service, ref: ProductRef): Promise
     const item = found[0], external = shelf.kind === "external";
     const canonical = SELLER_ORIGIN + resourcePath(ref.slug, ref.key);
     if (!external && item.url !== canonical && item.url !== service.base + resourcePath(ref.slug, ref.key)) return null;
-    const configured = external && service.db ? await service.db.prepare("SELECT fields FROM market_inputs WHERE slug = ? AND item = ? AND url = ?")
-        .bind(ref.slug, ref.key, item.url).first<{fields: string}>() : null;
-    const fields = configured ? parseFields(JSON.parse(configured.fields)) : [];
+    const configured = external && service.db ? await service.db.prepare(
+        `SELECT (SELECT fields FROM market_inputs WHERE slug = ?1 AND item = ?2 AND url = ?3) AS fields,
+                (SELECT terms FROM market_outputs WHERE slug = ?1 AND item = ?2 AND url = ?3) AS terms`)
+        .bind(ref.slug, ref.key, item.url).first<{fields: string | null; terms: string | null}>() : null;
+    const fields = configured?.fields ? parseFields(JSON.parse(configured.fields)) : [];
     if (!fields) return null;
     return parseListing({
+        ...(configured?.terms ? decodeTerms(configured.terms) : {}),
         slug: ref.slug, key: ref.key, fields, shop: shelf.name, name: item.name, description: item.description, price: item.price, external,
         url: external ? item.url : canonical, payTo: external ? item.payTo : data.payTo,
     });
@@ -91,19 +96,22 @@ async function readResource(response: Response, max: number): Promise<Uint8Array
 }
 
 /** No Set-Cookie, Location, seller HTML or other active content crosses the origin boundary. */
-export async function relay(service: Service, listing: Listing, signature: string | null, values: Values | undefined, source: "checkout" | "task"): Promise<Response> {
+export async function relay(service: Service, listing: Listing, signature: string | null, values: Values | undefined, source: "checkout" | "task", capture?: (result: Payload) => void): Promise<Response> {
     const destination = listing.external ? withValues(listing.url, values) : service.base + resourcePath(listing.slug, listing.key);
     const {db, defer} = service;
     // Before the send, so a buyer who disconnects cannot lose a paid sale. Null only means "not counted":
     // the seller and its facilitator judge the payment itself, and they refuse a bad one.
-    const leaf = signature && db ? await noteSale(db, listing, signature, Date.now()).catch(() => null) : null;
+    const sale = signature && db ? await noteSale(db, listing, signature, Date.now(), source) : null;
+    if (sale === "duplicate") return error("order_changed",409);
     const upstream = await service.fetcher(destination, {
         ...PUBLIC_GET, headers: signature ? {[PAYMENT_SIGNATURE_HEADER]: signature} : {}, signal: AbortSignal.timeout(signature ? 50_000 : 12_000),
     });
-    if (leaf && db && defer) {
+    const respondedAt = Date.now();
+    if (sale && db && defer) {
         // Scheduled charges reconcile this same receipt in settle(), including lost responses.
         const receipt = source === "checkout" ? upstream.headers.get(PAYMENT_RESPONSE_HEADER) : null;
-        defer(deliveryStatus(db, leaf, upstream.ok, receipt, service.rpcUrl).catch(() => {}));
+        defer(noteResponse(db, sale, upstream.status, respondedAt, receipt)
+            .then(hash=>hash ? resolveSale(db, hash, service.rpcUrl, sale.leaf) : undefined).catch(() => {}));
     }
     const headers = new Headers(json({}).headers);
     const headerName = signature ? PAYMENT_RESPONSE_HEADER : PAYMENT_REQUIRED_HEADER;
@@ -120,8 +128,24 @@ export async function relay(service: Service, listing: Listing, signature: strin
         return new Response(null, {status, headers});
     }
     const media = upstream.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase();
-    headers.set("Content-Type", media === "application/json" || media?.endsWith("+json") ? "application/json" : "text/plain; charset=utf-8");
-    return new Response(await readResource(upstream, RESOURCE_BYTES), {status: 200, headers});
+    const isJson = media === "application/json" || !!media?.endsWith("+json");
+    headers.set("Content-Type", isJson ? "application/json" : "text/plain; charset=utf-8");
+    const keep = capture || (sale && db && service.taskKey);
+    // A byte range can itself be a complete, valid JSON object. Neither the browser nor
+    // a scheduled task should accept that fragment as a deliverable.
+    const partial = upstream.status === 206 || upstream.headers.has("Content-Range");
+    if (partial) await upstream.body?.cancel().catch(() => {});
+    const raw = partial ? new Uint8Array() : await readResource(upstream, keep ? ARCHIVE_BYTES : RESOURCE_BYTES);
+    if (keep) {
+        let payload: Payload;
+        try { payload = partial ? {truncated: true} : archivePayload(raw, isJson, signature); }
+        catch { payload = {invalid: true}; }
+        capture?.(payload);
+        if (sale && db && service.taskKey && source === "checkout")
+            await keepCheckout(db, service.taskKey, sale, upstream.status, payload, respondedAt).catch(() => {});
+        if (payload.invalid) return new Response(null, {status: 200, headers});
+    }
+    return new Response(raw.subarray(0, RESOURCE_BYTES + 1), {status: 200, headers});
 }
 
 /** Only anonymous GETs, through the same listing resolution, transport and 402 parser as checkout. */
@@ -174,5 +198,8 @@ export async function marketplaceCheckout(request: Request, route: "quote" | "pu
     if (!listing || !sameListing(expected, listing)) return error("listing_changed", 409);
     const values = parseValues(listing.fields ?? [], input.values);
     if (!values) return error("invalid_request", 400);
-    return relay(service, listing, signature, values, "checkout");
+    const response = relay(service, listing, signature, values, "checkout");
+    // Keep the same dispatch alive across a tab close. Never send a second request.
+    if (signature && service.defer) service.defer(response.then(() => {}, () => {}));
+    return response;
 }

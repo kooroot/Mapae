@@ -1,4 +1,5 @@
 import {record} from "../checkout";
+import {inspectPayload, usablePayload} from "@mapae/shared/delivery";
 import type {Result} from "./model";
 
 export type Watch = {path: string; initial: string};
@@ -26,8 +27,8 @@ export function parseWatch(raw: unknown): Watch | null {
 }
 
 /** Read only named own fields on a complete JSON object. Missing or malformed data never opens the gate. */
-function read(path: string, result: Result | null) {
-    if (!result?.text || result.truncated) return;
+function read(path: string, result: Result | null, required?: string[]) {
+    if (!result?.text || !usablePayload(inspectPayload(result,required))) return;
     let data: unknown;
     try {
         data = JSON.parse(result.text);
@@ -41,9 +42,9 @@ function read(path: string, result: Result | null) {
     return decimal(data);
 }
 
-export function checkWatch(watch: Watch, current: Result | null, previous: Result | null | undefined) {
-    const value = read(watch.path, current);
-    const before = previous === undefined ? watch.initial : read(watch.path, previous);
+export function checkWatch(watch: Watch, current: Result | null, previous: Result | null | undefined, required?: string[]) {
+    const value = read(watch.path, current, required);
+    const before = previous === undefined ? watch.initial : read(watch.path, previous, required);
     if (value === undefined || before === undefined) return "unknown";
     return value === before ? "unchanged" : "go";
 }

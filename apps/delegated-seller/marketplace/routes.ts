@@ -1,8 +1,10 @@
 import {createHash, timingSafeEqual} from "node:crypto";
 import {Hono} from "hono";
-import {redactForLog} from "@mapae/shared";
+import {MOCK_USDC, redactForLog} from "@mapae/shared";
 import {parseListingUrl} from "@mapae/shared/marketplace";
-import {getAddress, isAddress, type Address} from "viem";
+import {getAddress, isAddress, isHash, type Address} from "viem";
+import {ownerPayerAccount} from "@mapae/delegation/account-bootstrap";
+import {deployment} from "../deployment";
 import {displayAmount} from "../app.js";
 import type {ItemRecord, MarketplaceStore, ShopRecord} from "./store";
 import {
@@ -163,6 +165,20 @@ export function createMarketplaceApp(options: MarketplaceAppOptions) {
         c.set("owner", getAddress(owner));
         c.set("store", options.store);
         await next();
+    });
+
+    // This route has no access to a paywall and can never issue a replacement.
+    app.post("/ticket", async (c) => {
+        const {tx} = fields(await readJson(c.req.raw), {tx: "string"});
+        if (typeof tx !== "string" || !isHash(tx)) throw new MarketplaceError("invalid_request");
+        const {address} = await ownerPayerAccount(deployment.environment, c.get("owner"));
+        const row = c.get("store").purchasedTicket(address, tx);
+        return c.json({
+            ticket: {
+                code: row.ticket, shop: {slug: row.slug}, item: {key: row.item}, transaction: tx,
+                amount: displayAmount(BigInt(row.amount)) + " " + MOCK_USDC.symbol, issuedAt: new Date(row.created).toISOString(), status: row.status,
+            },
+        }, 200, {"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"});
     });
 
     app.get("/mine", (c) => c.json({

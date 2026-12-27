@@ -1,10 +1,10 @@
 /**
- * Alerting is a state machine over named checks, so a failure pages once rather than
- * every five minutes: ok→fail notifies immediately, a check that stays failing is
- * reminded at most hourly, and fail→ok notifies once. Everything here is pure; the
- * Worker supplies the stored row and the clock.
+ * Persist the observation even when we wait to page. A failed row with no notification
+ * time has not been announced, so a quick recovery needs no Telegram message.
  */
 export const REMINDER_MS = 60 * 60_000;
+const CONFIRM_MS = 10 * 60_000;
+const FEED_REMINDER_MS = 6 * REMINDER_MS;
 /**
  * Cron ticks are not exactly five minutes apart. Without slack an hourly reminder due at
  * 60:00 lands on the tick at 64:59 or, when that tick ran a second early, at 69:59.
@@ -16,7 +16,7 @@ export interface AlertRow {
     ok: boolean;
     /** When the current state began. */
     since: number;
-    /** When the last notification for this check went out, or null if none ever did. */
+    /** When this state was last announced. Null while a warning awaits confirmation. */
     lastNotified: number | null;
 }
 
@@ -27,6 +27,8 @@ export interface Observation {
     ok: boolean;
     /** A short operator-facing description. Never a secret, a URL with a key, or a raw error. */
     detail?: string;
+    /** A missing external feed can recover between ticks. Only applies to WARN. */
+    confirm?: true;
 }
 
 // Each component has its own binary incident and recovery clock in alert_state.
@@ -49,21 +51,24 @@ export interface Transition {
     detail?: string;
 }
 
-/**
- * A check never seen before that is failing counts as a fresh failure: the first deploy,
- * or a newly added check, should page on a real fault rather than wait for a recovery.
- */
 export function transition(previous: AlertRow | null, observed: Observation, now: number): Transition {
     const {name, ok, detail} = observed;
-    if (!previous) return ok
-        ? {row: {name, ok, since: now, lastNotified: null}, event: null}
-        : {row: {name, ok, since: now, lastNotified: now}, event: "failed", detail};
-    if (previous.ok && ok) return {row: previous, event: null};
-    if (previous.ok) return {row: {name, ok, since: now, lastNotified: now}, event: "failed", detail};
-    if (ok) return {row: {name, ok, since: now, lastNotified: now}, event: "recovered", detail};
-    if (previous.lastNotified === null || now - previous.lastNotified >= REMINDER_MS - REMINDER_SLACK_MS)
-        return {row: {...previous, lastNotified: now}, event: "still_failing", detail};
-    return {row: previous, event: null};
+    if (ok) {
+        if (previous?.ok) return {row: previous, event: null};
+        if (!previous || previous.lastNotified === null)
+            return {row: {name, ok, since: now, lastNotified: null}, event: null};
+        return {row: {name, ok, since: now, lastNotified: now}, event: "recovered", detail};
+    }
+    const confirm = observed.confirm && checkLevel(observed) === "WARN";
+    const incident = previous && !previous.ok ? previous : {name, ok, since: now, lastNotified: null};
+    if (incident.lastNotified === null) {
+        if (confirm && now - incident.since < CONFIRM_MS - REMINDER_SLACK_MS)
+            return {row: incident, event: null};
+        return {row: {...incident, lastNotified: now}, event: "failed", detail};
+    }
+    if (now - incident.lastNotified >= (confirm ? FEED_REMINDER_MS : REMINDER_MS) - REMINDER_SLACK_MS)
+        return {row: {...incident, lastNotified: now}, event: "still_failing", detail};
+    return {row: incident, event: null};
 }
 
 function duration(ms: number): string {

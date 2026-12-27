@@ -20,7 +20,6 @@ export const SOURCES = {
 
 export const SENTIMENT = ["Extreme Fear", "Fear", "Neutral", "Greed", "Extreme Greed"] as const;
 export const STATUS = ["none", "minor", "major", "critical", "maintenance"] as const;
-export const NETWORK = ["operational", "degraded_performance", "partial_outage", "major_outage", "under_maintenance"] as const;
 export type Topic = "overview" | "giwa" | "btc" | "eth" | "market" | "trends" | "comparison" | "security";
 
 const names: Record<Coin, RegExp> = {

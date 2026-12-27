@@ -1,4 +1,5 @@
 import {parseListingAddress, parseListingPrice, parseListingUrl} from "@mapae/shared/marketplace";
+import {outputTerms, type OutputTerms} from "@mapae/shared/delivery";
 import type {Address} from "viem";
 import {parseFields, type InputName, type Values} from "./inputs";
 import type {Product} from "./agent";
@@ -9,7 +10,7 @@ export const RESOURCE_BYTES = 16 * 1024;
 export const GRANT_SECONDS = 300;
 
 export type ProductRef = {slug: string; key: string};
-export type Listing = ProductRef & {
+export type Listing = ProductRef & Partial<OutputTerms> & {
     shop: string; name: string; description: string; price: string; payTo: Address; url: string; external: boolean; fields?: InputName[];
 };
 export type Quote = {listing: Listing; facilitators: Address[]; values?: Values};
@@ -35,14 +36,17 @@ export function parseListing(value: unknown): Listing | null {
     const payTo = parseListingAddress(value.payTo);
     if (!payTo || (value.external ? parseListingUrl(value.url)?.url !== value.url : value.url !== SELLER_ORIGIN + resourcePath(ref.slug, ref.key))) return null;
     const fields = value.fields === undefined ? [] : parseFields(value.fields);
-    if (!fields || (fields.length && !value.external)) return null;
-    return {...ref, ...(fields.length ? {fields} : {}), shop: value.shop, name: value.name, description: value.description, price: value.price, payTo, url: value.url, external: value.external};
+    const terms = outputTerms(value);
+    if (!fields || !terms || ((fields.length || terms.required.length) && !value.external)) return null;
+    return {...ref, ...(fields.length ? {fields} : {}), ...(terms.required.length ? terms : {}), shop: value.shop, name: value.name, description: value.description, price: value.price, payTo, url: value.url, external: value.external};
 }
 
 /** A new catalogue entry at an old key requires a new decision. */
 export function sameListing(a: Listing, b: Listing): boolean {
     return a.slug === b.slug && a.key === b.key && a.shop === b.shop && a.name === b.name && a.description === b.description &&
-        a.price === b.price && a.payTo === b.payTo && a.url === b.url && a.external === b.external && (a.fields ?? []).join() === (b.fields ?? []).join();
+        a.price === b.price && a.payTo === b.payTo && a.url === b.url && a.external === b.external &&
+        (a.fields ?? []).join() === (b.fields ?? []).join() && (a.required ?? []).join() === (b.required ?? []).join() &&
+        a.timing?.field === b.timing?.field && a.timing?.minutes === b.timing?.minutes;
 }
 
 export function parseQuote(value: unknown, product: Product): Quote {
@@ -52,7 +56,7 @@ export function parseQuote(value: unknown, product: Product): Quote {
     if (!listing || !facilitators || !sameListing(listing, {
         slug: shop.slug, key: item.key, name: item.name, shop: shop.name, description: item.description,
         url: item.url ?? SELLER_ORIGIN + resourcePath(shop.slug, item.key),
-        price: item.price, payTo: listing.payTo, fields: listing.fields, external: shop.kind === "external",
+        price: item.price, payTo: listing.payTo, fields: listing.fields, required: listing.required, timing: listing.timing, external: shop.kind === "external",
     })) throw new Error("listing_changed");
     return {listing, facilitators};
 }

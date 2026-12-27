@@ -1,5 +1,5 @@
 import {validateAccountBootstrap} from '@mapae/delegation/account-bootstrap';
-import {parseActiveDeploymentArtifactJson, MAX_PERMISSION_CONTEXT_HEX_LENGTH} from '@mapae/delegation/config';
+import {MAX_PERMISSION_CONTEXT_HEX_LENGTH} from '@mapae/delegation/config';
 import {decodeTimestampTerms} from '@mapae/delegation/delegation-status';
 import {buildRootDelegationTypedData} from '@mapae/delegation/signing';
 import {preparePeriodDelegation} from '@mapae/delegation/policy';
@@ -8,9 +8,8 @@ import {GUARDIAN_MAX_SUPPLY} from '@mapae/arcade/guardians';
 import {MAX_OUTING_ADMISSIONS, OUTING_PERMISSION_SECONDS, type OutingStart} from '@mapae/arcade/outings';
 import {MOCK_USDC} from '@mapae/shared';
 import {getAddress, isHex, hashTypedData, type Address, type Hex} from 'viem';
-import artifact from '../../../deployments/giwa-sepolia.framework.json';
+import {deployment} from '../deployment';
 
-export const deployment = parseActiveDeploymentArtifactJson(JSON.stringify(artifact));
 export const ID = /^[A-Za-z0-9_-]{8,80}$/;
 export const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 export class OutingError extends Error {

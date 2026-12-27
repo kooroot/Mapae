@@ -3,6 +3,7 @@ import {assembleRootPermission, buildRootDelegationTypedData, prepareRootPermiss
 import {createMapaeDelegationProvider} from "@mapae/delegation/x402";
 import type {PeriodPolicy} from "@mapae/delegation/policy";
 import {giwaSepolia, MOCK_USDC, PAYMENT_SIGNATURE_HEADER} from "@mapae/shared";
+import type {OutputTerms} from "@mapae/shared/delivery";
 import {parseListingPrice} from "@mapae/shared/marketplace";
 import type {Delegation} from "@metamask/smart-accounts-kit";
 import {getAddress, type Address} from "viem";
@@ -17,15 +18,15 @@ import type {Locale} from "../lib/i18n";
 import {requestProduct} from "./charge";
 import {checkoutPost, GRANT_SECONDS, RESOURCE_BYTES, type Quote} from "./checkout";
 import {checkOrderStorage, lastOrder, saveOrder, type Order} from "./purchase-store";
-import {verifyOrder} from "./settlement";
+import {verifyOrder, type Evidence} from "./settlement";
 
 export type PaymentPhase = "offer" | "chain" | "balance" | "signature" | "bootstrap" | "sending" | "verifying";
 export type PaymentErrorCode = "offer" | "changed" | "wallet" | "cancelled" | "funds" | "bootstrap" | "network" | "storage" | "pending" | "budget";
 export class PaymentError extends Error {
     constructor(readonly code: PaymentErrorCode) {super(code);}
 }
-export type Delivery = {text: string; truncated: boolean; hosted: boolean};
-export type PaymentOutcome = {order: Order; delivery?: Delivery};
+export type Delivery = Partial<OutputTerms> & {text: string; truncated: boolean; hosted: boolean};
+export type PaymentOutcome = {order: Order; delivery?: Delivery; proof?: Evidence};
 export type Buyer = {config: Config; connector: Connector; owner: Address; locale: Locale; signal: AbortSignal; phase: (step: PaymentPhase) => void};
 
 export function purchasePolicy(quote: Quote, remaining: bigint): PeriodPolicy {
@@ -125,12 +126,12 @@ function paymentError(error: unknown) {
     return new PaymentError(wallet ? "wallet" : "network");
 }
 
-function delivery(result: DelegatedPaymentResult, hosted: boolean): Delivery | undefined {
+function delivery(result: DelegatedPaymentResult, listing: Quote["listing"]): Delivery | undefined {
     if (!result.ok) return undefined;
     try {
         const text = typeof result.resource === "string" ? result.resource : JSON.stringify(result.resource, null, 2);
         if (!text) return undefined;
-        return {hosted, text: text.slice(0, RESOURCE_BYTES), truncated: !!result.truncated || text.length > RESOURCE_BYTES};
+        return {hosted: !listing.external, required: listing.required, timing: listing.timing, text: text.slice(0, RESOURCE_BYTES), truncated: !!result.truncated || text.length > RESOURCE_BYTES};
     } catch {return undefined;}
 }
 
@@ -172,13 +173,14 @@ async function payLocked(quote: Quote, policy: PeriodPolicy, buyer: Buyer): Prom
     } catch { /* Once submitted, every ambiguous outcome is recoverable, never retried. */ }
     if (!attempt.submitted) throw attempt.error ?? new PaymentError("offer");
     let order = attempt.submitted;
+    let proof: Evidence | undefined;
     if (result?.transaction) {
         buyer.phase("verifying");
-        const verified = await verifyOrder(order, result.transaction).catch(() => false);
-        order = {...order, transaction: result.transaction, state: verified ? "settled" : "pending"};
+        proof = await verifyOrder(order, result.transaction).catch(() => null) ?? undefined;
+        order = {...order, transaction: result.transaction, state: proof ? "settled" : "pending"};
         try {saveOrder(order);} catch { /* The earlier pending reference still allows recovery. */ }
     }
-    return {order, delivery: result && delivery(result, !quote.listing.external)};
+    return {order, proof, delivery: result && delivery(result, quote.listing)};
 }
 
 export async function purchase(quote: Quote, remaining: bigint, buyer: Buyer): Promise<PaymentOutcome> {

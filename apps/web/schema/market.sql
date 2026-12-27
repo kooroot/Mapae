@@ -21,6 +21,15 @@ CREATE TABLE IF NOT EXISTS market_inputs (
     PRIMARY KEY(slug, item)
 );
 
+-- A seller's required JSON fields apply only to the fixed endpoint and future quotes.
+CREATE TABLE IF NOT EXISTS market_outputs (
+    slug TEXT NOT NULL,
+    item TEXT NOT NULL,
+    url TEXT NOT NULL,
+    terms TEXT NOT NULL,
+    PRIMARY KEY(slug, item)
+);
+
 -- One distinct signed attempt. No query, wallet signature, ticket or API response.
 CREATE TABLE IF NOT EXISTS market_sales (
     leaf TEXT PRIMARY KEY,
@@ -38,6 +47,47 @@ CREATE INDEX IF NOT EXISTS market_sales_shop ON market_sales(slug, created DESC)
 CREATE INDEX IF NOT EXISTS market_sales_expiry ON market_sales(created);
 CREATE INDEX IF NOT EXISTS market_sales_payer ON market_sales(payer, created)
     WHERE tx IS NOT NULL AND confirmed IS NOT NULL;
+CREATE INDEX IF NOT EXISTS market_sales_pending ON market_sales(payer, created)
+    WHERE tx IS NULL;
+
+-- Bound to one signed attempt. Keep the order-time contract, never the payment header,
+-- query parameters or account secrets. Result envelopes use distinct authenticated labels.
+CREATE TABLE IF NOT EXISTS market_deliveries (
+    leaf TEXT PRIMARY KEY REFERENCES market_sales(leaf) ON DELETE CASCADE,
+    source TEXT NOT NULL CHECK(source IN ('checkout','task')),
+    shop_name TEXT,
+    item_name TEXT,
+    endpoint TEXT,
+    terms TEXT NOT NULL,
+    http_status INTEGER,
+    http_at INTEGER,
+    reported_tx TEXT,
+    checked_at INTEGER,
+    revision INTEGER NOT NULL DEFAULT 0,
+    original TEXT,
+    requested INTEGER,
+    reply TEXT,
+    replied INTEGER,
+    received INTEGER,
+    CHECK (requested IS NULL OR received IS NULL),
+    CHECK ((reply IS NULL) = (replied IS NULL))
+);
+CREATE INDEX IF NOT EXISTS market_deliveries_requested ON market_deliveries(requested) WHERE requested IS NOT NULL;
+CREATE TRIGGER IF NOT EXISTS market_http_success AFTER UPDATE OF http_status ON market_deliveries
+WHEN OLD.http_status IS NULL AND NEW.http_status BETWEEN 200 AND 299
+BEGIN
+    UPDATE market_sales SET delivered=1 WHERE leaf=NEW.leaf;
+END;
+
+-- A versioned action trail. No message, buyer identity or copy of a response.
+CREATE TABLE IF NOT EXISTS market_delivery_events (
+    leaf TEXT NOT NULL REFERENCES market_deliveries(leaf) ON DELETE CASCADE,
+    revision INTEGER NOT NULL CHECK(revision > 0),
+    action TEXT NOT NULL CHECK(action IN ('request','reply','restore','receive')),
+    at INTEGER NOT NULL,
+    reason TEXT NOT NULL,
+    PRIMARY KEY(leaf,revision)
+);
 
 -- Each task is a bounded, signed plan. One encrypted, one-use permission per slot.
 -- due and claimed_until are indexed so an idle minute does not scan past jobs.

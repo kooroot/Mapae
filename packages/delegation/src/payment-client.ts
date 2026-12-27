@@ -486,7 +486,7 @@ function escapeRegExp(value: string): string {
     return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-function redactBearerSecrets<T>(value: T, secrets: string[]): T {
+export function redactBearerSecrets<T>(value: T, secrets: string[]): T {
     const serialized = JSON.stringify(value);
     if (serialized === undefined) return value;
     let cleaned = serialized;
@@ -655,7 +655,7 @@ function isJsonMediaType(type: string): boolean {
  * not thrown away over a diagnostic header. The header's own strings (`errorReason`
  * and the like) are seller-controlled and never reach the result.
  */
-function readSettlementReceipt(
+export function readSettlementReceipt(
     header: string | null,
     delegator: Address,
 ): {transaction?: Hex} | undefined {

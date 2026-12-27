@@ -6,7 +6,8 @@ import {deployment} from "../../lib/chain-client";
 import {marketTestDb} from "../market-test-db";
 import {vault} from "../tasks/vault";
 import {tag} from "../tasks/store";
-import {confirmation, safeHeight, settlement, type ChainReader, type OrderProof} from "./order-evidence";
+import {confirmation, safeHeight, settlement, type ChainReader, type OrderProof} from "../orders/evidence";
+import {label as deliveryLabel} from "../orders/archive";
 import {reviewOrders} from "./orders";
 import {createPlan} from "./templates";
 import {execute} from "./execute";
@@ -194,6 +195,30 @@ test("order review reads only one owner's started steps, never trusts seller dat
     expect(missing[5]).toBe("Not verified");
     sqlite.run("UPDATE market_steps SET result='bad',reason=null WHERE task=?", [id]);
     expect((await reviewOrders(ctx, true, chain())).output.table?.[1]).toContain("저장 결과 조회 불가");
+});
+
+test("review and order detail use the same reply without copying private content into a report", async () => {
+    using s = await fixture();
+    await s.add(1, owner, now);
+    s.sqlite.run(
+        "INSERT INTO market_sales(leaf,slug,item,price,pay_to,payer,created,tx,confirmed) VALUES(?,'daily','report',750000,?,?,?,?,?)",
+        [order.leaf, payTo, payer, now, tx, now],
+    );
+    s.sqlite.run("INSERT INTO market_deliveries(leaf,source,terms,requested) VALUES(?,'task',?,?)", [
+        order.leaf,
+        JSON.stringify({required: []}),
+        now,
+    ]);
+    const review = () => reviewOrders(s.ctx, true, chain());
+    expect((await review()).output.table?.[1]).toContain("재전달 요청 중");
+    const raw = await s.key.seal(deliveryLabel(payer, order.leaf, "reply"), response({...claim, notes: "customer private info"}));
+    s.sqlite.run("UPDATE market_deliveries SET requested=NULL,replied=?,reply=?", [now, raw]);
+    const r = await review();
+    expect(r.output.table?.[1]).toContain("확인서 일치");
+    expect(r.output.table?.[1]).toContain("재전달 완료 · 수령 미확인");
+    expect(JSON.stringify(r)).not.toContain("customer private info");
+    s.sqlite.run("UPDATE market_deliveries SET received=?", [now]);
+    expect((await review()).output.table?.[1]).toContain("수령 확인");
 });
 
 test("a full seven-day window is scoped and capped, RPC failure is not an empty result", async () => {

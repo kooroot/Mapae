@@ -62,6 +62,14 @@ No manual probe sends a payment, opens a session or writes to the seller.
 
 ## Marketplace briefing
 
+The independent `market-giwa-rpc` probe posts only `{"tool":"network"}` to
+`/api/marketplace/data`. It uses the same GIWA reader as the Marketplace and needs
+no RPC key in the monitor. It requires Sepolia chain ID 91342, a positive block
+height, valid transaction count and gas usage, and a timestamp no more than two
+minutes old or one minute ahead. Check the returned block and age in `/status`.
+An HTTP error points to the Marketplace read path. It does not establish a
+network-wide outage or describe the seller's or facilitator's RPC configuration.
+
 One request to `/api/marketplace/briefing` supplies the core check and the component
 checks below. A 200 response can contain partial data. The Worker, `/status` and
 `bun scripts/ops/check.ts` use the same assessment.
@@ -71,7 +79,8 @@ checks below. A 200 response can contain partial data. The Worker, `/status` and
 | `FAIL market-briefing` | Request failed, body is invalid, the MAPAE observation expired, or neither BTC nor ETH has a valid reference price. |
 | `WARN market-briefing/freshness` | A previous five-minute slot is still visible. Scheduled alerts and reports exclude that observation. |
 | `WARN market-briefing/coverage` | A major price, its 24h return or the breadth score is missing or invalid. Zero is a valid score. |
-| `WARN market-briefing/GIWA` or `GIWA-history` | The status feed or the 14 complete UTC days are stale or incomplete. During the first UTC hour an outstanding explorer close cannot clear an open incident. |
+| `WARN market-briefing/GIWA` | The GIWA status page is unavailable, stale, or reports a non-operational Testnet. Check `market-giwa-rpc` separately. |
+| `WARN market-briefing/GIWA-history` | A GIWA explorer series is missing or inconsistent, or the verified payment counts are invalid. |
 | `WARN market-briefing/Hyperliquid` | The perpetual feed is missing, rate limited, stale or incomplete. Check BTC and ETH separately. Zero funding is valid. |
 | `WARN market-briefing/sources` | The comparison list is absent or malformed. Each configured spot venue has its own check. |
 
@@ -92,12 +101,31 @@ the current clock (15 minutes). Individual price alerts keep their own 15-minute
 cutoff. A missing response leaves existing component incidents open. A valid source
 list that removes an optional venue closes its warning with a configuration note.
 
+The explorer publishes UTC daily series independently. The first UTC hour allows
+for the daily close. If all other observations are valid, yesterday's active
+addresses alone may remain pending until 04:00 UTC, the
+[Blockscout daily job](https://github.com/blockscout/blockscout-rs/blob/main/stats/config/blockscout_instance/update_groups.json).
+The publisher keeps the 13 closed days and rechecks the pending line after five
+minutes. An absent or approximate final point contributes no value to a weekly
+comparison. A pending close cannot clear a previously open warning. Invalid
+counts, dates and payment evidence get no grace period.
+
 ## Alerting rules
 
-- Each check has its own row in `alert_state`. An incident sends `WARN` or `FAIL`
-  immediately, a reminder at most hourly and `RECOVERED` once it clears.
-  All transitions from one run go out in one message. A failure takes priority over
-  warnings in the overall status.
+- Each check has its own row in `alert_state`. All `FAIL` checks and explicit
+  incidents such as a reported Testnet outage or invalid counts page immediately
+  with hourly reminders. All transitions from one run go out in one message.
+- A missing GIWA status feed, unavailable explorer series or delayed OP reference
+  appears in the CLI and `/status` immediately after any publication window.
+  The first failed observation records `ok=0` and `last_notified=NULL`. Telegram
+  waits for another failed observation about ten minutes later, then reminds at
+  six-hour intervals. A quick recovery is silent. An announced incident gets one
+  `RECOVERED` measured from the first failed observation. Cron jitter allows one
+  minute of slack. Delayed prices stay excluded from scheduled alerts and reports.
+- Search Worker logs for `probe_state_changed` to compare changed checks with the
+  Marketplace RPC result on that tick, including short gaps that clear silently.
+  Only scheduled probes contribute these summaries. Upstream response bodies,
+  request headers and collector payloads are excluded.
 - If Telegram does not accept a message, the transition is not stored, so the next run
   sends it again.
 - Collector heartbeats: `collector-heartbeat-hourly` fails after 2 h without an hourly

@@ -13,7 +13,7 @@
 import {alertMessage, checkLevel, heartbeatObservations, overallLevel, transition, type AlertRow, type Observation} from "./alerts";
 import {ConfigError, parseConfig, type Config, type Env} from "./config";
 import {MAX_INGEST_BYTES, REQUIRED_HOURLY_ITEMS, parseDailySnapshot, parseIngest, type DailySnapshot} from "@mapae/shared/ops-ingest";
-import {runProbes, type Fetcher} from "./probes";
+import {MARKET_RPC, runProbes, type Fetcher} from "./probes";
 import {retiredVenues} from "./briefing";
 import {secretEquals, bearerMatches} from "./secret";
 import {addDays, dailyReport, escapeHtml, weekEnding, weeklyReport} from "./report";
@@ -59,6 +59,10 @@ export async function runScheduled(env: Env, deps: Deps): Promise<void> {
     const checks = await runProbes(deps.fetch, config.metricsKeys, undefined, deps.now);
     const now = deps.now();
     const [heartbeats, last, previous] = await Promise.all([loadHeartbeats(env.DB), lastScheduledRun(env.DB), loadAlerts(env.DB)]);
+    // Preserve evidence for brief gaps even when no notification is sent. Probe
+    // results contain only bounded, locally generated fields. Never log the response.
+    const changes = checks.filter(c => c.ok !== (previous.get(c.name)?.ok ?? true));
+    if (changes.length) console.info({message: "probe_state_changed", at: now, changes, rpc: checks.find(c => c.name === MARKET_RPC)});
     const observations = [...checks, ...retiredVenues(checks, previous), ...heartbeatObservations(heartbeats, now)];
     if (last !== null) observations.push({name: "monitor-clock", ok: onTime(last, now), detail: `previous tick ${age(now - last)}`});
     await applyObservations(env.DB, previous, observations, now, notifier(config, deps));

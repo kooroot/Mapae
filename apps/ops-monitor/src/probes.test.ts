@@ -16,6 +16,75 @@ test("every public target and both metrics endpoints pass on a healthy fleet", a
     expect(seen.every(init => init.redirect === "manual")).toBe(true);
 });
 
+test("the GIWA probe reads only the Marketplace network tool and checks a live Sepolia block", async () => {
+    const now = Date.parse("2026-12-27T10:28:58Z");
+    const targets = PROBE_TARGETS.filter(t => t.kind === "rpc");
+    expect(targets).toHaveLength(1);
+    const block = {chainId: 91342, tool: "network", block: "45022221", timestamp: now - 1000, transactions: 0, gas: 0};
+    const check = async (patch: object, status = 200) => {
+        const [result] = await runProbes(async (url, init) => {
+            expect(url).toBe("https://marketplace.mapae.io/api/marketplace/data");
+            expect(init).toMatchObject({method: "POST", redirect: "manual", headers: {
+                Origin: "https://marketplace.mapae.io", "Content-Type": "application/json",
+            }});
+            expect(init?.body).toBe('{"tool":"network"}');
+            expect(new Headers(init?.headers).has("authorization")).toBe(false);
+            return Response.json({...block, ...patch}, {status});
+        }, undefined, targets, () => now);
+        return result!;
+    };
+    expect(await check({})).toMatchObject({name: "market-giwa-rpc", ok: true, detail: "block 45022221, 1s old"});
+    expect((await check({timestamp: now - 120_000})).ok).toBe(true);
+    for (const patch of [
+        {chainId: 1}, {chainId: "91342"}, {tool: "fees"}, {block: "0"}, {block: "secret"}, {block: 123},
+        {timestamp: now - 120_001}, {timestamp: now + 60_001}, {timestamp: null}, {gas: -1}, {gas: 101}, {transactions: 0.2},
+    ]) {
+        const result = await check(patch);
+        expect(checkLevel(result)).toBe("FAIL");
+        expect(result.detail).not.toContain("secret");
+    }
+    for (const status of [302, 429, 503]) expect(await check({}, status)).toMatchObject({ok: false, detail: "HTTP " + status});
+});
+
+test("a missing status feed, reported incident and absent explorer count have distinct diagnoses", () => {
+    const now = Date.parse("2026-12-27T10:30:00Z");
+    const data = healthyBriefing(now);
+    const bad = (patch: object) => briefingChecks({...data, ...patch}, now).filter(c => !c.ok);
+    const status = (network: string) => bad({status: {checked: now, value: {network}}})[0]!;
+    for (const state of ["degraded_performance", "partial_outage", "major_outage", "under_maintenance"]) {
+        expect(status(state).detail).toContain("Testnet " + state);
+        expect(status(state).confirm).toBeUndefined();
+    }
+    expect(JSON.stringify(status("untrusted-secret"))).not.toContain("untrusted-secret");
+    expect(bad({status: null})[0]).toMatchObject({confirm: true, detail: "GIWA status page unavailable"});
+    const missing = data.giwaWeek.value.days.map(d => ({...d, active: null}));
+    const gap = bad({giwaWeek: {checked: now, value: {days: missing}}})[0]!;
+    expect(gap.confirm).toBe(true);
+    expect(gap.detail).toContain("active addresses");
+    expect(gap.detail).not.toContain("invalid");
+    const rejected = bad({giwaWeek: {checked: now, value: {days: missing, rejected: ["activeAccounts", "untrusted-secret"]}}})[0]!;
+    expect(rejected.detail).toBe("rejected GIWA explorer series activeAccounts");
+    expect(rejected.confirm).toBeUndefined();
+    const days = [...missing.slice(0, 13), {...data.giwaWeek.value.days[13], active: -1}];
+    expect(bad({giwaWeek: {checked: now, value: {days}}})[0]?.detail).toBe("invalid active address count");
+});
+
+test("only the latest active count gets the 04:00 UTC publication window", () => {
+    const check = (time: string, patch: object, i = 13) => {
+        const now = Date.parse("2026-12-27T" + time + "Z");
+        const data = healthyBriefing(now);
+        const days = data.giwaWeek.value.days.map((day, index) => index === i ? {...day, ...patch} : day);
+        return briefingChecks({...data, giwaWeek: {...data.giwaWeek, value: {days}}}, now).find(c => c.name.endsWith("/GIWA-history"));
+    };
+    expect(check("03:59:59", {active: null})).toBeUndefined();
+    expect(check("04:00:00", {active: null})).toMatchObject({ok: false, confirm: true});
+    expect(check("01:00:00", {active: null}, 12)?.ok).toBe(false);
+    expect(check("01:00:00", {active: 1})?.detail).toBe("invalid active address count");
+    expect(check("01:00:00", {system: null, active: null})?.ok).toBe(false);
+    expect(check("00:00:01", {payments: null, active: null})?.ok).toBe(false);
+    expect(check("00:00:01", {active: 0})?.ok).toBe(true);
+});
+
 test("a redirect fails the probe and is never followed, so a bearer token cannot leave", async () => {
     const urls: string[] = [];
     const fetcher: Fetcher = async url => {urls.push(url); return url.includes("metrics") || url.endsWith("/health") ? new Response(null, {status: 302, headers: {Location: "https://evil.example/"}}) : healthyResponse(url);};

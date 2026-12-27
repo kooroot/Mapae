@@ -13,8 +13,8 @@ export const PAY_COPY = {
         buy: (price: string) => `${price} ${MOCK_USDC.symbol} 결제 승인`, last: "최근 결제", receipt: "결제 내역", confirmed: "결제 확인 완료", pending: "정산 확인 필요", tx: "거래 보기",
         pendingNote: "결제됐을 수 있어요. 다시 결제하지 말고 체인에서 정산 상태를 확인하세요. 확인 중에는 새 결제를 막아 둡니다.",
         recovery: "정산 다시 확인", expired: "권한 만료 후까지 이 요청으로 결제된 기록이 없어요. 새 주문을 시작할 수 있어요.",
-        missing: "판매자 응답은 이 기기에 저장하지 않아요. 거래 기록만 표시합니다.", delivery: "판매자 응답", save: "결과 복사",
-        truncated: "긴 응답이라 앞부분만 표시했어요.", noAnswer: "판매자 응답을 받지 못했어요. 거래 내역을 확인해 주세요.",
+        missing: "아래에서 보관된 결과를 확인하거나 다시 받을 수 있습니다.", delivery: "판매자 응답", save: "결과 복사",
+        truncated: "긴 응답입니다. 보관된 결과를 확인해 주세요.", noAnswer: "정산을 확인한 뒤 결과를 표시합니다.",
         gift: "주문 티켓", copyCode: "주문 코드 복사", reading: "잔액을 확인하고 있어요…", current: "남은 예산", clearing: "돌아가기",
         phases: {offer: "판매자 제안 확인 중", chain: "GIWA Sepolia 연결 중", balance: "결제 계정 확인 중", signature: "지갑에서 서명을 확인하세요", bootstrap: "결제 계정 준비 중", sending: "판매자에게 결제 전달 중", verifying: "체인 영수증 확인 중"} satisfies Record<PaymentPhase, string>,
         errors: {
@@ -37,8 +37,8 @@ export const PAY_COPY = {
         buy: (price: string) => `Approve ${price} ${MOCK_USDC.symbol}`, last: "Last payment", receipt: "Payment details", confirmed: "Payment confirmed", pending: "Settlement unconfirmed", tx: "View transaction",
         pendingNote: "You may already have paid. Check the chain before paying again. New purchases are paused until this settles.",
         recovery: "Check settlement", expired: "No redemption was found through expiry. You can place a new order.",
-        missing: "Only the transaction record is kept on this device. Seller content isn’t saved.", delivery: "Seller response", save: "Copy result",
-        truncated: "Showing the first part of a long response.", noAnswer: "No seller response received. Check the transaction record.",
+        missing: "Check for a saved result or request recovery below.", delivery: "Seller response", save: "Copy result",
+        truncated: "Long response. Check the saved result below.", noAnswer: "Results appear once settlement is verified.",
         gift: "Order ticket", copyCode: "Copy order code", reading: "Checking your balance…", current: "Remaining", clearing: "Back to market",
         phases: {offer: "Checking the live offer", chain: "Connecting to GIWA Sepolia", balance: "Checking payment account", signature: "Review the request in your wallet", bootstrap: "Preparing payment account", sending: "Submitting payment", verifying: "Checking the on-chain receipt"} satisfies Record<PaymentPhase, string>,
         errors: {

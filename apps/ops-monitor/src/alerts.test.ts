@@ -25,6 +25,20 @@ test("a first sighting pages only if it is failing; cron jitter does not skip a 
     expect(transition(failing, {name: "x", ok: false}, REMINDER_MS - 2 * MIN).event).toBe(null);
 });
 
+test("feed delays tolerate jitter, retain the start time and cannot delay a critical check", () => {
+    const missing = {name: "market-briefing/GIWA", ok: false, confirm: true} as const;
+    const first = transition(null, missing, 0);
+    expect(first.event).toBeNull();
+    expect(transition(first.row, missing, 5 * MIN).event).toBeNull();
+    expect(transition(first.row, {...missing, ok: true}, 10 * MIN).event).toBeNull();
+    expect(transition(first.row, {name: missing.name, ok: false}, 5 * MIN).event).toBe("failed");
+    expect(transition(null, {...missing, name: "market-giwa-rpc"}, 0).event).toBe("failed");
+    const notified = transition(first.row, missing, 10 * MIN - 1000);
+    expect(notified).toMatchObject({event: "failed", row: {since: 0, lastNotified: 10 * MIN - 1000}});
+    expect(transition(notified.row, missing, 6 * 60 * MIN).event).toBeNull();
+    expect(transition(notified.row, missing, (6 * 60 + 10) * MIN).event).toBe("still_failing");
+});
+
 test("transitions collapse into one message", () => {
     const previous = new Map<string, AlertRow>([["web", {name: "web", ok: false, since: 0, lastNotified: 0}]]);
     const now = 90 * MIN;

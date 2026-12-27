@@ -48,7 +48,8 @@ describe("typed GET products", () => {
         const change = (fields: string[], override = {}) => sellerReport(req({slug, key, fields, url, ...override}, "PUT"), db, mine, now);
         expect((await change(["q"], {slug: "unknown"})).status).toBe(400);
         expect((await change(["q"], {url: origin + "/admin"})).status).toBe(400);
-        expect((await change(["q"])).ok).toBe(true);
+        expect((await change(["q"], {required:["city.name","city.name"]})).status).toBe(400);
+        expect((await change(["q"], {required:["city.name"]})).ok).toBe(true);
         const targets: string[] = [];
         const service = {
             base: "https://seller.mapae.io",
@@ -68,15 +69,27 @@ describe("typed GET products", () => {
         };
         const listing = await currentListing(service, {slug, key});
         expect(listing?.fields).toEqual(["q"]);
+        expect(listing?.required).toEqual(["city.name"]);
+        expect(parseReport(await (await sellerReport(req({days:7}),db,mine,now)).json()).inputs[0]?.required).toEqual(["city.name"]);
         const purchase = (values: unknown) => marketplaceCheckout(req({listing, values, signature: null}), "purchase", service);
         expect((await purchase({q: "Perth", url: "http://example.org"})).status).toBe(400);
         expect((await purchase({q: "Brisbane CBD"})).status).toBe(402);
         expect(targets).toEqual([url + "?q=Brisbane+CBD"]);
+        expect((await change(["q"], {required:["city.name"],timing:{field:"report.time",minutes:5}})).status).toBe(400);
+        const terms={required:["city.name","report.time"],timing:{field:"report.time",minutes:5}};
+        expect((await change(["q"],terms)).ok).toBeTrue();
+        const timed=await currentListing(service,{slug,key});
+        expect(timed).toMatchObject(terms);
+        await change(["q"],{...terms,timing:{field:"report.time",minutes:6}});
+        expect((await marketplaceCheckout(req({listing:timed,values:{q:"Perth"},signature:null}),"purchase",service)).status).toBe(409);
+        await change(["q"], {required:["city.weather"]});
+        expect((await purchase({q: "Perth"})).status).toBe(409);
         await change(["region"]);
         expect((await purchase({q: "Perth"})).status).toBe(409);
         expect(targets).toHaveLength(1);
         await change([]);
         expect((await currentListing(service, {slug, key}))?.fields).toBeUndefined();
+        expect((await currentListing(service, {slug, key}))?.required).toBeUndefined();
     });
 });
 describe("seller reporting", () => {
@@ -140,9 +153,13 @@ test("passkey sessions allow personal reads only, wallet-only changes and cross-
                     "CF-Connecting-IP": "203.0.113.1",
                 },
             }),
-            {repo, db, now, serviceToken: "z".repeat(35), fetcher: async () => Response.json(mine)},
+            {repo, db, now, taskKey:"0a".repeat(32), serviceToken: "z".repeat(35), fetcher: async () => Response.json(mine)},
         );
     expect((await call("account")).status).toBe(200);
+    expect(await (await call("orders", {action:"list",page:0})).json()).toEqual({orders:[],pending:false,more:false});
+    expect((await call("orders", {action:"list",page:0},getAddress("0x"+"01".repeat(20)))).status).toBe(401);
+    expect((await call("orders", {action:"list",page:0},address,"https://example.org")).status).toBe(403);
+    expect((await call("redeliver", {})).status).toBe(401);
     expect((await call("report", {days: 30})).status).toBe(200);
     expect((await call("mine", undefined, getAddress("0x" + "01".repeat(20)))).status).toBe(401);
     expect((await call("passkey", {action: "enroll"})).status).toBe(401);

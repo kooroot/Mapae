@@ -1,6 +1,7 @@
+import {giwaNetworkStates} from "@mapae/shared/briefing";
 import {z} from "zod";
 import {object} from "../../lib/siwe-session";
-import {NETWORK, SOURCES, STATUS} from "./topics";
+import {SOURCES, STATUS} from "./topics";
 
 const calendarDate = z.iso.date();
 const DAY = 86_400_000;
@@ -31,7 +32,7 @@ export function giwaStatus(raw: unknown) {
     const testnet =
         Array.isArray(raw.components) &&
         raw.components.find((item: unknown) => object(item) && item.name === "Testnet" && item.group === true);
-    const network = object(testnet) ? NETWORK.find((key) => key === testnet.status) : undefined;
+    const network = object(testnet) ? giwaNetworkStates.find((key) => key === testnet.status) : undefined;
     return {level, network: network ?? null, alerts, maintenance: raw.scheduled_maintenances.length};
 }
 

@@ -435,7 +435,12 @@ and a lifetime cap equal to the item price.
 
 If a response is lost, choose **Check settlement**. The browser looks for the root delegation
 to that specific agent and the exact transfer in the same transaction without resending the payment.
-It saves the public reference for the latest order per wallet. Chat and seller responses disappear on reload.
+The browser saves a public reference for the latest order per wallet. Chat disappears on reload.
+Sign in to [My orders](https://marketplace.mapae.io/#orders) with the purchasing account to reopen results.
+The market encrypts responses up to 64 KiB. It retains one-time results for 90 days and scheduled results until 90 days after task expiry.
+It checks the delegation and transfer against a safe block and checks the fields and optional report time agreed at purchase.
+Recover a previously issued ticket or ask the external seller to resend the original result. Recovery never repeats the paid request.
+Review the content before choosing **Confirm receipt**.
 
 **[Tasks](https://marketplace.mapae.io/#tasks).** Start from a search or choose up to four ordered items, including repeat calls to one API with different inputs.
 Set one budget across all runs. Run once, hourly, daily or weekly for up to 90 days and 24 payments in total.

@@ -1,4 +1,5 @@
 import type {Address, Hex} from "viem";
+import type {Payload} from "@mapae/shared/delivery";
 import {record} from "../checkout";
 import {parsePlan, type Plan} from "./plan";
 
@@ -37,7 +38,7 @@ export type StepRow = {
     tx: Hex | null;
     result: string | null;
 };
-export type Result = {text?: string; truncated?: boolean; analysis?: string; analysisUnavailable?: boolean};
+export type Result = Payload & {analysis?: string; analysisUnavailable?: boolean};
 export type TaskStep = Pick<StepRow, "pos" | "agent" | "price" | "state" | "reason" | "due" | "started" | "tx"> & {available: boolean};
 export type Task = {plan: Plan; payer: Address; created: number; state: TaskState; next: number | null; steps: TaskStep[]};
 export type Control = "pause" | "resume" | "cancel" | "stop-all";

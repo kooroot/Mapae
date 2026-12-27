@@ -17,7 +17,7 @@ export function marketReader(rpcUrl?: string) {
     });
 }
 
-export type Service = {db?: MarketDb; rpcUrl?: string; defer?: (job: Promise<void>) => void; base: string; fetcher: (url: string, init?: RequestInit) => Promise<Response>};
+export type Service = {db?: MarketDb; taskKey?: string; rpcUrl?: string; defer?: (job: Promise<void>) => void; base: string; fetcher: (url: string, init?: RequestInit) => Promise<Response>};
 
 /** The largest honest public answer is a hundred directory rows, or one shelf of thirty items in three-byte script. */
 const MAX_RESPONSE_BYTES = 256 * 1024;

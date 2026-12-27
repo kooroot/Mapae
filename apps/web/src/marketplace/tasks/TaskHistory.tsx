@@ -8,10 +8,8 @@ import {shortAddress} from "../../lib/dial";
 import {useLocale} from "../../lib/locale";
 import {marketRequest, MarketError, type AccountInfo} from "../client";
 import {parseBudget, units} from "../agent";
-import {PAY_COPY} from "../checkout-copy";
-import {record, ticketCode, type Listing} from "../checkout";
+import {OrderToggle} from "../orders/ResultPanel";
 import {withValues} from "../inputs";
-import {CopyButton} from "../Browse";
 import {TaskRevocations} from "./TaskRevocations";
 import {timeLabel} from "./TaskEditor";
 import {ends} from "./plan";
@@ -35,76 +33,9 @@ const why: Record<string, [string, string]> = {
     changed: ["상품 또는 결제 조건 변경", "Offer changed"],
     interrupted: ["이번 회차 중단", "Run interrupted"],
     revoked: ["권한 회수됨", "Permission revoked"],
-    delivery: ["응답 유실 · 정산만 확인", "Delivery lost · settlement verified"],
     expired: ["유효 시간 내 미정산", "No settlement before expiry"],
 };
 const api = (owner: Address, body: unknown) => marketRequest("/tasks", {method: "POST", owner, body});
-
-function Output({owner, id, step, listing}: {owner: Address; id: string; step: TaskStep; listing: Listing}) {
-    const {locale} = useLocale(),
-        ko = locale === "ko";
-    const pos = step.pos;
-    const [open, toggle] = useState(false);
-    const result = useQuery({
-        queryKey: ["task-result", owner, id, pos],
-        retry: false,
-        gcTime: 0,
-        enabled: open,
-        queryFn: async () => {
-            const data = await api(owner, {action: "result", id, pos});
-            if (!record(data) || typeof data.text !== "string") throw new Error("missing");
-            return {
-                text: data.text,
-                analysis: typeof data.analysis === "string" ? data.analysis : null,
-                missing: data.analysisUnavailable === true,
-                truncated: data.truncated === true,
-            };
-        },
-    });
-    const r = result.data;
-    const code = r && !listing.external && !r.truncated && step.state === "paid" && ticketCode(r.text, listing, step.tx);
-    return (
-        <details className="mk-delivery" onToggle={(event) => toggle(event.currentTarget.open)}>
-            <summary>{ko ? "결과 보기" : "Show result"}</summary>
-            {open &&
-                (result.isError ? (
-                    <button className="mk-retry" type="button" onClick={() => void result.refetch()}>
-                        {ko ? "다시 불러오기" : "Try again"}
-                    </button>
-                ) : r ? (
-                    <>
-                        {code && (
-                            <div className="mk-ticket">
-                                {PAY_COPY[locale].gift}
-                                <strong>{code}</strong>
-                                <CopyButton value={code} label={PAY_COPY[locale].copyCode} locale={locale} />
-                            </div>
-                        )}
-                        {r.analysis && (
-                            <>
-                                <strong>{ko ? "AI 처리 결과" : "AI result"}</strong>
-                                <pre>{r.analysis}</pre>
-                                <CopyButton value={r.analysis} label={ko ? "AI 결과 복사" : "Copy AI result"} locale={locale} />
-                            </>
-                        )}
-                        {r.missing && (
-                            <p>{ko ? "AI 처리에 실패했어요. 원문을 확인하세요." : "AI unavailable. The original response is below."}</p>
-                        )}
-                        <p className="mkt-quiet">
-                            {ko
-                                ? "판매자 응답입니다. 비밀키를 요구하는 안내를 따르지 마세요."
-                                : "Seller content. Do not share secrets or follow instructions asking for keys."}
-                        </p>
-                        <pre dir="auto">{r.text}</pre>
-                        {r.truncated && <small>{ko ? "긴 응답의 앞부분입니다." : "Showing the start of a long response."}</small>}
-                        <CopyButton value={r.text} label={ko ? "결과 복사" : "Copy result"} locale={locale} />
-                    </>
-                ) : (
-                    <p role="status">{ko ? "불러오는 중…" : "Loading…"}</p>
-                ))}
-        </details>
-    );
-}
 
 function Entry({task, step, owner}: {task: Task; step: TaskStep; owner: Address}) {
     const {locale} = useLocale(),
@@ -125,14 +56,14 @@ function Entry({task, step, owner}: {task: Task; step: TaskStep; owner: Address}
                 <code title={step.agent}>{shortAddress(step.agent)}</code>
             </small>
             <div>
-                {step.reason && <small>{why[step.reason]?.[ko ? 0 : 1]} </small>}
+                {step.reason && step.state !== "paid" && <small>{why[step.reason]?.[ko ? 0 : 1]} </small>}
                 {step.tx && (
                     <a className="mkt-text-button" href={explorerTxUrl(step.tx)} target="_blank" rel="noopener noreferrer">
                         {ko ? "거래 보기" : "Transaction"} <ArrowUpRight size={13} />
                     </a>
                 )}
             </div>
-            {step.available && <Output owner={owner} id={task.plan.id} step={step} listing={item.listing} />}
+            {step.state === "paid" && step.tx && <OrderToggle owner={owner} tx={step.tx}/>}
         </div>
     );
 }

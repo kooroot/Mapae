@@ -5,6 +5,7 @@ import {MOCK_USDC, toTokenAmount} from "@mapae/shared";
 import {explorerAddressUrl} from "../../lib/config";
 import {useLocale} from "../../lib/locale";
 import {Account} from "../Account";
+import {Terms} from "../orders/OrderEvidence";
 import {BuyerInputs} from "../ApiInputs";
 import {useCatalog} from "../Catalog";
 import {parseBudget, units, type Product} from "../agent";
@@ -198,6 +199,7 @@ export function TaskEditor({draft, remember, saved, setBusy}: Props) {
                             <p>
                                 {listing.shop} · <code>{withValues(listing.url, values)}</code>
                             </p>
+                            <Terms terms={listing}/>
                             <span>{ko ? "수취 주소" : "Recipient"} </span>
                             <a
                                 className="mk-address"
@@ -216,8 +218,8 @@ export function TaskEditor({draft, remember, saved, setBusy}: Props) {
                     </p>
                     <p className="mkt-quiet">
                         {ko
-                            ? "일회용 결제 권한과 결과를 암호화합니다. 사용 또는 취소된 권한은 폐기하고 작업 기록과 결과는 만료 후 90일 동안 보관합니다."
-                            : "One-use approvals and results are encrypted. Used and cancelled approvals are discarded. Activity and results are retained for 90 days after expiry."}
+                            ? "일회용 결제 권한과 결과를 암호화합니다. 사용·취소한 권한은 폐기합니다. 작업 기록과 결과는 만료 후 90일까지 보관합니다. 결과는 건당 64 KiB까지 ‘내 주문’에서 다시 볼 수 있습니다."
+                            : "One-use approvals and results are encrypted. Used and cancelled approvals are discarded. Activity and results are retained for 90 days after expiry. View results of up to 64 KiB each in My orders."}
                     </p>
                     {plan.watch && (
                         <p className="mk-warning">

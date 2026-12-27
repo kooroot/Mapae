@@ -12,7 +12,12 @@ import {localizeUrl} from "../lib/i18n";
 import {useLocale} from "../lib/locale";
 import {shortAddress} from "../lib/dial";
 import {marketRequest, readShelf} from "./client";
+import {Terms} from "./orders/OrderEvidence";
 import {BuyerInputs} from "./ApiInputs";
+import {Account} from "./Account";
+import {confirmation} from "./orders/evidence";
+import {accepts, inspectResult} from "./orders/model";
+import {ResultPanel} from "./orders/ResultPanel";
 import {parseValues, withValues, type Values} from "./inputs";
 import {parseBudget, units, type Product} from "./agent";
 import {CopyButton} from "./Browse";
@@ -147,6 +152,7 @@ function Review({product, budget, setBudget, spent, update, setBusy}: ReviewProp
             {quote.isError && <div className="mkt-error" role="alert">{t.unavailable}<button type="button" className="mk-retry" onClick={() => void quote.refetch()}>{t.retry}</button></div>}
             {listing && <>
                 <BuyerInputs fields={listing.fields ?? []} values={values} change={setValues} disabled={!!phase}/>
+                <Terms terms={listing}/>
                 {listing.external && <div className="mk-warning"><code dir="ltr">{withValues(listing.url, validated ?? undefined)}</code>{t.external}</div>}
                 <details className="mk-payment-detail">
                     <summary>
@@ -177,6 +183,8 @@ function Review({product, budget, setBudget, spent, update, setBusy}: ReviewProp
                 </div>}
                 {short && <p className="mk-warning" role="status">{t.errors.funds}</p>}
                 {address && funds.isSuccess && !short && left >= 0n && <p className="mk-payment-note">{t.boundary}</p>}
+                <p className="mk-payment-note">{ko ? "결과는 64 KiB까지 암호화해 90일간 보관합니다. ‘내 주문’에서 다시 확인할 수 있습니다."
+                    : "Results of up to 64 KiB are stored encrypted for 90 days. Find them in My orders."}</p>
                 {error && !(error === "funds" && short) && <p className="mkt-error" role="alert">
                     {error === "funds" ? (ko ? "승인 시점에 잔액이 부족해 결제를 중단했습니다." : "Payment stopped because the balance was too low at approval.") : t.errors[error]}
                 </p>}
@@ -192,15 +200,30 @@ function Receipt({outcome, update, close, budget, spent, setBusy, paidHere}: Bud
     const [checking, setChecking] = useState(false);
     const [message, setMessage] = useState("");
     const [expired, setExpired] = useState(false);
-    const stored = order.state === "settled" && !paidHere;
+    const [open, setOpen] = useState(false);
+    const ko = locale === "ko";
+    const stored = order.state === "settled" && !outcome.proof;
+    const pending = order.state === "pending" && !!order.transaction && !expired;
     // A record restored from browser storage is only a pointer. Check the chain before showing confirmation.
     const check = useQuery({
-        queryKey: ["market-receipt", order], enabled: stored, retry: false, gcTime: 0,
+        queryKey: ["market-receipt", order], enabled: stored || pending, retry: false, gcTime: 0, refetchOnWindowFocus:false,
+        refetchInterval: q => pending && !q.state.data && q.state.dataUpdateCount + q.state.errorUpdateCount < 8 ? 15_000 : false,
         queryFn: () => verifyOrder(order, order.transaction!),
     });
-    const settled = order.state === "settled" && (paidHere || check.data === true);
+    const proof = outcome.proof ?? (!check.isError && check.data);
+    useEffect(() => {
+        if (!pending || !proof || checking) return;
+        const confirmed = {...order, state:"settled" as const};
+        try { if (lastOrder(order.owner)?.agent===order.agent) saveOrder(confirmed); } catch { /* The saved reference still points to this order. */ }
+        void marketRequest("/confirm",{method:"POST",body:{hash:proof.transactionHash}}).catch(()=>{});
+        update({...outcome, order:confirmed, proof});
+    },[checking, order, outcome, pending, proof, update]);
+    const settled = order.state === "settled" && !!proof && proof.transactionHash === order.transaction;
     const total = parseBudget(budget);
-    const code = delivery?.hosted && !delivery.truncated && order.state === "settled" && ticketCode(delivery.text, order, order.transaction);
+    const price = Number(toTokenAmount(order.price));
+    const preview = settled && delivery && accepts(inspectResult(delivery, {...order, price, tx: proof.transactionHash, pay_to:order.payTo}, delivery.hosted, delivery, proof.settledAt))
+        && confirmation(delivery, proof, price).state !== "mismatch";
+    const code = preview && delivery?.hosted && ticketCode(delivery.text, order, order.transaction);
 
     async function recover() {
         if (checking) return;
@@ -209,8 +232,8 @@ function Receipt({outcome, update, close, budget, spent, setBusy, paidHere}: Bud
             const result = await findSettlement(order);
             if (result.kind === "settled") {
                 if (lastOrder(order.owner)?.agent === order.agent) saveOrder(result.order);
-                void marketRequest("/confirm", {method: "POST", body: {hash: result.order.transaction}}).catch(() => {});
-                update({...outcome, order: result.order});
+                await marketRequest("/confirm", {method: "POST", body: {hash: result.order.transaction}}).catch(() => {});
+                update({...outcome, order: result.order, proof: result.proof});
             } else if (result.kind === "expired") {
                 clearOrder(order); setExpired(true);
             } else setMessage(t.pendingNote);
@@ -236,12 +259,23 @@ function Receipt({outcome, update, close, budget, spent, setBusy, paidHere}: Bud
             <p role="alert" className="mk-warning">{t.unverified} <button type="button" className="mk-retry" onClick={() => void check.refetch()}>{t.retry}</button></p>)}
         {order.state === "pending" && <><p className="mk-warning" role="status">{message || t.pendingNote}</p>
             <button className="mkt-action mkt-action-primary" type="button" onClick={() => void recover()} disabled={checking}>{checking && <LoaderCircle size={16} className="mapae-spinner" />}{t.recovery}</button></>}
-        {delivery ? <div className="mk-delivery">
+        {preview && delivery ? <div className="mk-delivery">
             {code && <div className="mk-ticket">{t.gift}<strong>{code}</strong><CopyButton value={code} label={t.copyCode} locale={locale} /></div>}
             <div className="mk-line"><strong>{t.delivery}</strong><CopyButton value={delivery.text} label={t.save} locale={locale} /></div>
             {code ? <details><summary>{t.details}</summary><pre dir="auto">{delivery.text}</pre></details> : <pre dir="auto">{delivery.text}</pre>}
-            {delivery.truncated && <small>{t.truncated}</small>}
-        </div> : <p className="mkt-quiet">{settled ? t.missing : t.noAnswer}</p>}
+        </div> : <p className="mkt-quiet">{!settled ? t.noAnswer : delivery?.truncated ? t.truncated : t.missing}</p>}
+        {settled && order.transaction && <>
+            <details className="mk-delivery" onToggle={e => setOpen(e.currentTarget.open)}>
+                <summary>{ko ? "결과 확인 및 복구" : "Check or recover result"}</summary>
+                {open && <Account prompt={ko ? "구매한 지갑으로 로그인하면 결제 없이 결과를 다시 확인할 수 있습니다."
+                    : "Sign in with the purchasing wallet to recover the result without paying again."}>
+                    {account => account.owner === order.owner
+                        ? <ResultPanel owner={account.owner} tx={order.transaction!}/>
+                        : <p role="alert">{ko ? "구매한 지갑으로 로그인해 주세요." : "Sign in with the purchasing wallet."}</p>}
+                </Account>}
+            </details>
+            <a className="mk-head-link" href="#orders" onClick={close}>{ko ? "내 주문" : "My orders"} <ArrowUpRight size={15}/></a>
+        </>}
         {settled && <button className="mk-primary" type="button" onClick={close}>{locale === "ko" ? "완료" : "Done"}</button>}
     </>;
 }

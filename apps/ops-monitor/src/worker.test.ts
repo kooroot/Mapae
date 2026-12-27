@@ -355,6 +355,11 @@ test("freshness warnings do not mask a loss of reference prices or recover witho
         return data;
     }});
     await f.tick();
+    f.clock.now += 5 * minute;
+    await f.tick();
+    expect(f.sent).toEqual([]);
+    f.clock.now += 5 * minute;
+    await f.tick();
     expect(f.sent[0]).toContain("WARN market-briefing/freshness — delayed reference");
     f.options.briefing = now => ({...healthyBriefing(now), mapae: null});
     f.clock.now += 5 * minute;
@@ -364,7 +369,77 @@ test("freshness warnings do not mask a loss of reference prices or recover witho
     f.clock.now += 5 * minute;
     await f.tick();
     expect(f.sent[2]).toContain("RECOVERED market-briefing after 5m");
-    expect(f.sent[2]).toContain("RECOVERED market-briefing/freshness after 10m");
+    expect(f.sent[2]).toContain("RECOVERED market-briefing/freshness after 20m");
+});
+
+test("a brief feed gap is visible to /status but only a real RPC failure and recovery are sent", async () => {
+    const f = fixture({briefing: now => ({...healthyBriefing(now), status: null})});
+    await f.tick();
+    expect(f.sent).toEqual([]);
+    const row = () => f.db.query("SELECT ok, since, last_notified FROM alert_state WHERE name='market-briefing/GIWA'").get();
+    const started = f.clock.now;
+    expect(row()).toEqual({ok: 0, since: started, last_notified: null});
+    await f.telegram(requestStatus);
+    expect(f.sent.pop()).toContain("WARN market-briefing/GIWA (GIWA status page unavailable)");
+    f.options.down = ["/marketplace/data"];
+    f.clock.now += 5 * minute;
+    await f.tick();
+    expect(f.sent).toEqual(["[mapae ops]\nFAIL market-giwa-rpc — HTTP 503"]);
+    expect(row()).toEqual({ok: 0, since: started, last_notified: null});
+    f.options.down = [];
+    f.options.briefing = undefined;
+    f.clock.now += 5 * minute;
+    await f.tick();
+    expect(row()).toEqual({ok: 1, since: f.clock.now, last_notified: null});
+    expect(f.sent[1]).toBe("[mapae ops]\nRECOVERED market-giwa-rpc after 5m — block 45022221, 1s old");
+});
+
+test("a late active-address close, short feed gaps and a directory outage stay independent", async () => {
+    // Times in Brisbane. Only yesterday is provisional until the explorer's 04:00 UTC job finishes.
+    const start = Date.parse("2026-12-27T05:00:26+10:00");
+    const f = fixture({briefing: now => {
+        const elapsed = (now - start) / minute;
+        const data = healthyBriefing(now);
+        data.mapae.delayed = elapsed === 370;
+        const days = data.giwaWeek.value.days.map((day, i) =>
+            elapsed >= 300 && elapsed < 545 && i === 13 ? {...day, active: null} : day);
+        return {
+            ...data,
+            giwaWeek: {checked: now, value: {days}},
+            status: elapsed < 10 || elapsed === 600 || elapsed === 765 ? null : data.status,
+        };
+    }});
+    for (let elapsed = 0; elapsed <= 770; elapsed += 5) {
+        f.clock.now = start + elapsed * minute;
+        f.options.down = elapsed === 605 ? ["/api/marketplace/shops"] : [];
+        await f.tick();
+    }
+    expect(f.sent).toEqual(["[mapae ops]\nFAIL public-shops — HTTP 503", "[mapae ops]\nRECOVERED public-shops after 5m"]);
+    expect(f.db.query("SELECT name FROM alert_state WHERE ok=0").all()).toEqual([]);
+});
+
+test("unannounced warnings survive send failures and prolonged data gaps have a single recovery", async () => {
+    const f = fixture({briefing: now => ({...healthyBriefing(now), giwaWeek: null})});
+    f.clock.now = Date.parse("2026-12-27T01:00:26Z");
+    await f.tick();
+    f.clock.now += 5 * minute;
+    await f.tick();
+    f.options.telegramUp = false;
+    f.clock.now += 5 * minute;
+    await f.tick();
+    expect(f.sent).toEqual([]);
+    f.options.telegramUp = true;
+    for (let i = 0; i < 35; i++) {
+        f.clock.now += 5 * minute;
+        await f.tick();
+    }
+    expect(f.sent).toHaveLength(1);
+    expect(f.sent[0]).toContain("WARN market-briefing/GIWA-history");
+    f.options.briefing = undefined;
+    f.clock.now += 5 * minute;
+    await f.tick();
+    await f.tick();
+    expect(f.sent.slice(1)).toEqual(["[mapae ops]\nRECOVERED market-briefing/GIWA-history after 3h10m"]);
 });
 
 test("a missing comparison does not retire a venue, but a valid configuration change closes it explicitly", async () => {
@@ -389,7 +464,11 @@ test("a missing comparison does not retire a venue, but a valid configuration ch
 
 test("midnight grace neither opens a new incident nor clears an unresolved GIWA history warning", async () => {
     const f = fixture({briefing: now => ({...healthyBriefing(now), giwaWeek: null})});
-    f.clock.now = Date.parse("2026-12-21T23:55:26Z");
+    f.clock.now = Date.parse("2026-12-21T23:45:26Z");
+    await f.tick();
+    f.clock.now += 5 * minute;
+    await f.tick();
+    f.clock.now += 5 * minute;
     await f.tick();
     expect(f.sent[0]).toContain("WARN market-briefing/GIWA-history");
     f.clock.now += 5 * minute;
@@ -398,5 +477,5 @@ test("midnight grace neither opens a new incident nor clears an unresolved GIWA 
     f.options.briefing = undefined;
     f.clock.now += 5 * minute;
     await f.tick();
-    expect(f.sent[1]).toBe("[mapae ops]\nRECOVERED market-briefing/GIWA-history after 10m");
+    expect(f.sent[1]).toBe("[mapae ops]\nRECOVERED market-briefing/GIWA-history after 20m");
 });

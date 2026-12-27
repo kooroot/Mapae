@@ -31,6 +31,7 @@ const Tools = lazy(() => import("./tools/Tools").then(module => ({default: modul
 const BriefingPage = lazy(() => import("./briefing/Briefing").then(module => ({default: module.BriefingPage})));
 const DeveloperLab = lazy(() => import("./DeveloperLab").then(module => ({default: module.DeveloperLab})));
 const TasksPage = lazy(() => import("./tasks/TasksPage").then(module => ({default: module.TasksPage})));
+const OrdersPage = lazy(() => import("./orders/OrdersPage").then(module => ({default: module.OrdersPage})));
 const Checkout = lazy(() => import("./CheckoutDialog").then(module => ({default: module.Checkout})));
 const Sell = lazy(() => import("./Sell").then(module => ({default: module.Sell})));
 
@@ -55,10 +56,14 @@ function MarketScreen() {
     const [brief, setBrief] = useState<BriefView>("overview");
     const [link, setLink] = useState<ProductRef | null>(null);
     const [draft, compose] = useState<Draft>();
+    const [previous, setPrevious] = useState<PaymentOutcome>();
+    const [receipt, setReceipt] = useState(false);
     const wallet = useRef(address);
     const [editorKey, resetEditor] = useState(0);
     const clearDraft = useCallback(() => {
         compose(undefined);
+        setPrevious(current => current ? {order: current.order} : undefined);
+        setReceipt(false);
         resetEditor(key => key + 1);
     }, []);
     useEffect(() => {
@@ -67,9 +72,7 @@ function MarketScreen() {
     }, [address, clearDraft]);
     const [budget, setBudget] = useState("1.00");
     const [charges, setCharges] = useState<Record<string, bigint>>({});
-    const [previous, setPrevious] = useState<PaymentOutcome>();
     const [product, setProduct] = useState<Product>();
-    const [receipt, setReceipt] = useState(false);
     const [storageError, setStorageError] = useState(false);
     const spent = Object.values(charges).reduce((a,b) => a + b, 0n);
     const visible = address && previous?.order.owner.toLowerCase() === address.toLowerCase() ? previous : undefined;
@@ -112,7 +115,9 @@ function MarketScreen() {
         function syncOrder() {
             try {
                 const order = address && lastOrder(address);
-                setPrevious(current => order ? {order, delivery: current?.order.owner === order.owner && current.order.agent === order.agent ? current.delivery : undefined} : undefined);
+                setPrevious(current => !order ? undefined : current?.order.owner === order.owner &&
+                    current.order.agent === order.agent && current.order.transaction === order.transaction
+                    ? {...current, order} : {order});
                 setStorageError(false);
             } catch {setPrevious(undefined); setStorageError(true);}
         }
@@ -159,6 +164,7 @@ function MarketScreen() {
                     {view === "tools" && <Suspense fallback={<p className="mk-loading" role="status">{nav.loading}</p>}><Tools fragment={tools} request={toolRequest?.route===tools?toolRequest.message:undefined}/></Suspense>}
                     {view === "briefing" && <Suspense fallback={<p className="mk-loading" role="status">{nav.loading}</p>}><BriefingPage section={brief} request={daily} coin={coin} configure={configure}/></Suspense>}
                     {view === "developers" && <Suspense fallback={<p className="mk-loading" role="status">{nav.loading}</p>}><DeveloperLab/></Suspense>}
+                    {view === "orders" && <Suspense fallback={<p className="mk-loading" role="status">{nav.loading}</p>}><OrdersPage/></Suspense>}
                     {view === "tasks" && <Suspense fallback={<p className="mk-loading" role="status">{nav.loading}</p>}><TasksPage key={editorKey} draft={draft} remember={compose}/></Suspense>}
                     {(view === "sell" || view === "browse") && <section className="mk-space mkt-secondary" aria-labelledby="mk-secondary-title">
                         <header className="mk-space-head">
@@ -179,7 +185,6 @@ function MarketScreen() {
                             </div>}
                     </section>}
                 </main>
-            </OnMarketLogout>
             <footer className="mkt-foot">
                 <span>{t.footer}</span>
                 <details className="mk-usage">
@@ -203,6 +208,7 @@ function MarketScreen() {
                 <Checkout link={link} product={product} outcome={receipt || pending ? visible : undefined} paidHere={!!visible && charges[visible.order.agent] !== undefined} budget={budget} setBudget={setBudget} spent={spent} update={update}
                     close={() => {clearSelection(); setReceipt(false);}} />
             </Suspense>}
+            </OnMarketLogout>
         </div>
     );
 }

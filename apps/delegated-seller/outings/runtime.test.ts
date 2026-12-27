@@ -3,7 +3,7 @@ import {buildErc7710PaymentRequirements, encodePaymentRequiredHeader, encodePaym
 import {ARCADE_PAY_TO, ARCADE_REDEEMER, ARCADE_SELLER} from '@mapae/arcade/tickets';
 import {TRANSFER_EVENT_TOPIC} from '@mapae/delegation';
 import {createOutingPayment, readOutingConfig} from './runtime';
-import {deployment} from './validation';
+import {deployment} from '../deployment';
 import type {Job, Pending} from './store';
 import {TransactionReceiptNotFoundError, type Hex, type Log} from 'viem';
 

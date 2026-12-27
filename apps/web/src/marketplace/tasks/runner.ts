@@ -1,16 +1,19 @@
 import {isDelegationRevoked} from "@mapae/delegation/revocation";
 import {REDEEMED_DELEGATION_EVENT, ROOT_AUTHORITY} from "@mapae/delegation/delegation-abi";
 import {giwaSepolia, MOCK_USDC, PAYMENT_SIGNATURE_HEADER} from "@mapae/shared";
+import {inspectPayload, usablePayload} from "@mapae/shared/delivery";
 import {erc20Abi, keccak256, type TransactionReceipt} from "viem";
 import type {ProfileRepository} from "../../arcade/profile/repository";
 import {deployment, publicClient} from "../../lib/chain-client";
 import {tokenHash} from "../../lib/siwe-session";
 import {parseBudget, PROMPT_LIMIT, sensitiveInput} from "../agent";
 import {agentResponse, type MarketAI} from "../agent-api";
-import {sameListing, record, RESOURCE_BYTES} from "../checkout";
+import {sameListing, record} from "../checkout";
 import {currentListing, readFacilitators, relay} from "../checkout-api";
 import {requestProduct} from "../charge";
-import {confirmSale, matchSale} from "../sales";
+import {confirmSale} from "../sales";
+import {canonicalReceipt, confirmation, matchSale, safeHeight} from "../orders/evidence";
+import {accepts, inspectResult} from "../orders/model";
 import type {Service} from "../service";
 import type {MarketDb} from "../passkey-api";
 import type {Result, StepRow, TaskRow} from "./model";
@@ -45,17 +48,24 @@ const sealResult = (rt: Runtime, task: TaskRow, step: StepRow, result: Result) =
     rt.vault.seal(tag(task.owner, task.id) + "|result|" + step.pos, result);
 
 /** Without a result of its own, a settlement found later keeps the one `keep` stored. */
-async function settle(rt: Runtime, task: TaskRow, step: StepRow, receipt: TransactionReceipt, result?: Result) {
+async function settle(
+    rt: Runtime,
+    task: TaskRow,
+    step: StepRow,
+    receipt: TransactionReceipt,
+    result?: Result,
+    reason: string | null = null,
+) {
     const proof = {leaf: step.leaf, payer: task.payer, pay_to: step.pay_to, price: step.price};
     if (!matchSale(proof, receipt)) return false;
     const sealed = result ? await sealResult(rt, task, step, result) : null;
     const changed = await rt.db
         .prepare(
             `UPDATE market_steps SET state = 'paid', tx = ?1, result = coalesce(?2, result),
-            reason = CASE WHEN coalesce(?2, result) IS NULL THEN 'delivery' END
+            reason = CASE WHEN ?2 IS NOT NULL THEN ?6 WHEN result IS NULL THEN 'delivery' ELSE reason END
         WHERE task = ?3 AND pos = ?4 AND state = 'sent' AND leaf = ?5 RETURNING pos`,
         )
-        .bind(receipt.transactionHash, sealed, task.id, step.pos, step.leaf)
+        .bind(receipt.transactionHash, sealed, task.id, step.pos, step.leaf, reason)
         .first();
     if (!changed) return false;
     await confirmSale(rt.db, receipt, rt.now()).catch(() => {});
@@ -65,13 +75,13 @@ async function settle(rt: Runtime, task: TaskRow, step: StepRow, receipt: Transa
 /** Only the call that paid ever holds what the seller delivered. When it cannot prove the
  * settlement, the content waits on the sent step: `recover` opens it or drops it with the step.
  * A slow seller can answer after `recover` has already found the payment and called it lost. */
-async function keep(rt: Runtime, task: TaskRow, step: StepRow, result: Result) {
+async function keep(rt: Runtime, task: TaskRow, step: StepRow, result: Result, reason: string | null) {
     await rt.db
         .prepare(
-            `UPDATE market_steps SET result = ?, reason = NULL
+            `UPDATE market_steps SET result = ?, reason = ?
         WHERE task = ? AND pos = ? AND state IN ('sent','paid') AND result IS NULL AND leaf = ?`,
         )
-        .bind(await sealResult(rt, task, step, result), task.id, step.pos, step.leaf)
+        .bind(await sealResult(rt, task, step, result), reason, task.id, step.pos, step.leaf)
         .run();
 }
 
@@ -83,6 +93,7 @@ async function pay(rt: Runtime, plan: Plan, task: TaskRow, step: StepRow) {
     if (!step.permit) return false;
     const permit = await rt.vault.open<Permit>(tag(task.owner, task.id) + "|permit|" + step.pos, step.permit);
     let sent = false;
+    let output: Result | undefined;
     const result = await requestProduct({...item, facilitators: plan.facilitators}, async () => permit, (async (_target, init) => {
         const signature = new Headers(init?.headers).get(PAYMENT_SIGNATURE_HEADER);
         if (sent) throw new Error("already_sent");
@@ -107,23 +118,34 @@ async function pay(rt: Runtime, plan: Plan, task: TaskRow, step: StepRow) {
             )
                 throw new Error("window");
             if (!(await reserve(rt.db, task, step.pos, block.number, rt.now()))) throw new Error("cancelled");
+            step.block_start = String(block.number);
             sent = true;
         }
-        return relay(rt.service, listing, signature, values, "task");
+        return relay(rt.service, listing, signature, values, "task", (body) => {
+            if (body.text || body.invalid || body.truncated) output = body;
+        });
     }) as typeof fetch);
     if (!sent) return false;
-    let output: Result | undefined;
-    if (result.ok) {
-        const text = typeof result.resource === "string" ? result.resource : JSON.stringify(result.resource);
-        if (text) output = {text: text.slice(0, RESOURCE_BYTES), truncated: !!result.truncated || text.length > RESOURCE_BYTES};
-    }
     // A receipt this node does not have yet is an answer about the node, not about the payment.
-    const receipt = result.transaction && (await rt.chain.getTransactionReceipt({hash: result.transaction}).catch(() => null));
-    if (receipt && receipt.transactionHash === result.transaction && (await settle(rt, task, step, receipt, output).catch(() => false)))
-        return true;
+    const receipt =
+        result.transaction && (await canonicalReceipt(rt.chain, result.transaction, null, BigInt(step.block_start!)).catch(() => null));
+    const valid =
+        output &&
+        accepts(
+            inspectResult(
+                output,
+                {...listing, payer: task.payer, pay_to: step.pay_to, price: step.price, tx: receipt?.transactionHash ?? ""},
+                !listing.external,
+                listing,
+                receipt?.settledAt,
+            ),
+        ) &&
+        (!receipt || confirmation(output, receipt, step.price).state !== "mismatch");
+    const reason = output && !valid ? "incomplete" : null;
+    if (receipt && (await settle(rt, task, step, receipt, output, reason).catch(() => false))) return true;
     // The slot stops here, so the summary it was bought for never runs.
     const unanalyzed = plan.action !== "collect" && listing.external;
-    if (output) await keep(rt, task, step, unanalyzed ? {...output, analysisUnavailable: true} : output);
+    if (output) await keep(rt, task, step, unanalyzed ? {...output, analysisUnavailable: true} : output, reason);
     return false;
 }
 
@@ -131,24 +153,33 @@ async function analyze(rt: Runtime, task: TaskRow, plan: Plan, first: number) {
     if (plan.action === "collect") return;
     // Only purchased, external text from this run goes to AI, and only by explicit opt-in.
     const parts: string[] = [];
+    let complete = true;
     let last = -1;
     const prefix = tag(task.owner, task.id) + "|result|";
     for (const [index, item] of plan.items.entries()) {
         if (!item.listing.external) continue;
         const row = await rt.db
-            .prepare("SELECT result FROM market_steps WHERE task = ? AND pos = ? AND state = 'paid'")
+            .prepare("SELECT result,reason FROM market_steps WHERE task = ? AND pos = ? AND state = 'paid'")
             .bind(task.id, first + index)
-            .first<{result: string | null}>();
-        if (!row?.result) continue;
+            .first<{result: string | null; reason: string | null}>();
+        if (!row?.result || row.reason) {
+            complete = false;
+            continue;
+        }
         const saved = await rt.vault.open<Result>(prefix + (first + index), row.result);
-        if (!saved.text || saved.analysis || saved.analysisUnavailable) continue;
+        if (!saved.text || saved.analysis || saved.analysisUnavailable || !usablePayload(inspectPayload(saved, item.listing.required))) {
+            complete = false;
+            continue;
+        }
         last = first + index;
         if (!sensitiveInput(saved.text)) parts.push(saved.text);
+        else complete = false;
     }
     if (last < 0) return;
     const perPart = Math.floor(PROMPT_LIMIT / Math.max(1, parts.length)) - 2;
     const prompt = parts.map((p) => p.slice(0, perPart)).join("\n\n");
     const response =
+        complete &&
         prompt &&
         (await agentResponse(
             {locale: plan.locale, tool: plan.action, prompt, previous: "", candidates: []},
@@ -158,7 +189,10 @@ async function analyze(rt: Runtime, task: TaskRow, plan: Plan, first: number) {
             rt.now(),
         ).catch(() => null));
     const data = response && response.ok ? await response.json() : null;
-    const row = await rt.db.prepare("SELECT result FROM market_steps WHERE task = ? AND pos = ?").bind(task.id, last).first<{result: string}>();
+    const row = await rt.db
+        .prepare("SELECT result FROM market_steps WHERE task = ? AND pos = ?")
+        .bind(task.id, last)
+        .first<{result: string}>();
     if (!row) return;
     const output = await rt.vault.open<Result>(prefix + last, row.result);
     if (record(data) && typeof data.answer === "string") output.analysis = data.answer;
@@ -195,7 +229,9 @@ async function execute(rt: Runtime, task: TaskRow) {
             .run();
     };
     if (step.expires <= rt.now() + MINUTE) return skip("window");
-    const remaining = BigInt(task.budget - steps.filter((s) => s.state === "paid" || s.state === "sent").reduce((sum, s) => sum + s.price, 0));
+    const remaining = BigInt(
+        task.budget - steps.filter((s) => s.state === "paid" || s.state === "sent").reduce((sum, s) => sum + s.price, 0),
+    );
     if ((await chain.getChainId()) !== giwaSepolia.id) throw new Error("wrong_chain");
     const [block, balance] = await Promise.all([
         chain.getBlock(),
@@ -230,7 +266,12 @@ async function execute(rt: Runtime, task: TaskRow) {
     for (const [index, row] of slot.entries()) {
         if (plan.watch && row.pos > first && (index === 0 || row.pos === first + 1)) {
             const output = (pos: number) => readResult(db, rt.vault, task.owner, task.id, pos);
-            const verdict = checkWatch(plan.watch, await output(first), run ? await output(first - size) : undefined);
+            const verdict = checkWatch(
+                plan.watch,
+                await output(first),
+                run ? await output(first - size) : undefined,
+                plan.items[0]!.listing.required,
+            );
             if (verdict !== "go") return skip(verdict);
         }
         if (!(await pay(rt, plan, task, row).catch(() => false))) return skip("interrupted");
@@ -255,13 +296,12 @@ export async function runTask(rt: Runtime, id: string) {
 }
 
 /** Only read evidence after an uncertain send. Never sign again and never retry a payment. */
-async function recover(rt: Runtime, task: TaskRow, step: StepRow) {
-    if (!step.block_start) return;
+async function recover(rt: Runtime, task: TaskRow, step: StepRow, safe: bigint | null) {
+    if (!step.block_start || safe === null) return;
     const {chain, db} = rt;
-    const fromBlock = BigInt(step.block_start),
-        head = await chain.getBlock();
-    if (head.number < fromBlock) return;
-    const toBlock = head.number > fromBlock + 600n ? fromBlock + 600n : head.number;
+    const fromBlock = BigInt(step.block_start);
+    if (safe < fromBlock) return;
+    const toBlock = safe > fromBlock + 600n ? fromBlock + 600n : safe;
     const logs = await chain.getLogs({
         address: manager,
         event: REDEEMED_DELEGATION_EVENT,
@@ -271,13 +311,16 @@ async function recover(rt: Runtime, task: TaskRow, step: StepRow) {
         strict: true,
     });
     const event = logs.find((e) => e.args.delegation.authority !== ROOT_AUTHORITY && keccak256(e.args.delegation.signature) === step.leaf);
-    const end = toBlock === head.number ? head : await chain.getBlock({blockNumber: toBlock});
+    const end = await chain.getBlock({blockNumber: toBlock});
+    if (end.number !== toBlock) return;
     if (event?.transactionHash) {
-        const receipt = await chain.getTransactionReceipt({hash: event.transactionHash});
-        if (!(await settle(rt, task, step, receipt))) return;
+        const receipt = await canonicalReceipt(chain, event.transactionHash, toBlock, fromBlock);
+        if (!receipt || !(await settle(rt, task, step, receipt))) return;
     } else if (Number(end.timestamp) * 1000 > step.expires + MINUTE) {
         await db
-            .prepare("UPDATE market_steps SET state = 'failed', reason = 'expired', result = NULL WHERE task = ? AND pos = ? AND state = 'sent'")
+            .prepare(
+                "UPDATE market_steps SET state = 'failed', reason = 'expired', result = NULL WHERE task = ? AND pos = ? AND state = 'sent'",
+            )
             .bind(step.task, step.pos)
             .run();
     } else {
@@ -321,9 +364,17 @@ export async function tick(rt: Runtime, dispatch: (id: string) => Promise<unknow
           ).results
         : [];
     const queued = await enqueue(db, now);
+    const safe = doubted.length ? await safeHeight(rt.chain) : null;
     const jobs = [
         // One sent step per task at most.
-        ...doubted.map((task) => recover(rt, task, pending.find((s) => s.task === task.id)!)),
+        ...doubted.map((task) =>
+            recover(
+                rt,
+                task,
+                pending.find((s) => s.task === task.id)!,
+                safe,
+            ),
+        ),
         ...queued.map((id) => dispatch(id)),
     ];
     if ((await Promise.allSettled(jobs)).some((r) => r.status === "rejected")) throw new Error("task_processing_failed");

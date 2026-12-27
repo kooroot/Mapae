@@ -4,9 +4,9 @@ import type {MarketplaceApiDependencies} from "../api";
 import {SELLER_ORIGIN} from "../checkout";
 import {marketReader, type Service} from "../service";
 import {validateApprovals} from "./authority";
-import {inHorizon, MAX_PAYMENTS, MINUTE, parsePlan, taskId} from "./plan";
+import {inHorizon, MINUTE, parsePlan, taskId} from "./plan";
 import {listed, runTask, tick, type Runtime} from "./runner";
-import {controlTask, createTask, existingTask, expireTasks, readResult, taskPage} from "./store";
+import {controlTask, createTask, existingTask, expireTasks, taskPage} from "./store";
 import {markTick, recentTick} from "./scheduler";
 import {revokeTaskGrant} from "./revoke-api";
 import {vault} from "./vault";
@@ -41,17 +41,6 @@ export async function taskApi(
     const rt = await runtime(deps, service);
     if (action === "list" && typeof input.page === "number" && Number.isInteger(input.page) && input.page >= 0 && input.page <= 5000)
         return json(await taskPage(rt.db, rt.vault, owner, input.page));
-    if (
-        action === "result" &&
-        taskId(id) &&
-        typeof input.pos === "number" &&
-        Number.isInteger(input.pos) &&
-        input.pos >= 0 &&
-        input.pos < MAX_PAYMENTS
-    ) {
-        const result = await readResult(rt.db, rt.vault, owner, id, input.pos);
-        return result ? json(result) : error("not_found", 404);
-    }
     if (!wallet && !["pause", "cancel", "stop-all"].includes(String(action))) return error("login_required", 401);
     if (action === "revoke") {
         if (!(await deps.repo.rateLimit(`market-revoke:${owner}:${minute}`, until, 6))) return limited(until, now);

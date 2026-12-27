@@ -276,6 +276,15 @@
 .mk-revenue small {display:flex;justify-content:space-between}
 .mk-input-editor .mk-buttons {margin:14px 0}
 .mk-input-editor input {accent-color:var(--red)}
+.mk-input-editor .mk-outputs {display:grid;gap:6px;margin-top:16px;line-height:1.5}
+.mk-input-editor .mk-outputs input {width:100%;min-width:0;font:16px/1.5 var(--sans);background:var(--paper-0);color:var(--ink);border:1px solid var(--hair-strong);border-radius:8px;padding:10px 12px}
+.mk-input-editor .mk-outputs input[aria-invalid="true"] {border-color:var(--red)}
+.mk-input-editor .mk-time-option {display:flex;align-items:center;gap:8px;margin:16px 0}
+.mk-time-rule {margin-bottom:16px}
+.mk-time-rule .mk-buttons {flex-wrap:wrap}
+.mk-time-rule button {white-space:normal;overflow-wrap:anywhere}
+.mk-time-rule input {padding:7px;width:110px;margin-left:8px;font-size:16px;color:var(--ink);border:1px solid var(--hair-strong);border-radius:6px;background:var(--paper-0)}
+.mk-time-rule small {display:block}
 .mk-inputs {padding:14px;border:1px solid var(--hair);border-radius:10px;margin:12px 0;min-width:0}
 .mk-inputs label {display:grid;gap:4px;margin-top:10px;font:540 13px/1.4 var(--sans)}
 .mk-inputs legend {font-weight:600;font-size:14px}

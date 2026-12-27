@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {chromium} from "playwright";
 import {createSiweMessage} from "viem/siwe";
+import {checkOrderRecovery, checkSellerRedelivery} from "./check-order-recovery.mjs";
 
 const market = "https://marketplace.mapae.io", tap = "https://faucet.mapae.io";
 const shop = {slug: "tea-house", name: "Tea House", kind: "hosted", items: 2, official: false};
@@ -17,7 +18,7 @@ async function checkSalesReport(context, ko) {
         shops: [owned], settings: {registration: "open", review: "off"}, limits: {shops: 3, items: 30},
     }}));
     await page.route("**/api/marketplace/report", r => r.fulfill({json: {
-        calls: 1, delivered: 1, orders: 1, buyers: 1, repeat: 0, amount: 750000, recent: [], items: [], inputs: [],
+        calls: 1, delivered: 1, orders: 1, buyers: 1, repeat: 0, amount: 750000, recent: [], items: [], inputs: [], requests: [],
         daily: [{day: Math.floor(Date.now() / 86400000) - 1, orders: 1, amount: 750000}],
     }}));
     await page.goto(market + (ko ? "/ko" : "/") + "#sell");
@@ -504,6 +505,7 @@ export async function checkMarketplace(marketplace, faucet) {
                 return route.fulfill({response: await context.request.get(base + path + url.search, {maxRedirects: 0})});
             });
             await checkSalesReport(context, ko);
+            await checkOrderRecovery(context, market, receiptAddress, ko);
             await checkOfficial(context, ko);
             const page = await context.newPage();
             await page.goto(market + (ko ? "/ko" : "/"));
@@ -515,7 +517,7 @@ export async function checkMarketplace(marketplace, faucet) {
                 else await more.click();
                 const menu = page.getByRole("menu");
                 await menu.waitFor();
-                assert.equal(await menu.getByRole("menuitem").count(), 4);
+                assert.equal(await menu.getByRole("menuitem").count(), 5);
                 const link = menu.locator('a[href="#' + name + '"]');
                 if (name === "tasks") await link.press("Enter");
                 else await link.click();
@@ -623,6 +625,7 @@ export async function checkMarketplace(marketplace, faucet) {
             assert.equal(await approve.isEnabled(), true);
             assert.equal(await fund.count(), 0);
             await page.locator(".mk-close").click();
+            await checkSellerRedelivery(page,openSection,retry.get("owner"),ko);
             await openSection("browse");
             await page.locator(".mkt-shop > summary").click();
             const agentDetails = page.locator(".mkt-agent-path").first();

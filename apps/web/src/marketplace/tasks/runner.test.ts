@@ -20,6 +20,8 @@ import {generatePrivateKey, privateKeyToAccount} from "viem/accounts";
 import {profileRepository} from "../../arcade/profile/repository";
 import {deployment} from "../../lib/chain-client";
 import {SELLER_ORIGIN} from "../checkout";
+import {buyerOrders} from "../orders/api";
+import {parseChecked} from "../orders/model";
 import {marketTestDb} from "../market-test-db";
 import {taskLeaf, taskRoot, typed, validateApprovals} from "./authority";
 import {checkWatch, parseWatch} from "./condition";
@@ -74,14 +76,23 @@ const redemption = (signature: `0x${string}`) => [
     },
 ];
 
+function paymentReceipt(signature: `0x${string}`, transactionHash: `0x${string}`, blockNumber: bigint) {
+    const base = {transactionHash, blockNumber, blockHash: toHex(blockNumber, {size: 32}), transactionIndex: 0};
+    return {...base, status: "success", logs: redemption(signature).map((log, logIndex) => ({...log, ...base, removed: false, logIndex}))};
+}
+
 async function scenario(
     state: ReturnType<typeof marketTestDb>,
     mode: "ok" | "loss" | "changed" | "balance" | "sensitive" | "revoked",
     prices?: (string | number | null)[],
     cities = ["서울", "부산"],
+    required?: string[],
+    timing?: {field: string; minutes: number},
 ) {
     const {db, repo, sqlite} = state;
     sqlite.run("INSERT OR IGNORE INTO market_inputs VALUES (?,?,?,?)", [listing.slug, listing.key, url, '["city"]']);
+    if (required)
+        sqlite.run("INSERT INTO market_outputs VALUES (?,?,?,?)", [listing.slug, listing.key, url, JSON.stringify({required, timing})]);
     const runs = prices?.length ?? 1;
     const plan = parsePlan({
         id: crypto.randomUUID(),
@@ -95,7 +106,7 @@ async function scenario(
         keep: "0.5",
         maxGas: 80,
         action: "summarize",
-        items: cities.map((city) => ({listing, values: {city}})),
+        items: cities.map((city) => ({listing: {...listing, required, timing}, values: {city}})),
         facilitators: [signer],
     })!;
     const signed = await Promise.all(
@@ -122,7 +133,13 @@ async function scenario(
     let signature = "0x" as `0x${string}`;
     const hash = () => toHex(stats.signed, {size: 32});
     const chain = {
-        getBlock: async () => ({number: 42n, timestamp: BigInt(stats.time / 1000), gasUsed: 30n, gasLimit: 100n}),
+        getBlock: async ({blockNumber = 42n} = {}) => ({
+            number: blockNumber,
+            hash: toHex(blockNumber, {size: 32}),
+            timestamp: BigInt(stats.time / 1000),
+            gasUsed: 30n,
+            gasLimit: 100n,
+        }),
         getChainId: async () => giwaSepolia.id,
         request: async ({method}: {method: string}) => {
             if (method !== "eth_call") throw new Error("unexpected rpc");
@@ -133,12 +150,7 @@ async function scenario(
         getLogs: async () => [],
         getTransactionReceipt: async () => {
             stats.receipts++;
-            return {
-                transactionHash: hash(),
-                status: "success",
-                blockNumber: 42n,
-                logs: redemption(signature),
-            };
+            return paymentReceipt(signature, hash(), 42n);
         },
     } as unknown as Runtime["chain"];
     const rt: Runtime = {
@@ -461,7 +473,9 @@ test("two due tasks of one wallet run one at a time, in order, and neither is lo
     const {rt, stats} = first;
     const {scan} = outbox(rt);
     const states = () =>
-        [first, second].map(({id}) => state.sqlite.query<{state: string}, string>("SELECT state FROM market_tasks WHERE id = ?").get(id)!.state);
+        [first, second].map(
+            ({id}) => state.sqlite.query<{state: string}, string>("SELECT state FROM market_tasks WHERE id = ?").get(id)!.state,
+        );
     const [head, other] = [first.id, second.id].sort() as [string, string];
     expect(await scan()).toEqual([head]);
     // Registration sends the second task's own message. It finds the first one's turn taken and changes nothing.
@@ -547,7 +561,7 @@ test("a scan settles six payments in doubt at once within one Worker invocation'
             start,
         ]);
     }
-    const receipts = signatures.map((signature, i) => ({transactionHash: toHex(i + 1, {size: 32}), status: "success", blockNumber: 41n, logs: redemption(signature)}));
+    const receipts = signatures.map((signature, i) => paymentReceipt(signature, toHex(i + 1, {size: 32}), 41n));
     let queries = 0;
     const {prepare} = state.db;
     const db = {...state.db, prepare: (sql: string) => (queries++, prepare(sql))};
@@ -562,7 +576,11 @@ test("a scan settles six payments in doubt at once within one Worker invocation'
     const clock = {now: start + 120_000};
     const {scan} = outbox({...rt, db, chain, now: () => clock.now});
     const settled = () =>
-        sqlite.query("SELECT sum(s.state = 'paid') paid, sum(t.state = 'done') done FROM market_steps s JOIN market_tasks t ON t.id = s.task WHERE t.id LIKE 'doubt-%'").get();
+        sqlite
+            .query(
+                "SELECT sum(s.state = 'paid') paid, sum(t.state = 'done') done FROM market_steps s JOIN market_tasks t ON t.id = s.task WHERE t.id LIKE 'doubt-%'",
+            )
+            .get();
     expect(await scan()).toEqual([]);
     expect(settled()).toEqual({paid: 6, done: 6});
     expect(sqlite.query("SELECT count(confirmed) n FROM market_sales").get()).toEqual({n: 6});
@@ -591,4 +609,138 @@ test("a four-API job including delivery, settlement and analysis stays within on
     expect(s.stats.receipts).toBe(4);
     expect(s.stats.prompts).toHaveLength(1);
     expect((await s.read()).steps.map((step) => step.state)).toEqual(["paid", "paid", "paid", "paid"]);
+});
+
+const handoffs = [
+    ["valid", 200, '{"report":"서울 report"}', "application/json", "complete"],
+    ["blank", 200, "", "text/plain", "missing"],
+    ["whitespace", 200, "  ", "text/plain", "empty"],
+    ["empty object", 200, "{}", "application/json", "empty"],
+    ["error envelope", 200, '{"error":"busy"}', "application/json", "error"],
+    ["malformed", 200, '{"report":', "application/json", "invalid"],
+    ["no content", 204, null, "text/plain", "missing"],
+    ["partial response with a valid JSON prefix", 206, '{"report":"partial"}', "application/json", "partial"],
+    ["long but complete", 200, JSON.stringify({report: "한".repeat(17000)}), "application/json", "complete"],
+    ["server error", 500, "busy", "text/plain", "missing"],
+    ["over limit", 200, JSON.stringify({report: "한".repeat(23000)}), "application/json", "partial"],
+    ["missing output field", 200, '{"status":"ok"}', "application/json", "fields"],
+    ["false success", 200, '{"report":1,"success":false}', "application/json", "error"],
+    ["bad UTF-8", 200, new Uint8Array([0xff]), "text/plain", "invalid"],
+    [
+        "body claims another amount",
+        200,
+        JSON.stringify({
+            report: "news",
+            network: giwaSepolia.id,
+            tx: toHex(1, {size: 32}),
+            block: "42",
+            status: "success",
+            token: MOCK_USDC.address,
+            transfers: 1,
+            amountBaseUnits: "99",
+        }),
+        "application/json",
+        "mismatch",
+    ],
+] as const;
+for (const [name, status, body, media, check] of handoffs)
+    test("one signed purchase through buyer recovery · " + name, async () => {
+        using local = marketTestDb();
+        const s = await scenario(local, "ok", undefined, ["서울"], ["report"]);
+        const {service, chain} = s.rt;
+        const fetcher = service.fetcher;
+        service.fetcher = async (...args) => {
+            const res = await fetcher(...args);
+            const header = res.headers.get(PAYMENT_RESPONSE_HEADER);
+            return header ? new Response(body, {status, headers: {[PAYMENT_RESPONSE_HEADER]: header, "Content-Type": media}}) : res;
+        };
+        await s.run();
+        await Promise.all(s.stats.background);
+        await tick(s.rt);
+        const step = (await s.read()).steps[0]!;
+        expect(step.state).toBe("paid");
+        expect(s.stats.prompts.length).toBe(check === "complete" ? 1 : 0);
+        const tx = step.tx!;
+        const act = (action: string, revision?: number) =>
+            buyerOrders(
+                new Request("https://marketplace.mapae.io/api/marketplace/orders", {
+                    method: "POST",
+                    headers: {"Content-Type": "application/json"},
+                    body: JSON.stringify({action, tx, revision}),
+                }),
+                {db: local.db, taskKey: "bc".repeat(32), chain, service, now: start},
+                buyer.address,
+            );
+        const view = parseChecked(await (await act("read")).json(), tx);
+        expect(view).toMatchObject({
+            source: "task",
+            proof: "matched",
+            check,
+            required: ["report"],
+            received: null,
+            responded: status < 300,
+        });
+        if (check === "complete") {
+            expect(view.result?.text).toEqual(body);
+            expect((await act("receive", view.revision)).ok).toBe(true);
+        } else {
+            expect(view.result).toBeUndefined();
+            expect((await act("receive", view.revision)).status).toBe(409);
+            expect((await act("request", view.revision)).ok).toBe(true);
+        }
+        expect(s.stats.signed).toBe(1);
+        expect(s.stats.inputs).toEqual(["서울", "서울"]);
+        expect(local.sqlite.query("SELECT count(*) n FROM market_sales").get()).toEqual({n: 1});
+    });
+
+test("a changed watch value missing a contracted field cannot trigger follow-on purchases or an AI job", async () => {
+    using local = marketTestDb();
+    const s = await scenario(local, "ok", [10], ["서울", "부산"], ["data.price", "report.timestamp"]);
+    await s.run();
+    expect(s.stats.signed).toBe(1);
+    expect((await s.read()).steps.map((v) => v.reason)).toEqual(["incomplete", "unknown"]);
+    expect(s.stats.prompts).toEqual([]);
+});
+
+test("a receipt outside the canonical chain cannot complete a pending purchase or release its output", async () => {
+    using local = marketTestDb();
+    const s = await unproven(local, "receipt");
+    await s.find();
+    const {chain} = s.rt,
+        {getTransactionReceipt, getChainId} = chain;
+    for (const mode of ["chain", "block", "tx", "valid"]) {
+        chain.getChainId = mode === "chain" ? async () => 1 : getChainId;
+        chain.getTransactionReceipt = async (args) => {
+            const receipt = await getTransactionReceipt(args);
+            if (mode === "block") return {...receipt, blockHash: toHex(60, {size: 32})};
+            if (mode === "tx") return {...receipt, transactionHash: toHex(60, {size: 32})};
+            return receipt;
+        };
+        s.stats.time += 105_000;
+        await tick(s.rt);
+        expect((await s.read()).steps[0]?.state).toBe(mode === "valid" ? "paid" : "sent");
+        if (mode !== "valid") expect(await s.output(0)).toBeNull();
+    }
+    expect(s.stats.signed).toBe(1);
+});
+
+test("a changed price from a stale report cannot release the next purchase or trigger analysis", async () => {
+    using local = marketTestDb();
+    const s = await scenario(local, "ok", [10], ["서울", "부산"], ["data.price", "asOf"], {field: "asOf", minutes: 15});
+    const {service} = s.rt,
+        fetcher = service.fetcher;
+    service.fetcher = async (...args) => {
+        const res = await fetcher(...args),
+            header = res.headers.get(PAYMENT_RESPONSE_HEADER);
+        return header
+            ? Response.json(
+                  {data: {price: 10}, asOf: new Date(start - 86_400_000).toISOString()},
+                  {headers: {[PAYMENT_RESPONSE_HEADER]: header}},
+              )
+            : res;
+    };
+    await s.run();
+    expect(s.stats.signed).toBe(1);
+    expect((await s.read()).steps.map((v) => v.reason)).toEqual(["incomplete", "unknown"]);
+    expect(s.stats.prompts).toEqual([]);
 });

@@ -120,7 +120,7 @@ export async function readResult(db: MarketDb, vault: Vault, owner: string, id: 
     const step = await db
         .prepare(
             `SELECT result FROM market_steps JOIN market_tasks ON id = task
-        WHERE owner = ? AND task = ? AND pos = ? AND market_steps.state = 'paid'`,
+        WHERE owner = ? AND task = ? AND pos = ? AND market_steps.state = 'paid' AND market_steps.reason IS NULL`,
         )
         .bind(owner, id, pos)
         .first<{result: string | null}>();
@@ -257,6 +257,9 @@ export async function expireTasks(db: MarketDb, now: number) {
             )
             .bind(now),
         db.prepare("DELETE FROM market_tasks WHERE id IN (SELECT id FROM market_tasks WHERE expires < ? LIMIT 100)").bind(now - HORIZON),
-        db.prepare("DELETE FROM market_sales WHERE leaf IN (SELECT leaf FROM market_sales WHERE created < ? LIMIT 500)").bind(now - HORIZON),
+        // A scheduled result stays available for 90 days after task expiry, including
+        // the first purchase of a long schedule. The leaf index scopes each lookup.
+        db.prepare(`DELETE FROM market_sales WHERE leaf IN (SELECT a.leaf FROM market_sales a WHERE a.created < ?
+            AND NOT EXISTS (SELECT 1 FROM market_steps s WHERE s.leaf=a.leaf) LIMIT 500)`).bind(now - HORIZON),
     ]);
 }

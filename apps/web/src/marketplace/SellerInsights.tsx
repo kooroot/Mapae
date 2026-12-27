@@ -7,6 +7,8 @@ import {explorerTxUrl} from "../lib/config";
 import {useLocale} from "../lib/locale";
 import {units} from "./agent";
 import {FieldEditor} from "./ApiInputs";
+import {SaleCheck} from "./orders/OrderEvidence";
+import {Redelivery} from "./orders/Redelivery";
 import {marketRequest} from "./client";
 import type {Mine} from "./contract";
 import {ordersCsv, parseReport, type SalesReport} from "./report";
@@ -78,6 +80,7 @@ export function SellerInsights({owner, mine, wallet}: {owner: Address; mine: Min
     const ko = useLocale().locale === "ko";
     const [days, period] = useState(30);
     const [slug, shop] = useState("");
+    const [sent, setSent] = useState("");
     const query = useQuery({
         queryKey: ["seller-report", owner, days, slug, mine.shops.map((v) => v.slug)],
         queryFn: async () => parseReport(await marketRequest("/report", {method: "POST", owner, body: {days, slug}})),
@@ -102,7 +105,7 @@ export function SellerInsights({owner, mine, wallet}: {owner: Address; mine: Min
                 </button>
             </div>
             <div className="mk-buttons">
-                <select aria-label={ko ? "분석 상점" : "Shop"} value={slug} onChange={(e) => shop(e.target.value)}>
+                <select aria-label={ko ? "분석 상점" : "Shop"} value={slug} onChange={(e) => {setSent("");shop(e.target.value);}}>
                     <option value="">{ko ? "모든 상점" : "All shops"}</option>
                     {mine.shops.map((s) => (
                         <option key={s.slug} value={s.slug}>
@@ -125,6 +128,16 @@ export function SellerInsights({owner, mine, wallet}: {owner: Address; mine: Min
             {query.isPending && <p role="status">{ko ? "정산 내역을 확인하는 중…" : "Reading sales…"}</p>}
             {r && (
                 <>
+                    {sent && <p role="status">{ko ? "주문 결과를 보냈습니다." : "Result sent."} {sent}</p>}
+                    {r.requests.length > 0 && <section className="mk-redeliver">
+                        <h3>{ko ? "재전달 요청" : "Redelivery requests"} · {r.requests.length}</h3>
+                        {wallet ? <>
+                            <p>{ko ? "기간과 관계없이 먼저 요청한 주문부터 최대 100건을 표시합니다." : "Up to 100 open requests, oldest first, across all dates."}</p>
+                            {r.requests.map(row => <Redelivery key={row.tx + row.revision} owner={owner} request={row}
+                                name={names.get(row.slug + "/" + row.key) ?? row.key}
+                                onSent={() => {setSent(row.tx.slice(0, 10) + "…" + row.tx.slice(-8));void query.refetch();}}/>)}
+                        </> : <p>{ko ? "판매자 지갑으로 로그인하면 답변할 수 있습니다." : "Sign in with the seller wallet to reply."}</p>}
+                    </section>}
                     <dl className="mk-stats">
                         <div>
                             <dt>{ko ? "정산 금액" : "Settled"}</dt>
@@ -137,7 +150,7 @@ export function SellerInsights({owner, mine, wallet}: {owner: Address; mine: Min
                             <dd>{r.orders}</dd>
                         </div>
                         <div>
-                            <dt>{ko ? "응답 성공 / 유료 호출" : "Delivered / calls"}</dt>
+                            <dt>{ko ? "응답 성공 / 유료 호출" : "HTTP success / calls"}</dt>
                             <dd>
                                 {r.delivered} / {r.calls}
                             </dd>
@@ -185,24 +198,29 @@ export function SellerInsights({owner, mine, wallet}: {owner: Address; mine: Min
                                 <Download size={14} /> CSV
                             </a>
                             {r.recent.map((o, i) => (
-                                <div key={i} className="mk-report-row">
+                                <div key={o.tx ?? i} className="mk-report-row">
                                     <span>
                                         {names.get(o.slug + "/" + o.item) ?? o.item}
                                         <small>
                                             {new Date(o.created).toISOString().slice(0, 16).replace("T", " ")} UTC ·{" "}
-                                            {o.delivered ? (ko ? "응답 성공" : "Delivered") : ko ? "응답 미확인" : "Unconfirmed delivery"}
+                                            {o.http ? "HTTP " + o.http : o.delivered ? (ko ? "응답 성공" : "HTTP success") : ko ? "응답 미확인" : "No response recorded"}
                                         </small>
+                                        {o.tx && <small>{o.received !== null ? (ko ? "수령 확인" : "Receipt acknowledged")
+                                            : o.requested !== null ? (ko ? "재전달 요청" : "Redelivery requested")
+                                            : o.replied !== null ? (ko ? "재전달 완료 · 수령 미확인" : "Resent · not acknowledged")
+                                            : (ko ? "수령 미확인" : "Not acknowledged")}</small>}
                                     </span>
                                     <b>
                                         {amount(o.price)} {MOCK_USDC.symbol}
                                     </b>
                                     {o.tx ? (
                                         <a target="_blank" rel="noopener noreferrer" href={explorerTxUrl(o.tx as `0x${string}`)}>
-                                            {ko ? "정산 확인 ↗" : "Settled ↗"}
+                                            {ko ? "트랜잭션 ↗" : "Transaction ↗"}
                                         </a>
                                     ) : (
                                         <small>{ko ? "정산 미확인" : "Unconfirmed"}</small>
                                     )}
+                                    {o.tx && <SaleCheck tx={o.tx} owner={owner}/>}
                                 </div>
                             ))}
                         </details>
@@ -216,19 +234,15 @@ export function SellerInsights({owner, mine, wallet}: {owner: Address; mine: Min
                                     {s.items
                                         .filter((i) => i.state !== "suspended")
                                         .map((item) => (
-                                            <div key={item.key}>
+                                            <div key={item.key + "/" + item.url}>
                                                 <code>{item.url}</code>
                                                 <FieldEditor
-                                                    initial={
-                                                        r.inputs.find(
-                                                            (row) => row.slug === s.slug && row.item === item.key && row.url === item.url,
-                                                        )?.fields ?? []
-                                                    }
-                                                    save={async (fields) => {
+                                                    initial={r.inputs.find(row => row.slug === s.slug && row.item === item.key && row.url === item.url)}
+                                                    save={async (fields, terms) => {
                                                         await marketRequest("/report", {
                                                             owner,
                                                             method: "PUT",
-                                                            body: {slug: s.slug, key: item.key, url: item.url, fields},
+                                                            body: {slug: s.slug, key: item.key, url: item.url, fields, ...terms},
                                                         });
                                                         await query.refetch();
                                                     }}

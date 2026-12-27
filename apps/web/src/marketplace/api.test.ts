@@ -865,6 +865,19 @@ describe("public agent and checkout boundaries", () => {
         expect(calls).toHaveLength(0);
     });
 
+    test("checkout stops before quoting or paying without storage and a usable encryption key", async () => {
+        const {fetcher, calls} = network();
+        const repository = repo();
+        const db = d1(dbs.at(-1)!);
+        for (const path of ["/quote", "/purchase"]) {
+            for (const extra of [{db}, {db, taskKey: "not-a-key"}, {taskKey: "bc".repeat(32)}]) {
+                const response = await marketplaceApi(request(path, "POST", {}), deps(repository, fetcher, extra));
+                expect(response.status).toBe(503);
+            }
+        }
+        expect(calls).toHaveLength(0);
+    });
+
     test("only the bounded prompt and products reach AI, and only known indexes come back", async () => {
         const {fetcher, calls} = network();
         const inputs: string[] = [];

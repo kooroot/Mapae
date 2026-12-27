@@ -1,5 +1,5 @@
 import {Menu} from "@base-ui/react/menu";
-import {Bell, Check, ChevronDown, Code2, ListChecks, LogOut, ShoppingBag, Store} from "lucide-react";
+import {Bell, Check, ChevronDown, Code2, ListChecks, LogOut, ReceiptText, ShoppingBag, Store} from "lucide-react";
 import {useRef} from "react";
 import {useAccount, useDisconnect} from "wagmi";
 import {Lockup} from "../brand/marks";
@@ -13,8 +13,8 @@ import {viewLink} from "./briefing/watch";
 import "./navigation.css";
 
 const PRIMARY = ["market", "tools", "briefing"] as const;
-const MORE = ["browse", "tasks", "sell", "developers"] as const;
-const ICONS = {browse: ShoppingBag, tasks: ListChecks, sell: Store, developers: Code2};
+const MORE = ["orders", "tasks", "browse", "sell", "developers"] as const;
+const ICONS = {orders: ReceiptText, browse: ShoppingBag, tasks: ListChecks, sell: Store, developers: Code2};
 export const VIEWS = [...PRIMARY, ...MORE];
 export type View = (typeof VIEWS)[number];
 
@@ -26,6 +26,7 @@ export const NAV = {
         more: "더보기",
         inbox: "내 대시보드 · 알림함",
         browse: "상점 목록",
+        orders: "내 주문",
         tasks: "작업 관리",
         sell: "판매자 센터",
         developers: "개발자",
@@ -39,6 +40,7 @@ export const NAV = {
         more: "More",
         inbox: "My dashboard and inbox",
         browse: "Shops",
+        orders: "My orders",
         tasks: "Tasks",
         sell: "Seller center",
         developers: "Developers",

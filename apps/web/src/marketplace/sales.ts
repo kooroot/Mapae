@@ -1,45 +1,21 @@
-import {getAddress, isHash, keccak256, parseEventLogs, recoverTypedDataAddress, type Hex, type TransactionReceipt} from "viem";
+import {getAddress, keccak256, recoverTypedDataAddress, type Hex, type TransactionReceipt} from "viem";
 import {decodeDelegations} from "@metamask/smart-accounts-kit/utils";
-import {decodePaymentHeader, decodePaymentResponseHeader, MOCK_USDC, toTokenAmount} from "@mapae/shared";
-import {reconcileSettlementReceipt} from "@mapae/delegation/settlement-evidence";
-import {REDEEMED_DELEGATION_EVENT, ROOT_AUTHORITY} from "@mapae/delegation/delegation-abi";
+import {decodePaymentHeader, giwaSepolia, toTokenAmount} from "@mapae/shared";
+import {readSettlementReceipt} from "@mapae/delegation/payment-client";
+import {canonicalReceipt, matchSale, paymentLeaf, type SaleProof} from "./orders/evidence";
+import {ROOT_AUTHORITY} from "@mapae/delegation/delegation-abi";
+import {encodeTerms} from "@mapae/shared/delivery";
 import {marketReader} from "./service";
 import {deployment} from "../lib/chain-client";
-import {object} from "../lib/siwe-session";
 import type {Listing} from "./checkout";
 import type {MarketDb} from "./passkey-api";
 import {typed, walletSignature} from "./tasks/authority";
 
-export type SaleProof = {leaf: Hex; payer: Hex; pay_to: Hex; price: number};
 const manager = getAddress(deployment.environment.DelegationManager);
 
-export function matchSale(sale: SaleProof, receipt: Pick<TransactionReceipt, "logs" | "status">): boolean {
-    if (
-        receipt.status !== "success" ||
-        reconcileSettlementReceipt({
-            logs: receipt.logs,
-            payer: sale.payer,
-            payTo: sale.pay_to,
-            amount: BigInt(sale.price),
-            asset: MOCK_USDC.address,
-        }).length !== 0
-    )
-        return false;
-    const events = parseEventLogs({abi: [REDEEMED_DELEGATION_EVENT], logs: receipt.logs, strict: true});
-    return events.some(
-        ({address, args}) =>
-            getAddress(address) === manager &&
-            getAddress(args.rootDelegator) === sale.payer &&
-            args.delegation.authority !== ROOT_AUTHORITY &&
-            keccak256(args.delegation.signature) === sale.leaf,
-    );
-}
-
 export async function confirmSale(db: MarketDb, receipt: TransactionReceipt, now: number) {
-    const events = parseEventLogs({abi: [REDEEMED_DELEGATION_EVENT], logs: receipt.logs, strict: true});
-    const leaf = events.find((e) => getAddress(e.address) === manager && e.args.delegation.authority !== ROOT_AUTHORITY);
-    if (!leaf || receipt.status !== "success") return false;
-    const id = keccak256(leaf.args.delegation.signature);
+    const id = paymentLeaf(receipt.logs);
+    if (!id || receipt.status !== "success") return false;
     const sale = await db
         .prepare("SELECT leaf, payer, pay_to, price FROM market_sales WHERE leaf = ? AND confirmed IS NULL")
         .bind(id)
@@ -55,7 +31,7 @@ export async function confirmSale(db: MarketDb, receipt: TransactionReceipt, now
 /** Count each signed API call once, including uncertain submissions. Never retain the payment header.
  * Only the root's delegate can sign the leaf, so a made-up header leaves no row. Whether that root is
  * the payer's own is for the seller to find out: until it delivers or the payment settles, no report shows the row. */
-export async function noteSale(db: MarketDb, listing: Listing, signature: string, now: number) {
+async function saleIdentity(signature: string) {
     const {payload} = decodePaymentHeader(signature);
     if (!("permissionContext" in payload) || getAddress(payload.delegationManager) !== manager) return null;
     const chain = decodeDelegations(payload.permissionContext);
@@ -72,26 +48,55 @@ export async function noteSale(db: MarketDb, listing: Listing, signature: string
         (await recoverTypedDataAddress({...typed(leaf), signature: leaf.signature})) !== getAddress(root.delegate)
     )
         return null;
-    const id = keccak256(leaf.signature);
+    return {leaf: keccak256(leaf.signature), payer: getAddress(root.delegator)};
+}
+
+export async function noteSale(db: MarketDb, listing: Listing, signature: string, now: number, source: "checkout" | "task") {
+    const sale = await saleIdentity(signature).catch(() => null);
+    if (!sale) return null;
+    // One D1 transaction claims the dispatch and freezes the contract. A duplicate
+    // cannot fill in a different shop, endpoint or set of output fields.
+    const [saved] = await db.batch([
+        db
+            .prepare(
+                `INSERT OR IGNORE INTO market_sales(leaf,slug,item,price,pay_to,payer,created)
+            VALUES(?,?,?,?,?,?,?)`,
+            )
+            .bind(sale.leaf, listing.slug, listing.key, Number(toTokenAmount(listing.price)), listing.payTo, sale.payer, now),
+        db
+            .prepare(
+                `INSERT INTO market_deliveries(leaf,source,shop_name,item_name,endpoint,terms)
+            SELECT ?,?,?,?,?,? WHERE changes()=1`,
+            )
+            .bind(sale.leaf, source, listing.shop, listing.name, listing.external ? listing.url : null, encodeTerms(listing)),
+    ]);
+    if (!saved || saved.meta.changes !== 1) return "duplicate";
+    return sale;
+}
+
+// Save only the seller-reported hash. Keep it separate from the unique, verified
+// transaction so an unavailable node or dishonest seller cannot claim another order.
+export async function noteResponse(
+    db: MarketDb,
+    sale: Pick<SaleProof, "leaf" | "payer">,
+    status: number,
+    at: number,
+    header: string | null,
+) {
+    const hash = header && header.length < 32_768 ? readSettlementReceipt(header, sale.payer)?.transaction : undefined;
     await db
         .prepare(
-            `INSERT OR IGNORE INTO market_sales(leaf, slug, item, price, pay_to, payer, created)
-        VALUES(?, ?, ?, ?, ?, ?, ?)`,
+            `UPDATE market_deliveries SET http_status=coalesce(http_status,?), http_at=coalesce(http_at,?), reported_tx=?
+        WHERE leaf=? AND reported_tx IS NULL`,
         )
-        .bind(id, listing.slug, listing.key, Number(toTokenAmount(listing.price)), listing.payTo, getAddress(root.delegator), now)
+        .bind(status, at, hash ?? null, sale.leaf)
         .run();
-    return id;
+    return hash;
 }
 
-export async function deliveryStatus(db: MarketDb, leaf: Hex, ok: boolean, header: string | null, rpcUrl?: string) {
-    if (ok) await db.prepare("UPDATE market_sales SET delivered = 1 WHERE leaf = ?").bind(leaf).run();
-    if (!header) return;
-    const data = decodePaymentResponseHeader(header);
-    if (!object(data) || data.success !== true || typeof data.transaction !== "string" || !isHash(data.transaction)) return;
-    await resolveSale(db, data.transaction, rpcUrl);
-}
-
-export async function resolveSale(db: MarketDb, hash: Hex, rpcUrl?: string) {
-    const receipt = await marketReader(rpcUrl).getTransactionReceipt({hash});
-    if (receipt.transactionHash === hash) await confirmSale(db, receipt, Date.now());
+export async function resolveSale(db: MarketDb, hash: Hex, rpcUrl?: string, leaf?: Hex) {
+    const client = marketReader(rpcUrl);
+    if ((await client.getChainId()) !== giwaSepolia.id) return;
+    const receipt = await canonicalReceipt(client, hash, null);
+    if (receipt && (!leaf || paymentLeaf(receipt.logs) === leaf)) await confirmSale(db, receipt, Date.now());
 }

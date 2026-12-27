@@ -112,8 +112,8 @@ function OrderResult({output, ko}: {output: Output; ko: boolean}) {
                             ? `${total}건 중 ${attention.length}건 확인 필요`
                             : `${attention.length} of ${total} need review`
                         : ko
-                          ? `확인서 ${total}건 일치`
-                          : `${total} receipts matched`}
+                          ? `${total}건 검수 완료`
+                          : `${total} checks passed`}
                 </h3>
                 <p>
                     {ko
@@ -205,9 +205,14 @@ export function ReviewReport({result, ko, children, date}: {result: Result; ko: 
                 {children}
             </details>
             {order && (
-                <a className="kit-link review-tasks" href="#tasks">
-                    {ko ? "작업 관리 열기" : "Open Tasks"} <ArrowUpRight size={15} />
-                </a>
+                <div className="mk-buttons">
+                    <a className="kit-link review-tasks" href="#orders">
+                        {ko ? "내 주문에서 결과 확인 및 복구" : "Recover a result in My orders"} <ArrowUpRight size={15} />
+                    </a>
+                    <a className="kit-link review-tasks" href="#tasks">
+                        {ko ? "작업 관리 열기" : "Open Tasks"} <ArrowUpRight size={15} />
+                    </a>
+                </div>
             )}
         </div>
     );

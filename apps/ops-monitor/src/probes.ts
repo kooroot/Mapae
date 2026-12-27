@@ -8,14 +8,15 @@
  */
 import {isReleaseCheckShop} from "../../../packages/shared/src/marketplace";
 import {MOCK_USDC} from "../../../packages/shared/src/token";
-import {GIWA_SEPOLIA_CAIP2} from "../../../packages/shared/src/chain";
+import {GIWA_SEPOLIA_CAIP2, giwaSepolia} from "../../../packages/shared/src/chain";
 import {parseFaucetStatus} from "../../../packages/delegation/src/faucet-policy";
 import {BRIEFING, type Observation} from "./alerts";
 import {briefingChecks} from "./briefing";
 
-export type ProbeKind = "briefing" | "health" | "shops" | "profile" | "ticket" | "faucet" | "page" | "robots" | "sitemap";
+export type ProbeKind = "briefing" | "rpc" | "health" | "shops" | "profile" | "ticket" | "faucet" | "page" | "robots" | "sitemap";
 interface ProbeTarget {name: string; url: string; kind: ProbeKind; marker?: string}
 const sites = ["landing", "app", "marketplace", "faucet", "docs"];
+export const MARKET_RPC = "market-giwa-rpc";
 const searchFiles = sites.flatMap((site): ProbeTarget[] => {
     const origin = site === "landing" ? "https://mapae.io" : `https://${site}.mapae.io`;
     return [
@@ -31,6 +32,7 @@ export const PROBE_TARGETS: readonly ProbeTarget[] = [
     {name: "studio", url: "https://app.mapae.io/ko", kind: "page", marker: "studio-shell"},
     {name: "marketplace", url: "https://marketplace.mapae.io/ko", kind: "page", marker: "mkt-workspace"},
     {name: "market-scheduler", url: "https://marketplace.mapae.io/api/marketplace/health", kind: "health"},
+    {name: MARKET_RPC, url: "https://marketplace.mapae.io/api/marketplace/data", kind: "rpc"},
     {name: BRIEFING, url: "https://marketplace.mapae.io/api/marketplace/briefing", kind: "briefing"},
     {name: "public-shops", url: "https://marketplace.mapae.io/api/marketplace/shops", kind: "shops"},
     // The web directory filters fixtures itself, so it cannot verify the seller's own list.
@@ -61,7 +63,7 @@ const TIMEOUT_MS = 15_000;
 const isRecord = (value: unknown): value is Record<string, unknown> =>
     !!value && typeof value === "object" && !Array.isArray(value);
 
-export function validProbe(kind: Exclude<ProbeKind, "briefing">, response: Response, value: unknown, target?: ProbeTarget): boolean {
+export function validProbe(kind: Exclude<ProbeKind, "briefing" | "rpc">, response: Response, value: unknown, target?: ProbeTarget): boolean {
     if (kind === "page" || kind === "robots" || kind === "sitemap") {
         if (response.status !== 200 || typeof value !== "string" || !target) return false;
         if (kind === "page") {
@@ -97,6 +99,20 @@ export function validProbe(kind: Exclude<ProbeKind, "briefing">, response: Respo
 const DECIMAL = /^\d{1,78}$/;
 const count = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 
+// Exercise the Marketplace Worker's own chain reader without a wallet, signature or RPC credential.
+function networkCheck(name: string, data: unknown, now: number): Observation {
+    if (!isRecord(data) || data.tool !== "network") return {name, ok: false, detail: "invalid network response"};
+    if (data.chainId !== giwaSepolia.id) return {name, ok: false, detail: "expected GIWA Sepolia chain ID " + giwaSepolia.id};
+    const {block, timestamp, transactions, gas} = data;
+    if (typeof block !== "string" || !/^[1-9]\d{0,19}$/.test(block) || !count(timestamp) || !count(transactions)
+        || typeof gas !== "number" || !Number.isFinite(gas) || gas < 0 || gas > 100)
+        return {name, ok: false, detail: "invalid latest block"};
+    const age = now - timestamp;
+    if (age < -60_000) return {name, ok: false, detail: "latest block timestamp in the future"};
+    const detail = `block ${block}, ${Math.max(0, Math.round(age / 1000))}s old`;
+    return {name, ok: age <= 120_000, detail};
+}
+
 /**
  * Seller: the orders section exists. Facilitator: more than 10% of the relayer's daily gas
  * budget remains, and fewer than 20% of the last day's attempts failed once there are at
@@ -123,8 +139,8 @@ const fetchProbe = (fetcher: Fetcher, url: string, init: RequestInit = {}) =>
     fetcher(url, {...init, redirect: "manual", signal: AbortSignal.timeout(TIMEOUT_MS)});
 
 function measure(observation: Observation, status: number, start: number): ProbeCheck {
-    const detail = observation.ok ? undefined : observation.detail
-        ?? (status === 0 ? "unreachable or timed out" : status === 200 ? "invalid response body" : `HTTP ${status}`);
+    const detail = observation.detail ?? (observation.ok ? undefined
+        : status === 0 ? "unreachable or timed out" : status === 200 ? "invalid response body" : `HTTP ${status}`);
     return {...observation, detail, status, ms: Date.now() - start};
 }
 
@@ -133,15 +149,20 @@ export async function runProbes(fetcher: Fetcher, metricsKeys?: MetricsKeys, tar
         const {name, url, kind} = target;
         const start = Date.now();
         try {
-            const response = await fetchProbe(fetcher, url);
+            const response = await fetchProbe(fetcher, url, kind === "rpc" ? {
+                method: "POST",
+                headers: {Origin: new URL(url).origin, "Content-Type": "application/json"},
+                body: JSON.stringify({tool: "network"}),
+            } : {});
             const {status} = response;
-            if ((status >= 300 && status < 400) || (kind === "briefing" && status !== 200)) {
+            if ((status >= 300 && status < 400) || ((kind === "briefing" || kind === "rpc") && status !== 200)) {
                 await response.body?.cancel();
                 return [measure({name, ok: false}, status, start)];
             }
             const value: unknown = kind === "page" || kind === "robots" || kind === "sitemap"
                 ? await response.text() : await response.json().catch(() => null);
             if (kind === "briefing") return briefingChecks(value, clock()).map(item => measure(item, status, start));
+            if (kind === "rpc") return [measure(networkCheck(name, value, clock()), status, start)];
             return [measure({name, ok: validProbe(kind, response, value, target)}, status, start)];
         } catch {
             return [measure({name, ok: false}, 0, start)];

@@ -3,8 +3,12 @@ import {hexToBytes, type Hex} from "viem";
 // Only the marketplace Worker binds the key. A unique IV and authenticated owner,
 // task, position and purpose keep encrypted records from being interchangeable.
 const utf8 = new TextEncoder();
+export function validVaultKey(secret: unknown): secret is string {
+    return typeof secret === "string" && /^[0-9a-f]{64}$/.test(secret);
+}
+
 export async function vault(secret: string | undefined) {
-    if (typeof secret !== "string" || !/^[0-9a-f]{64}$/.test(secret)) throw new Error("missing_task_key");
+    if (!validVaultKey(secret)) throw new Error("missing_task_key");
     const key = await crypto.subtle.importKey("raw", new Uint8Array(hexToBytes(("0x" + secret) as Hex)), "AES-GCM", false, [
         "encrypt",
         "decrypt",

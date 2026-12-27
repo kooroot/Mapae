@@ -20,6 +20,8 @@ export function healthyBriefing(now: number) {
 
 export const healthyResponse = (url: string, now = Date.now()): Response => {
     if (url.endsWith("/marketplace/briefing")) return Response.json(healthyBriefing(now));
+    if (url.endsWith("/marketplace/data")) return Response.json({tool: "network", chainId: 91342,
+        timestamp: now - 1000, block: "45022221", transactions: 21, gas: 8.39});
     if (url.endsWith("/health")) return Response.json({ok: true});
     if (url.endsWith("/profile/session")) return Response.json({error: {code: "login_required"}}, {status: 401});
     if (url.endsWith("/marketplace/shops")) return Response.json({shops: [{slug: "demo-cafe"}]});

@@ -1,8 +1,12 @@
-import {freshAt, MAPAE_INTERVAL, QUOTE_TTL, referenceSlot, validFeedTime, venueNames} from "@mapae/shared/briefing";
+import {freshAt, giwaExplorerLines, giwaNetworkStates, MAPAE_INTERVAL, QUOTE_TTL, referenceSlot, validFeedTime, venueNames} from "@mapae/shared/briefing";
 import {BRIEFING, type Observation} from "./alerts";
 
 const MINUTE = 60_000;
 const DAY = 1440 * MINUTE;
+// Blockscout's active_accounts_group runs at 04:00 UTC. Only allow a pending
+// final day when the preceding 13 days have already passed all checks.
+// https://github.com/blockscout/blockscout-rs/blob/main/stats/config/blockscout_instance/update_groups.json
+const ACTIVE_CLOSE = 4 * 60 * MINUTE;
 const majors = ["BTC", "ETH"];
 const record = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 const count = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v >= 0;
@@ -10,6 +14,7 @@ const positive = (v: unknown): v is number => typeof v === "number" && Number.is
 
 const core = (detail?: string): Observation => ({name: BRIEFING, ok: !detail, detail});
 const component = (part: string, detail?: string): Observation => ({name: BRIEFING + "/" + part, ok: !detail, detail});
+const missingFeed = (part: string, detail: string): Observation => ({...component(part, detail), confirm: true});
 
 function referenceChecks(index: unknown, now: number): Observation[] {
     if (!record(index) || !record(index.coins)) return [core("MAPAE reference prices unavailable")];
@@ -31,30 +36,48 @@ function referenceChecks(index: unknown, now: number): Observation[] {
     const delayed = index.delayed === true || at < referenceSlot(now);
     return [
         core(),
-        component("freshness", delayed ? "delayed reference, excluded from scheduled alerts and reports" : undefined),
+        delayed ? missingFeed("freshness", "delayed reference on OP, excluded from scheduled alerts and reports") : component("freshness"),
         component("coverage", gaps.join(", ") || undefined),
     ];
 }
 
+function statusCheck(status: unknown, now: number): Observation {
+    if (!record(status) || !record(status.value)) return missingFeed("GIWA", "GIWA status page unavailable");
+    if (!freshAt(status.checked, now, 10 * MINUTE)) return missingFeed("GIWA", "GIWA status page snapshot stale");
+    const network = status.value.network;
+    const state = giwaNetworkStates.find(s => s === network);
+    if (!state) return missingFeed("GIWA", "GIWA status page missing Testnet state");
+    return component("GIWA", state === "operational" ? undefined : "GIWA status page reports Testnet " + state);
+}
+
 // A pending UTC close is neither a new incident nor proof that a previous gap is resolved.
-function historyIssue(week: unknown, now: number): string | null | undefined {
+function historyCheck(week: unknown, now: number): Observation | null {
+    const name = "GIWA-history";
     const closing = now % DAY < 60 * MINUTE;
     if (closing && week === null) return null;
-    if (!record(week) || !freshAt(week.checked, now, 70 * MINUTE) || !record(week.value)) return "GIWA history missing or stale";
-    const {days} = week.value;
-    if (!Array.isArray(days) || days.length !== 14) return "expected 14 complete UTC days";
-    let pending = false;
-    for (const [i, day] of days.entries()) {
-        if (!record(day) || day.day !== new Date(now - (14 - i) * DAY).toISOString().slice(0, 10)) return "incorrect UTC dates";
-        if (!count(day.payments)) return "invalid verified payment count";
-        if (!count(day.count) && !(closing && day.count === null)) return "invalid transaction count";
-        if (!(closing && day.system === null) && (!count(day.system) || !count(day.count) || day.system > day.count))
-            return "invalid L1 record count";
-        if (!(closing && day.active === null) && (!count(day.active) || (count(day.count) && day.active > day.count)))
-            return "invalid active address count";
-        if (day.count === null || day.system === null || day.active === null) pending = true;
+    if (!record(week) || !freshAt(week.checked, now, 70 * MINUTE) || !record(week.value))
+        return missingFeed(name, "GIWA explorer history missing or stale");
+    const {days, rejected} = week.value;
+    if (!Array.isArray(days) || days.length !== 14) return component(name, "expected 14 complete UTC days");
+    if (rejected !== undefined) {
+        const series = giwaExplorerLines.filter(id => Array.isArray(rejected) && rejected.includes(id));
+        return component(name, series.length ? "rejected GIWA explorer series " + series.join(", ") : "invalid GIWA explorer metadata");
     }
-    return pending ? null : undefined;
+    const gaps = new Set<string>();
+    let pendingActive = false;
+    for (const [i, day] of days.entries()) {
+        if (!record(day) || day.day !== new Date(now - (14 - i) * DAY).toISOString().slice(0, 10)) return component(name, "incorrect UTC dates");
+        if (!count(day.payments)) return component(name, "invalid verified payment count");
+        if (day.count === null) gaps.add("transactions");
+        else if (!count(day.count)) return component(name, "invalid transaction count");
+        if (day.system === null) gaps.add("L1 records");
+        else if (!count(day.system) || !count(day.count) || day.system > day.count) return component(name, "invalid L1 record count");
+        if (day.active === null && i === 13 && now % DAY < ACTIVE_CLOSE) pendingActive = true;
+        else if (day.active === null) gaps.add("active addresses");
+        else if (!count(day.active) || (count(day.count) && day.active > day.count)) return component(name, "invalid active address count");
+    }
+    if (gaps.size) return closing ? null : missingFeed(name, "GIWA explorer missing " + [...gaps].join(", "));
+    return pendingActive ? null : component(name);
 }
 
 function perpetualIssue(perps: unknown, now: number): string | undefined {
@@ -102,14 +125,11 @@ function venueChecks(comparison: unknown, now: number): Observation[] {
 /** One response, independent incident clocks. A transport failure gives no evidence of component recovery. */
 export function briefingChecks(value: unknown, now: number): Observation[] {
     if (!record(value) || !Object.hasOwn(value, "mapae")) return [core("invalid briefing response")];
-    const {status} = value;
-    const network = record(status) && freshAt(status.checked, now, 10 * MINUTE) && record(status.value)
-        && typeof status.value.network === "string" && status.value.network.trim().length > 0;
-    const history = historyIssue(value.giwaWeek, now);
+    const history = historyCheck(value.giwaWeek, now);
     return [
         ...referenceChecks(value.mapae, now),
-        component("GIWA", network ? undefined : "network status missing or stale"),
-        ...(history === null ? [] : [component("GIWA-history", history)]),
+        statusCheck(value.status, now),
+        ...(history ? [history] : []),
         ...venueChecks(value.comparison, now),
     ];
 }

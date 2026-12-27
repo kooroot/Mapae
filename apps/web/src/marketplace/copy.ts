@@ -14,6 +14,9 @@ import type {ItemState, MarketPageError, ShopStatus} from "./contract";
 const SYM = MOCK_USDC.symbol;
 
 export const ERROR_COPY: Record<MarketPageError, Record<Locale, string>> = {
+    ticket_unavailable: {ko: "기존 티켓을 찾지 못했습니다. 주문 번호를 판매자에게 알려 주세요.", en: "Ticket not found. Share the order reference with the seller."},
+    invalid_result: {ko: "결과 내용과 필수 항목을 확인해 주세요.", en: "Check the result and required fields."},
+    order_changed: {ko: "주문 상태가 바뀌었습니다. 다시 확인해 주세요.", en: "The order has changed. Refresh to check its status."},
     watch_changed: {en: "Your settings or linked browser changed. Reload and check the latest settings.", ko: "설정 또는 연결한 브라우저가 변경됐습니다. 새로고침한 뒤 다시 확인해 주세요."},
     usd_alerts_unavailable: {en: "USD alerts are unavailable. Turn off price alerts to save your watchlist.", ko: "달러 시세 알림을 사용할 수 없습니다. 급등락 알림을 끄면 관심 목록을 저장할 수 있습니다."},
     invalid_request: {en: "The request couldn’t be processed. Refresh the page and try again.", ko: "요청을 처리하지 못했어요. 페이지를 새로고침한 뒤 다시 시도해 주세요."},

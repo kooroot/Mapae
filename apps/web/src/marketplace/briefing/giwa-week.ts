@@ -1,3 +1,4 @@
+import type {giwaExplorerLines} from "@mapae/shared/briefing";
 import {RELEASE_CHECK_PREFIX} from "@mapae/shared/marketplace";
 import {object} from "../../lib/siwe-session";
 import type {MarketDb} from "../passkey-api";
@@ -6,31 +7,38 @@ import {cachedSnapshot, snapshot} from "./snapshot";
 import {SOURCES} from "./topics";
 
 const DAY = 86_400_000;
-type Line = "newTxns" | "opStackNewOperationalTxns" | "activeAccounts";
+type Line = (typeof giwaExplorerLines)[number];
 
 // Compare exact UTC dates from the same Blockscout stats service. The v2 explorer
 // chart has a separate indexing schedule and cannot be used for the subtraction.
+// Only the newest day may still be unpublished. Never use its provisional value.
 export function giwaLine(raw: unknown, id: Line, dates: string[]) {
-    if (!object(raw) || !object(raw.info) || raw.info.id !== id || !Array.isArray(raw.chart) || raw.chart.length !== dates.length)
+    if (!object(raw) || !object(raw.info) || raw.info.id !== id || !Array.isArray(raw.chart) || raw.chart.length > dates.length)
         return null;
-    const values = new Map<string, number>();
+    const values = new Map<string, number | null>();
     for (const row of raw.chart as unknown[]) {
         if (
             !object(row) ||
             typeof row.date !== "string" ||
             row.date_to !== row.date ||
+            !dates.includes(row.date) ||
             values.has(row.date) ||
-            (row.is_approximate !== undefined && row.is_approximate !== false) ||
+            (row.is_approximate !== undefined && typeof row.is_approximate !== "boolean") ||
+            (row.is_approximate === true && row.date !== dates.at(-1)) ||
             typeof row.value !== "string" ||
             !/^(0|[1-9]\d{0,15})$/.test(row.value)
         )
             return null;
-        values.set(row.date, Number(row.value));
+        values.set(row.date, row.is_approximate ? null : Number(row.value));
     }
-    if (dates.some((day) => !values.has(day))) return null;
-    const counts = dates.map((day) => values.get(day)!);
-    return Number.isSafeInteger(counts.reduce((a, b) => a + b, 0)) ? counts : null;
+    if (dates.slice(0, -1).some((day) => !values.has(day))) return null;
+    const counts = dates.map((day) => values.get(day) ?? null);
+    return Number.isSafeInteger(counts.reduce<number>((a, b) => a + (b ?? 0), 0)) ? counts : null;
 }
+
+// Keep malformed publisher data distinct from transport failures and a pending close.
+type Series = (number | null)[] | "rejected";
+const lineLifetime = (values: Series) => (values === "rejected" ? 30 : values.at(-1) === null ? 300 : 3600);
 
 // Direct and scheduled purchases share market_sales. Its unique tx is recorded
 // after receipt verification. Like the shop report, group by order date.
@@ -58,7 +66,13 @@ export async function readGiwaWeek(url: URL, fetcher: Service["fetcher"], now: n
     function line(id: Line) {
         const source =
             SOURCES.explorer + "/stats-service/api/v1/lines/" + id + "?from=" + dates[0] + "&to=" + dates[13] + "&resolution=DAY";
-        return snapshot(url, fetcher, now, cache, key + id, source, 3600, 64 * 1024, (body) => giwaLine(JSON.parse(body), id, dates));
+        return snapshot<Series>(url, fetcher, now, cache, key + id, source, lineLifetime, 64 * 1024, (body) => {
+            try {
+                return giwaLine(JSON.parse(body), id, dates) ?? "rejected";
+            } catch {
+                return "rejected";
+            }
+        });
     }
     const [total, operational, accounts, sales] = await Promise.all([
         line("newTxns"),
@@ -66,20 +80,30 @@ export async function readGiwaWeek(url: URL, fetcher: Service["fetcher"], now: n
         line("activeAccounts"),
         db ? cachedSnapshot(url, now, cache, key + "payments", 300, () => dailyPayments(db, end, now)) : null,
     ]);
+    const rejected: Line[] = [];
+    function verified(id: Line, values?: Series, totals?: (number | null)[]) {
+        if (values === "rejected" || values?.some((n, i) => n !== null && totals?.[i] != null && n > totals[i])) {
+            rejected.push(id);
+            return undefined;
+        }
+        return values;
+    }
+    const counts = verified("newTxns", total?.value);
+    const operations = verified("opStackNewOperationalTxns", operational?.value, counts);
+    const active = verified("activeAccounts", accounts?.value, counts);
     // An empty local sales ledger must never trigger delivery during a publisher outage.
-    if (!total && !accounts) return null;
-    const system =
-        total && operational && operational.value.every((n, i) => n <= total.value[i]!)
-            ? total.value.map((n, i) => n - operational.value[i]!)
-            : null;
-    const active = total && accounts?.value.some((n, i) => n > total.value[i]!) ? null : accounts?.value;
-    const days = dates.map((day, i) => ({
-        day,
-        count: total?.value[i] ?? null,
-        system: system?.[i] ?? null,
-        active: active?.[i] ?? null,
-        payments: sales?.value[i] ?? null,
-    }));
+    if (!counts && !active) return null;
+    const days = dates.map((day, i) => {
+        const count = counts?.[i] ?? null;
+        const nonL1 = operations?.[i];
+        return {
+            day,
+            count,
+            system: count !== null && nonL1 != null ? count - nonL1 : null,
+            active: active?.[i] ?? null,
+            payments: sales?.value[i] ?? null,
+        };
+    });
     const checked = Math.min(...[total, operational, accounts, sales].map((s) => s?.checked ?? now));
-    return {checked, value: {days}};
+    return {checked, value: {days, ...(rejected.length > 0 && {rejected})}};
 }

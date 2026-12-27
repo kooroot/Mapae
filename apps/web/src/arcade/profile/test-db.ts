@@ -7,7 +7,7 @@ export function d1(db: Database): Pick<D1Database, "prepare" | "batch"> {
             bind: (...params: unknown[]) => prepare(sql, params),
             first: async () => db.query(sql).get(...args as (string | number | null)[]),
             all: async () => ({results: db.query(sql).all(...args as (string | number | null)[])}),
-            execute: () => db.query(sql).run(...args as (string | number | null)[]),
+            execute: () => ({meta: db.query(sql).run(...args as (string | number | null)[])}),
             run: async () => db.query(sql).run(...args as (string | number | null)[]),
         };
     }

@@ -249,5 +249,6 @@ export const MARKET_PAGE_ERRORS = [
     ...Object.keys(IMPORT_REFUSALS) as ImportRefusal[],
     "marketplace_off", "login_required", "rate_limited", "unavailable",
     "invalid_key", "signature_cancelled", "network", "invalid_response", "watch_changed", "usd_alerts_unavailable",
+    "ticket_unavailable", "invalid_result", "order_changed",
 ] as const;
 export type MarketPageError = (typeof MARKET_PAGE_ERRORS)[number];

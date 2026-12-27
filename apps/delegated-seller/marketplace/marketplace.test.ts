@@ -12,6 +12,8 @@ import {
     encodePaymentHeader,
 } from "@mapae/shared";
 import {createMapae, type MapaeOptions} from "@mapae/seller";
+import {ownerPayerAccount} from "@mapae/delegation/account-bootstrap";
+import {deployment} from "../deployment";
 import {openStore} from "@mapae/store";
 import {createShopApp, type ShopManifest, type TicketResponse} from "../app.js";
 import {seedArcade} from "../seed-arcade";
@@ -77,6 +79,7 @@ function market(options: {token?: string | null; arcade?: boolean} = {}) {
         });
         return {
             mine: () => get("/marketplace/mine", auth),
+            recover: (tx: string) => send("POST", "/ticket", {tx}),
             createShop: (body: unknown) => send("POST", "/shops", body),
             updateShop: (slug: string, body: unknown) => send("PUT", `/shops/${slug}`, body),
             putItem: (slug: string, key: string, body: unknown) => send("PUT", `/shops/${slug}/items/${key}`, body),
@@ -86,6 +89,36 @@ function market(options: {token?: string | null; arcade?: boolean} = {}) {
     const admin = (...args: string[]) => runAdmin(marketplace, args);
     return {path, store, marketplace, app, paths, get, pay, as, admin, alice: as(ALICE), bob: as(BOB)};
 }
+
+test("recovery reads a single previously issued ticket only for the payer's owner, without dispatching a purchase", async () => {
+    const m = await open();
+    const {address: payer} = await ownerPayerAccount(deployment.environment, BOB);
+    const tx = ("0x" + "ab".repeat(32)) as `0x${string}`;
+    const order = {
+        sellerSlug: "alice-books", itemKey: "poems", payer, txHash: tx, amountBase: ONE,
+        paymentIntentId: tx, status: "paid", createdAt: NOW,
+    };
+    const original = m.store.orders.createOnce(order);
+    await refused(m.alice.recover(tx), 404, "not_found");
+    await refused(m.bob.recover("not a hash"), 400, "invalid_request");
+    await refused(m.app.request(BASE_URL + "/marketplace/ticket", {method: "POST"}), 401, "unauthorized");
+    await m.alice.putItem("alice-books", "poems", {...ITEM, listed: false, price: "2.00"});
+    for (let i = 0; i < 2; i++) {
+        const answer = await m.bob.recover(tx);
+        expect(answer.headers.get("Cache-Control")).toContain("no-store");
+        expect(await answer.json()).toMatchObject({ticket: {code: original.ticket, item: {key: "poems"}, transaction: tx,
+            amount:"1.00 mUSDC", shop:{slug:"alice-books"},status:"paid"}});
+    }
+    expect(m.store.orders.summary({sinceMs: 0}).total).toBe(1);
+    expect(m.paths).toHaveLength(0);
+    const unpaid=("0x"+"de".repeat(32)) as `0x${string}`;
+    m.store.orders.createOnce({...order,txHash:unpaid,paymentIntentId:unpaid,status:"pending"});
+    await refused(m.bob.recover(unpaid),404,"not_found");
+    m.store.orders.createOnce({...order, paymentIntentId: ("0x" + "cd".repeat(32)) as `0x${string}`});
+    await refused(m.bob.recover(tx), 404, "not_found");
+    m.marketplace.close();
+    m.store.close();
+});
 
 const SHOP = {slug: "alice-books", name: "앨리스 책방", payTo: ALICE_PAY_TO};
 const ITEM = {name: "시집", description: "얇은 시집 한 권", price: "1.00", listed: true};

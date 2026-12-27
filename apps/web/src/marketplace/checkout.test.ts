@@ -19,6 +19,8 @@ import {confirmsOrder} from "./settlement";
 import type {Service} from "./service";
 import {marketTestDb} from "./market-test-db";
 import {typed} from "./tasks/authority";
+import {archivePayload, label} from "./orders/archive";
+import {vault} from "./tasks/vault";
 
 const owner = privateKeyToAccount(generatePrivateKey());
 const agent = privateKeyToAccount(generatePrivateKey());
@@ -207,6 +209,41 @@ describe("single-purchase permission", () => {
         expect(response.headers.get(PAYMENT_RESPONSE_HEADER)).toBe("receipt");
         expect((await response.arrayBuffer()).byteLength).toBe(RESOURCE_BYTES + 1);
     });
+    test("the worker retains one sealed response even if the browser never reads its reply", async () => {
+        using local = marketTestDb();
+        const {permissionContext} = await root();
+        const provider = createMapaeDelegationProvider({
+            account: agent, parentPermissionContext: permissionContext, environment: deployment.environment, facilitatorAddresses: [signer],
+        });
+        let header = "";
+        await requestProduct(quote,provider,(async (_url,init)=>{
+            const signed = new Headers(init?.headers).get(PAYMENT_SIGNATURE_HEADER);
+            if (!signed) return required();
+            header=signed;
+            return new Response("ok");
+        }) as typeof fetch);
+        const jobs: Promise<void>[] = [];
+        const result = JSON.stringify({message:"주문 보관".repeat(2000)});
+        const taskKey="0f".repeat(32);
+        const source = service(shelf,()=>new Response(result,{headers:{"Content-Type":"application/json"}}));
+        const rt={...source,db:local.db,taskKey,defer:(work:Promise<void>)=>jobs.push(work)};
+        const request=post({listing,signature:header});
+        const response=await marketplaceCheckout(request,"purchase",rt);
+        expect(response.bodyUsed).toBeFalse();
+        await response.body?.cancel();
+        expect(jobs).toHaveLength(2);
+        await Promise.all(jobs);
+        const row=local.sqlite.query("SELECT leaf,original,http_status FROM market_deliveries").get() as {leaf:Hex;original:string;http_status:number};
+        expect(row.http_status).toBe(200);
+        expect(row.original).not.toContain("주문 보관");
+        const seal=await vault(taskKey);
+        expect(await seal.open(label(payer,row.leaf,"original"),row.original)).toEqual({text:result,truncated:false});
+        await expect(seal.open(label(payer,row.leaf,"reply"),row.original)).rejects.toThrow();
+        await expect(seal.open(label(signer,row.leaf,"original"),row.original)).rejects.toThrow();
+        const restarted={...rt,db:local.db};
+        expect((await marketplaceCheckout(post({listing,signature:header}),"purchase",restarted)).status).toBe(409);
+        expect(source.calls.filter(c=>c.url===listing.url)).toHaveLength(1);
+    });
     test("a sale is counted before the seller is asked, once, and only for a leaf the root's delegate really signed", async () => {
         using state = marketTestDb();
         const sales = () => state.sqlite.query("SELECT payer, delivered FROM market_sales").all();
@@ -233,6 +270,15 @@ describe("single-purchase permission", () => {
         if (!("permissionContext" in payment.payload)) throw new Error("no delegation");
         const {payload} = payment;
         const [leaf, parent] = decodeDelegations(payload.permissionContext) as [ReturnType<typeof decodeDelegations>[0], ReturnType<typeof decodeDelegations>[0]];
+        const utf8 = new TextEncoder();
+        const capture = (text:string) => archivePayload(utf8.encode(text),true,header);
+        for (const value of [header,payload.permissionContext,leaf.signature,parent.signature,leaf.signature.toUpperCase().slice(2)])
+            expect(capture(JSON.stringify({report:{value}}))).toEqual({invalid:true});
+        expect(capture(JSON.stringify({r:leaf.signature}).replace("0x","\\u0030x"))).toEqual({invalid:true});
+        const original = '{"total":9007199254740993,"part":"한글"}';
+        expect(capture(original)).toEqual({text:original,truncated:false});
+        expect(capture('{"report":')).toEqual({invalid:true});
+        expect(capture("한".repeat(22000))).toEqual({truncated:true});
         const forge = (signature: Hex, delegate = parent.delegate) => encodePaymentHeader({...payment,
             payload: {...payload, permissionContext: encodeDelegations([{...leaf, signature}, {...parent, delegate}])}} as typeof payment);
         const {r, s, yParity} = parseSignature(leaf.signature);
@@ -245,9 +291,10 @@ describe("single-purchase permission", () => {
             forge(serializeSignature({r, s: toHex(order - BigInt(s), {size: 32}), yParity: 1 - yParity})),
         ]) expect(await pay(forged)).toBe(200);
         expect(seen).toEqual([[], [], [], []]);
-        expect(await pay(header)).toBe(200);
-        expect(await pay(header)).toBe(200);
-        expect(seen.slice(4)).toEqual([[{payer, delivered: 0}], [{payer, delivered: 1}]]);
+        const concurrent = await Promise.all([pay(header),pay(header)]);
+        expect(concurrent.sort()).toEqual([200,409]);
+        expect(await pay(header)).toBe(409);
+        expect(seen.slice(4)).toEqual([[{payer, delivered: 0}]]);
         expect(sales()).toEqual([{payer, delivered: 1}]);
     });
 });

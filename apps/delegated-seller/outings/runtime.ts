@@ -6,7 +6,8 @@ import {payForDelegatedResource} from '@mapae/delegation/payment-client';
 import {PAYMENT_IDENTIFIER_SETTLED, reconcileSettlementReceipt, throttledHttp} from '@mapae/delegation';
 import {ARCADE_PAY_TO, ARCADE_REDEEMER, ARCADE_SELLER, ARCADE_TICKET_AMOUNT} from '@mapae/arcade/tickets';
 import {decodePaymentResponseHeader, GIWA_SEPOLIA_CAIP2, MOCK_USDC, giwaSepolia, PAYMENT_RESPONSE_HEADER, parseNodeRpcUrl, toTokenAmount} from '@mapae/shared';
-import {deployment, object} from './validation';
+import {deployment} from '../deployment';
+import {object} from './validation';
 import {MAX_LEAF_SECONDS, OutingPaymentError, type OutingPayment} from './runner';
 import type {Job, Pending} from './store';
 

@@ -136,12 +136,27 @@ export class MarketplaceStore {
                 url TEXT NOT NULL, pay_to TEXT NOT NULL,
                 PRIMARY KEY (slug, key));
             CREATE INDEX IF NOT EXISTS marketplace_external_items_url ON marketplace_external_items(url);
+            CREATE INDEX IF NOT EXISTS marketplace_paid_ticket ON orders(tx_hash COLLATE NOCASE) WHERE tx_hash IS NOT NULL;
             CREATE TABLE IF NOT EXISTS marketplace_settings(
                 name TEXT PRIMARY KEY, value TEXT NOT NULL);`);
     }
 
     close(): void {
         this.db.close();
+    }
+
+    /** A public hash does not grant access. Match exactly one original order of the
+     * authenticated owner's smart account, even if today's listing or price has changed. */
+    purchasedTicket(payer: Address, tx: string) {
+        type Row = {slug: string; item: string; ticket: string; amount: string; payer: string; created: number; status: string};
+        const rows = this.db.query<Row, [string]>(
+            `SELECT seller_slug AS slug, item_key AS item, ticket, amount_base AS amount, payer, created_at AS created, status
+             FROM orders WHERE tx_hash = ? COLLATE NOCASE LIMIT 2`,
+        ).all(tx);
+        const row = rows[0];
+        if (rows.length !== 1 || !row || row.status !== "paid" || row.slug === "mapae-arcade" || row.payer.toLowerCase() !== payer.toLowerCase())
+            throw new MarketplaceError("not_found");
+        return row;
     }
 
     // ── Settings ────────────────────────────────────────────────────────────────────

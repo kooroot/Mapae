@@ -2,6 +2,8 @@
 const MINUTE = 60_000;
 export const MAPAE_INTERVAL = 5 * MINUTE;
 export const QUOTE_TTL = 15 * MINUTE;
+export const giwaNetworkStates = ["operational", "degraded_performance", "partial_outage", "major_outage", "under_maintenance"] as const;
+export const giwaExplorerLines = ["newTxns", "opStackNewOperationalTxns", "activeAccounts"] as const;
 export const venueNames = {
     coinmarketcap: "CoinMarketCap",
     coingecko: "CoinGecko",
