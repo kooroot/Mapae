@@ -58,7 +58,7 @@ export interface DeploymentRow {
 }
 
 export interface ChainEvents {
-    /** Root redemptions by the settlement signer. Every settlement figure counts these only. */
+    /** Root redemptions by our settlement signers. Every settlement figure counts these only. */
     settlements: readonly SettlementRow[];
     /** Root redemptions by anyone else on the same DelegationManager. */
     foreignRedemptions: readonly SettlementRow[];
@@ -67,10 +67,10 @@ export interface ChainEvents {
 }
 
 export interface Roles {
-    /** The facilitator's settlement signer — the redeemer, and the wallet that pays a settlement's gas. */
-    signer: string;
-    /** The bootstrap sponsor, absent when the operator did not configure it. */
-    sponsor?: string;
+    /** The facilitator's settlement signers, current and retired — the redeemers, and the wallets that pay a settlement's gas. */
+    signers: readonly string[];
+    /** The bootstrap sponsors, current and retired. Empty when the operator did not configure one. */
+    sponsors: readonly string[];
 }
 
 /** Half-open `[startMs, endMs)`. */
@@ -92,8 +92,8 @@ function countDistinct(rows: Iterable<[AddressClass, string]>): Columns {
 
 export function computeChainMetrics(events: ChainEvents, window: Window, classifier: Classifier, roles: Roles): ChainMetrics {
     const column = (address: string) => classify(classifier, address);
-    const signer = roles.signer.toLowerCase();
-    const sponsor = roles.sponsor?.toLowerCase();
+    const signers = new Set(roles.signers.map(s => s.toLowerCase()));
+    const sponsors = new Set(roles.sponsors.map(s => s.toLowerCase()));
 
     // History up to the window's end decides "first ever" and "repeat"; nothing after it may.
     const history = events.settlements.filter(s => s.at < window.endMs && !isSelfPayment(s));
@@ -127,10 +127,10 @@ export function computeChainMetrics(events: ChainEvents, window: Window, classif
     // to the account's deposit, which the revocation sponsor fills, so the event alone
     // cannot say whose money it was.
     const mapaePayers = new Set(events.settlements.filter(s => s.at < window.endMs).map(s => s.payer));
-    if (sponsor !== undefined) for (const d of events.deployments) if (d.txFrom === sponsor && d.at < window.endMs) mapaePayers.add(d.account);
+    for (const d of events.deployments) if (sponsors.has(d.txFrom) && d.at < window.endMs) mapaePayers.add(d.account);
     const violations = zero();
     for (const r of [...events.settlements, ...events.foreignRedemptions]) {
-        if (inWindow(r.at, window) && !isSelfPayment(r) && r.txFrom !== signer && mapaePayers.has(r.payer)) violations[column(r.payer)]++;
+        if (inWindow(r.at, window) && !isSelfPayment(r) && !signers.has(r.txFrom) && mapaePayers.has(r.payer)) violations[column(r.payer)]++;
     }
     const selfPayments = zero();
     for (const s of self) selfPayments[column(s.payer)]++;
@@ -148,7 +148,7 @@ export function computeChainMetrics(events: ChainEvents, window: Window, classif
         payeeTop1.whole[c] = values.reduce((a, b) => a + b, 0);
     }
 
-    const onboarded = sponsor === undefined ? [] : events.deployments.filter(d => d.txFrom === sponsor && inWindow(d.at, window));
+    const onboarded = events.deployments.filter(d => sponsors.has(d.txFrom) && inWindow(d.at, window));
 
     return {
         settlements,

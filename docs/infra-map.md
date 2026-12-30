@@ -23,8 +23,9 @@
 
 ## 1. 전체 토폴로지
 
-네 개 층이다: 사용자 → Cloudflare 엣지 → 맥미니(운영) → GIWA 체인.
-맥북은 개발·배포 전용이고 운영 트래픽을 받지 않는다.
+네 개 층이다: 사용자 → Cloudflare 엣지 → GCP VM(운영) → GIWA 체인.
+운영 VM은 GCP 프로젝트 `mapae-519314`의 `mapae-prod`(서울, `asia-northeast3-a`)다.
+맥북은 개발·배포 전용이고 운영 트래픽을 받지 않는다. 예전 운영 기계였던 맥미니의 서비스는 다시 켜지 않는다.
 
 ```mermaid
 flowchart TB
@@ -43,7 +44,7 @@ flowchart TB
         TUNNEL["Tunnel mapae<br/>facilitator.mapae.io<br/>seller.mapae.io"]
     end
 
-    subgraph MINI["맥미니 — 상시 운영, 전부 loopback 바인딩"]
+    subgraph VM["GCP VM mapae-prod — 상시 운영, 전부 loopback 바인딩"]
         CFD["cloudflared<br/>경로 규칙 라우팅"]
         FAC["apps/facilitator-erc7710 :8081<br/>x402 검증·정산"]
         SELLER["apps/delegated-seller :3001<br/>402 발행, 호스티드 상점, /marketplace"]
@@ -94,11 +95,11 @@ D1–D2 EOA 흐름 개발용)와 delegation-lab(fork 시뮬레이션·e2e). 어�
 
 | 서비스 | 머신 | 포트 | 공개 경로 | 쓰는 지갑 | 한 줄 역할 |
 |---|---|---|---|---|---|
-| `apps/facilitator-erc7710` | 미니 | 8081 | `facilitator.mapae.io` | **정산 서명자** | ERC-7710 결제를 검증하고 `redeemDelegations`로 정산. 가스를 대신 낸다. IP당 시간 제한(`FACILITATOR_RATE_PER_HOUR`) 뒤에서 하루 총 예산(`RELAYER_DAILY_WEI`)을 payer별 몫(`RELAYER_PAYER_DAILY_WEI`), IP별 몫(`RELAYER_IP_DAILY_WEI`, 메모리), 공용 몫(`RELAYER_RESERVED_SELLERS`를 둔 경우 `RELAYER_OPEN_DAILY_WEI`. 목록 밖 판매자의 결제와 터널로 들어온 결제가 함께 쓴다)으로 나눠 묶는다. RPC가 `eth_simulateV1`을 지원해야 기동한다. 거부된 정산 행은 9일·최신 5만 건만 보존 |
-| `apps/delegated-seller` | 미니 | 3001 | `seller.mapae.io` | 없음 (수취 주소는 상점 파일의 판매자 행) | 호스티드 상점. `/s/:slug` 매니페스트, `/s/:slug/:key` 402 → 티켓, `/s/:slug/tickets/:code` 티켓 재조회, `/metrics`(`METRICS_TOKEN`). 마켓플레이스는 `/marketplace/*`다 — `GET /marketplace/shops`(가게 목록)와 `GET /marketplace/listing?url=`(외부 상품 하나의 등록 가격·수취인)은 공개이고, 가게·상품 쓰기(`/mine`, `/shops`, `/shops/:slug`, `/shops/:slug/items/:key`, `/external/:slug`)는 marketplace Worker만 `MARKETPLACE_SERVICE_TOKEN`(32자 이상) Bearer와 `X-Mapae-Owner`로 부른다. 토큰이 없으면 쓰기는 503 `disabled`이고 목록은 그대로 답한다. 판매자가 직접 운영하는 서버(외부 가게)는 `/s/:slug`에 목록만 실리고 결제는 그 서버로 바로 간다. 운영자 제어는 이 기계에서 `bun run marketplace <command>`(등록 개폐, 검토, 승인, 정지, 복구, 삭제)이고 재시작 없이 적용된다. 정산은 루프백 `FACILITATOR_URL`로 하고 매니페스트·`/health`가 알리는 주소는 `PUBLIC_FACILITATOR_URL`(공개 `BASE_URL`이면 필수, 없으면 기동 거부). `/health`의 준비 확인은 정산과 같은 루프백으로 하므로 공개 경로가 흔들려도 503이 되지 않는다. 공개 facilitator는 `scripts/ops/check.ts`가 밖에서 본다. 판매자·상품·주문은 `STORE_PATH`의 SQLite 파일이고 시드는 `bun run seed`. 받기만 하므로 키가 없다 |
-| `apps/account-bootstrap` | 미니 | 8083 | `facilitator.mapae.io/bootstrap` | **부트스트랩 스폰서** | 서명만 있고 배포 안 된 payer 계정을 스폰서 가스로 배포. IP당 시간 제한(`BOOTSTRAP_RATE_PER_HOUR`)이 일일 예산 앞에 선다 |
-| `apps/faucet` | 미니 | 8084 | `facilitator.mapae.io/faucet` (faucet.mapae.io Worker만 Bearer로 부른다) | **faucet 지갑** | 지불 계정에 tUSDC(테스트넷, 실제 돈 아님) 목표 잔액 보충, 운영자가 켜면 지갑에 GIWA Sepolia ETH 0.0005. 청구 원장은 `STORE_PATH` SQLite. 절차는 `apps/faucet/README.md` |
-| `apps/revocation-submitter` | 미니 | 8082 | `facilitator.mapae.io/revoke` (라이브, 2026-08-04) | **서브미터 릴레이어 + 회수 스폰서** | 오너가 서명한 회수 UserOp을 EntryPoint에 실어 보낸다 |
+| `apps/facilitator-erc7710` | VM | 8081 | `facilitator.mapae.io` | **정산 서명자** | ERC-7710 결제를 검증하고 `redeemDelegations`로 정산. 가스를 대신 낸다. IP당 시간 제한(`FACILITATOR_RATE_PER_HOUR`) 뒤에서 하루 총 예산(`RELAYER_DAILY_WEI`)을 payer별 몫(`RELAYER_PAYER_DAILY_WEI`), IP별 몫(`RELAYER_IP_DAILY_WEI`, 메모리), 공용 몫(`RELAYER_RESERVED_SELLERS`를 둔 경우 `RELAYER_OPEN_DAILY_WEI`. 목록 밖 판매자의 결제와 터널로 들어온 결제가 함께 쓴다)으로 나눠 묶는다. RPC가 `eth_simulateV1`을 지원해야 기동한다. 거부된 정산 행은 9일·최신 5만 건만 보존 |
+| `apps/delegated-seller` | VM | 3001 | `seller.mapae.io` | 없음 (수취 주소는 상점 파일의 판매자 행) | 호스티드 상점. `/s/:slug` 매니페스트, `/s/:slug/:key` 402 → 티켓, `/s/:slug/tickets/:code` 티켓 재조회, `/metrics`(`METRICS_TOKEN`). 마켓플레이스는 `/marketplace/*`다 — `GET /marketplace/shops`(가게 목록)와 `GET /marketplace/listing?url=`(외부 상품 하나의 등록 가격·수취인)은 공개이고, 가게·상품 쓰기(`/mine`, `/shops`, `/shops/:slug`, `/shops/:slug/items/:key`, `/external/:slug`)는 marketplace Worker만 `MARKETPLACE_SERVICE_TOKEN`(32자 이상) Bearer와 `X-Mapae-Owner`로 부른다. 토큰이 없으면 쓰기는 503 `disabled`이고 목록은 그대로 답한다. 판매자가 직접 운영하는 서버(외부 가게)는 `/s/:slug`에 목록만 실리고 결제는 그 서버로 바로 간다. 운영자 제어는 이 기계에서 `bun run marketplace <command>`(등록 개폐, 검토, 승인, 정지, 복구, 삭제)이고 재시작 없이 적용된다. 정산은 루프백 `FACILITATOR_URL`로 하고 매니페스트·`/health`가 알리는 주소는 `PUBLIC_FACILITATOR_URL`(공개 `BASE_URL`이면 필수, 없으면 기동 거부). `/health`의 준비 확인은 정산과 같은 루프백으로 하므로 공개 경로가 흔들려도 503이 되지 않는다. 공개 facilitator는 `scripts/ops/check.ts`가 밖에서 본다. 판매자·상품·주문은 `STORE_PATH`의 SQLite 파일이고 시드는 `bun run seed`. 받기만 하므로 키가 없다 |
+| `apps/account-bootstrap` | VM | 8083 | `facilitator.mapae.io/bootstrap` | **부트스트랩 스폰서** | 서명만 있고 배포 안 된 payer 계정을 스폰서 가스로 배포. IP당 시간 제한(`BOOTSTRAP_RATE_PER_HOUR`)이 일일 예산 앞에 선다 |
+| `apps/faucet` | VM | 8084 | `facilitator.mapae.io/faucet` (faucet.mapae.io Worker만 Bearer로 부른다) | **faucet 지갑** | 지불 계정에 tUSDC(테스트넷, 실제 돈 아님) 목표 잔액 보충, 운영자가 켜면 지갑에 GIWA Sepolia ETH 0.0005. 청구 원장은 `STORE_PATH` SQLite. 절차는 `apps/faucet/README.md` |
+| `apps/revocation-submitter` | VM | 8082 | `facilitator.mapae.io/revoke` (라이브, 2026-08-04) | **서브미터 릴레이어 + 회수 스폰서** | 오너가 서명한 회수 UserOp을 EntryPoint에 실어 보낸다 |
 | Worker `mapae` / `mapae-app` | Cloudflare | — | `mapae.io` / `app.mapae.io` | 없음 | 랜딩 / Studio. 네 웹 Worker 모두 같은 출처의 `POST /api/giwa`를 통해 GIWA Sepolia QuickNode를 호출한다. 토큰은 `GIWA_SEPOLIA_RPC_URL` 비밀값에만 둔다. 수호신 이미지도 이 주소로 읽고 공개된 그림은 Cache API에 둔다 |
 | Worker faucet (`faucet.mapae.io`) | Cloudflare | — | `faucet.mapae.io` | 없음 | faucet 페이지와 `/api/faucet/*`. SIWE(이 오리진에 묶임)·Turnstile·IP/서브넷 HMAC 뒤에 faucet 서비스를 부른다. 비밀 `FAUCET_SERVICE_TOKEN`·`FAUCET_IP_SALT`·`TURNSTILE_SECRET_KEY`·`TURNSTILE_SITE_KEY` 중 하나라도 없으면 `faucet_off` |
 | Worker `mapae-marketplace` (`marketplace.mapae.io`) | Cloudflare | — | `marketplace.mapae.io` | 없음 | 마켓플레이스 페이지와 `/api/marketplace/*`. Workers AI는 검색·번역·요약·글쓰기와 선택한 작업의 결과 처리를 담당한다. 마켓 전용 `MARKET_TASK_KEY`로 작업과 미사용 서명·결과를 암호화한다. 매분 예약 작업과 미확정 거래를 확인한다. 패스키로 기록을 읽고 남은 결제를 중단할 수 있다. D1에 AI 사용량을 기록해 IP별 분당 6회 실행과 UTC 하루 60회 호출, 전체 하루 180회 호출로 제한한다. 브라우저에서 사용자가 승인한 결제는 등록된 판매자에게만 중계한다. 배포는 `bun run deploy:marketplace`(wrangler env `marketplace`). 둘러보기는 `seller.mapae.io`의 공개 목록과 가게 매니페스트를 읽어 검증한 값만 돌려준다. 판매자 경로는 SIWE(이 오리진에 묶임) 뒤에 가게 서비스의 `/marketplace/*`를 부르고, 내 서버 연결은 Worker가 그 서버의 `/.well-known/mapae.json`을 읽어 `owner`가 로그인한 지갑일 때만 등록한다. 비밀 `MARKETPLACE_SERVICE_TOKEN`(`apps/delegated-seller/.env`와 같은 값, 32자 이상)이 없으면 판매자 경로만 `marketplace_off`이고 둘러보기는 그대로 동작한다 |
@@ -124,10 +125,10 @@ D1–D2 EOA 흐름 개발용)와 delegation-lab(fork 시뮬레이션·e2e). 어�
 flowchart LR
     subgraph OPS["운영 지갑 5개 — 가스를 낸다, 절대 서로 겹치지 않는다"]
         DEPLOYER["① Deployer<br/>0x5Ea1FB5f…c0DE<br/>contracts/.env"]
-        FACSIGNER["② 정산 서명자<br/>0x5eA109ED…E7eC<br/>facilitator-erc7710/.env"]
-        BOOTSP["③ 부트스트랩 스폰서<br/>0x11E188f7…3211<br/>account-bootstrap/.env"]
-        SUBREL["④ 서브미터 릴레이어<br/>0x226B2436…2822<br/>revocation-submitter/.env"]
-        REVSP["⑤ 회수 스폰서<br/>0x3306EC39…DB33<br/>revocation-submitter/.env"]
+        FACSIGNER["② 정산 서명자<br/>0x1775515A…bcf0<br/>facilitator-erc7710/.env"]
+        BOOTSP["③ 부트스트랩 스폰서<br/>0x4B7AB0AC…C9Bb<br/>account-bootstrap/.env"]
+        SUBREL["④ 서브미터 릴레이어<br/>0x61B4bdf2…E4bB<br/>revocation-submitter/.env"]
+        REVSP["⑤ 회수 스폰서<br/>0xA02B7156…9718<br/>revocation-submitter/.env"]
     end
 
     subgraph USERSIDE["사용자 쪽 — 가스 0"]
@@ -150,14 +151,17 @@ flowchart LR
 
 ### 3.2 표 — 여덟 지갑, 키가 사는 곳
 
+아래 `.env` 이름은 서비스별 설정의 이름이다. 운영에서는 그 내용이 파일이 아니라 Secret Manager의
+`mapae-runtime-<서비스>-env`에 있고, VM이 부팅할 때 고정된 버전을 메모리(tmpfs)로 읽는다.
+
 | # | 역할 | 주소 | 키 위치 | 가스 | 겹치면 무엇이 죽나 |
 |---|---|---|---|---|---|
 | ① | Deployer | `0x5Ea1FB5f222572c03220356cb2914Da2b5acc0DE` | `contracts/.env` `PRIVATE_KEY` | 냈음 (배포 완료) | 정산 (nonce 충돌) |
-| ② | 정산 서명자 | `0x5eA109EDC7E89b6A752032Aa2B6F1092e081E7eC` | `apps/facilitator-erc7710/.env` — 맥북·미니 같은 값이라 **동시 1인스턴스만** | **낸다** | 모든 결제 |
-| ③ | 부트스트랩 스폰서 | `0x11E188f7E5beea0BdE3016D0dcCB2b91226c3211` | `apps/account-bootstrap/.env` `BOOTSTRAP_PRIVATE_KEY` | **낸다** | 온보딩 + 잔고 합쳐짐 |
-| ④ | 서브미터 릴레이어 | `0x226B24364e573162Fa68fB0752748B5eE6312822` | `apps/revocation-submitter/.env` `REVOCATION_RELAYER_PRIVATE_KEY` | **낸다** | ②와 겹치면 정산이 죽는다 |
-| ⑤ | 회수 스폰서 | `0x3306EC395Aefa0c0d78d10fCFB45c4390a8eDB33` | `apps/revocation-submitter/.env` `REVOCATION_SPONSOR_PRIVATE_KEY` | **낸다** | ④와 겹치면 자력 회수까지 죽는다 |
-| ⑧ | faucet 지갑 | 운영자가 새로 만든다 | `apps/faucet/.env` `FAUCET_PRIVATE_KEY` | **낸다** (tUSDC 민팅 가스 + ETH 지급) | 다른 키와 겹치면 기동 거부 (`assertFundedKeySeparation`) |
+| ② | 정산 서명자 | `0x1775515A232aa6d0BCf94aD81D018530eF32bcf0` | `apps/facilitator-erc7710/.env` — **동시 1인스턴스만** | **낸다** | 모든 결제 |
+| ③ | 부트스트랩 스폰서 | `0x4B7AB0AC61CE7aEa40F9a2503878c4f402D4C9Bb` | `apps/account-bootstrap/.env` `BOOTSTRAP_PRIVATE_KEY` | **낸다** | 온보딩 + 잔고 합쳐짐 |
+| ④ | 서브미터 릴레이어 | `0x61B4bdf2939515b1988A6218b54501e383B2E4bB` | `apps/revocation-submitter/.env` `REVOCATION_RELAYER_PRIVATE_KEY` | **낸다** | ②와 겹치면 정산이 죽는다 |
+| ⑤ | 회수 스폰서 | `0xA02B71568B0d9CbFf21A08e9180F379044569718` | `apps/revocation-submitter/.env` `REVOCATION_SPONSOR_PRIVATE_KEY` | **낸다** | ④와 겹치면 자력 회수까지 죽는다 |
+| ⑧ | faucet 지갑 | `0x77dF455Ec00732b96d8CED03bCB2dDCAEcE650fb` | `apps/faucet/.env` `FAUCET_PRIVATE_KEY` | **낸다** (tUSDC 민팅 가스 + ETH 지급) | 다른 키와 겹치면 기동 거부 (`assertFundedKeySeparation`) |
 | ⑥ | Payer 스마트계정 | `0xA4e4d00E5860d3700aF2247fFa818Fb62BDDF382` 등 | **키 없음** — 오너가 지갑에서 서명 | **0** | — |
 | ⑦ | 수취 (`PAY_TO`) | 벤더별 | **키 없음** — 주소만 | — | — |
 

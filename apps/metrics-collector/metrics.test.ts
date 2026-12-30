@@ -8,7 +8,7 @@ const a = (n: number) => `0x${n.toString(16).padStart(40, "0")}`;
 const INTERNAL_PAYER = a(1), COHORT_PAYER = a(2), ORGANIC_PAYER = a(3), ORGANIC_2 = a(4);
 const SHOP = a(100), EXTERNAL_SHOP = a(101);
 const classifier = buildClassifier([INTERNAL_PAYER, SHOP], [COHORT_PAYER]);
-const roles = {signer: SIGNER, sponsor: SPONSOR};
+const roles = {signers: [SIGNER], sponsors: [SPONSOR]};
 const kst = (iso: string) => Date.parse(`${iso}+09:00`);
 const DAY = "2026-10-12";
 const window = {startMs: kstDayStart(DAY), endMs: kstDayStart(DAY) + 86_400_000};
@@ -84,7 +84,19 @@ test("onboarding counts only sponsor-sent deployments; revocations and gas viola
     // A settlement with no attributable transfer still counts as a settlement, never as a payee.
     expect(m.settlements.organic).toBe(1);
     expect(m.payeeTop1.whole.organic).toBe(0);
-    expect(computeChainMetrics(events([], {deployments: [{account: ORGANIC_PAYER, txFrom: SPONSOR, at}]}), window, classifier, {signer: SIGNER}).onboardedAccounts.organic).toBe(0);
+    expect(computeChainMetrics(events([], {deployments: [{account: ORGANIC_PAYER, txFrom: SPONSOR, at}]}), window, classifier, {signers: [SIGNER], sponsors: []}).onboardedAccounts.organic).toBe(0);
+});
+
+test("a key rotation splits neither gas coverage nor onboarding between the old and new wallets", () => {
+    const NEW_SIGNER = a(200), NEW_SPONSOR = a(201), at = kst("2026-10-12T09:00:00");
+    const m = computeChainMetrics(events([
+        pay(ORGANIC_PAYER, EXTERNAL_SHOP, "2026-10-12T10:00:00"),
+        pay(ORGANIC_PAYER, EXTERNAL_SHOP, "2026-10-12T11:00:00", NEW_SIGNER),
+    ], {deployments: [{account: ORGANIC_PAYER, txFrom: SPONSOR, at}, {account: ORGANIC_2, txFrom: NEW_SPONSOR, at}]}),
+    window, classifier, {signers: [NEW_SIGNER, SIGNER], sponsors: [NEW_SPONSOR, SPONSOR]});
+    expect(m.settlements.organic).toBe(2);
+    expect(m.payerGasViolations.organic).toBe(0);
+    expect(m.onboardedAccounts.organic).toBe(2);
 });
 
 test("a Mapae payer's payment the signer did not send is a gas violation, and never a settlement", () => {
@@ -117,7 +129,7 @@ test("a Mapae payer's payment the signer did not send is a gas violation, and ne
     expect(computeRetention(events(settled, {foreignRedemptions}), window.endMs, classifier)).toEqual(computeRetention(events(settled), window.endMs, classifier));
 
     // Without a configured sponsor, a deployment makes nobody a Mapae payer.
-    expect(computeChainMetrics(events(settled, {foreignRedemptions, deployments}), window, classifier, {signer: SIGNER}).payerGasViolations.organic).toBe(1);
+    expect(computeChainMetrics(events(settled, {foreignRedemptions, deployments}), window, classifier, {signers: [SIGNER], sponsors: []}).payerGasViolations.organic).toBe(1);
 });
 
 test("internal wins when an address is listed in both sets", () => {

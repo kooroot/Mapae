@@ -15,7 +15,7 @@ import {giwaSepolia} from "@mapae/shared/chain";
 import {redactForLog} from "@mapae/shared/errors";
 import {LEDGER_ITEMS, type DailySnapshot, type IngestItem} from "@mapae/shared/ops-ingest";
 import {createPublicClient, formatEther, type Address} from "viem";
-import {buildClassifier, loadCohort, loadDeployment, type Deployment} from "./addresses";
+import {buildClassifier, loadCohort, loadDeployment, RETIRED_SIGNERS, RETIRED_SPONSORS, type Deployment} from "./addresses";
 import {parseConfig, type Config} from "./config";
 import {indexChain, openMetricsDb, readChainEvents, type ChainSource} from "./indexer";
 import {postIngest, type Fetch} from "./ingest";
@@ -69,8 +69,11 @@ export async function dailySnapshot(config: Config, deployment: Deployment, db: 
     if (headMs < endMs) {
         throw new Error(`finalized head ${indexed.head.number} at ${new Date(headMs).toISOString()} does not reach the end of ${day} KST (${new Date(endMs).toISOString()}); re-run later`);
     }
-    const events = readChainEvents(db, config.signer);
-    const roles = {signer: config.signer, sponsor: config.sponsor};
+    const roles = {
+        signers: [config.signer, ...RETIRED_SIGNERS],
+        sponsors: config.sponsor ? [config.sponsor, ...RETIRED_SPONSORS] : [],
+    };
+    const events = readChainEvents(db, roles.signers);
     return {
         version: 1,
         day,

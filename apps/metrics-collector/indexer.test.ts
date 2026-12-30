@@ -73,13 +73,16 @@ test("chunks never exceed the given getLogs span and cover the range exactly", a
 test("only root links redeemed by our signer become settlements; another redeemer's root is kept apart", async () => {
     const db = openMetricsDb(":memory:");
     await indexChain(db, fakeChain().source, async () => 0n, SPAN);
-    const events = readChainEvents(db, SIGNER);
+    const events = readChainEvents(db, [SIGNER]);
     expect(events.settlements).toEqual([{payer: PAYER.toLowerCase(), payTo: PAY_TO.toLowerCase(), txFrom: SIGNER.toLowerCase(), at: (1_759_000_000 + 120_000) * 1000}]);
     expect(events.foreignRedemptions).toEqual([{payer: PAYER.toLowerCase(), payTo: PAY_TO.toLowerCase(), txFrom: OTHER_REDEEMER.toLowerCase(), at: (1_759_000_000 + 130_000) * 1000}]);
     expect(db.query<{redeemer: string | null}, []>("SELECT redeemer FROM chain_events ORDER BY block_number").all().map(r => r.redeemer))
         .toEqual([null, SIGNER.toLowerCase(), OTHER_REDEEMER.toLowerCase(), null]);
-    // Which redemptions are ours is decided on read, by whichever signer is asked about.
-    expect(readChainEvents(db, OTHER_REDEEMER).settlements.map(s => s.txFrom)).toEqual([OTHER_REDEEMER.toLowerCase()]);
+    // Which redemptions are ours is decided on read, by whichever signers are asked about: a rotated signer keeps its history.
+    expect(readChainEvents(db, [OTHER_REDEEMER]).settlements.map(s => s.txFrom)).toEqual([OTHER_REDEEMER.toLowerCase()]);
+    const rotated = readChainEvents(db, [OTHER_REDEEMER, SIGNER]);
+    expect(rotated.settlements.map(s => s.txFrom)).toEqual([SIGNER.toLowerCase(), OTHER_REDEEMER.toLowerCase()]);
+    expect(rotated.foreignRedemptions).toEqual([]);
     expect(events.revocations).toEqual([{delegator: PAYER.toLowerCase(), at: (1_759_000_000 + 200_000) * 1000}]);
     expect(events.deployments).toEqual([{account: PAYER.toLowerCase(), txFrom: SPONSOR.toLowerCase(), at: (1_759_000_000 + 50_000) * 1000}]);
 });

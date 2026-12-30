@@ -4,7 +4,7 @@ import {toTokenAmount} from "@mapae/shared/token";
 /** Existing GIWA Sepolia seller and redeemer, verified against their public manifests. */
 export const ARCADE_SELLER = "https://seller.mapae.io/s/mapae-arcade";
 export const ARCADE_PAY_TO = "0x550e9180fD747f218Aff714F37Df816Ea1BB2A55";
-export const ARCADE_REDEEMER = "0x5eA109EDC7E89b6A752032Aa2B6F1092e081E7eC";
+export const ARCADE_REDEEMER = "0x1775515A232aa6d0BCf94aD81D018530eF32bcf0";
 export const ARCADE_TICKET_PRICE = "1.00";
 export const ARCADE_TICKET_COST = Number(ARCADE_TICKET_PRICE);
 export const ARCADE_TICKET_AMOUNT = toTokenAmount(ARCADE_TICKET_PRICE);

@@ -14,6 +14,13 @@ import {parseActiveDeploymentArtifactJson} from "@mapae/delegation/config";
 import {getAddress, isAddress, type Address, type Hex} from "viem";
 import type {Classifier} from "./metrics";
 
+/**
+ * Wallets a key rotation replaced. What they settled and deployed stays ours on chain, so
+ * history keeps its columns; the environment names only the wallets in use.
+ */
+export const RETIRED_SIGNERS: readonly Address[] = ["0x5eA109EDC7E89b6A752032Aa2B6F1092e081E7eC"];
+export const RETIRED_SPONSORS: readonly Address[] = ["0x11E188f7E5beea0BdE3016D0dcCB2b91226c3211"];
+
 const DEPLOYMENTS = new URL("../../deployments/", import.meta.url);
 
 function address(value: unknown, field: string): Address {
@@ -63,6 +70,8 @@ export function loadDeployment(): Deployment {
             address(canary.payer, "guardians.canary.payer"),
             getAddress(ARCADE_PAY_TO),
             getAddress(ARCADE_REDEEMER),
+            ...RETIRED_SIGNERS,
+            ...RETIRED_SPONSORS,
         ],
     };
 }

@@ -194,13 +194,12 @@ const FOREIGN_ADDRESSES = new Map<string, string>([
     // ERC-1271 answered 0x1626ba7e for the pre-deployment signature (2026-08-04).
     ["0x15286fe9a48d52504607beaaa021b29194353301", "first sponsored-onboarding account"],
     // Operational EOAs, not contracts — no deployment artifact will ever carry them.
-    // Both verified against the live services on 2026-08-04: the signer is what
-    // facilitator.mapae.io/health reports, the sponsor is what funded the first
-    // sponsored onboarding above.
-    ["0x5ea109edc7e89b6a752032aa2b6f1092e081e7ec", "facilitator settlement signer (EOA)"],
-    ["0x11e188f7e5beea0bde3016d0dccb2b91226c3211", "bootstrap sponsor (EOA)"],
-    ["0x226b24364e573162fa68fb0752748b5ee6312822", "revocation submitter relayer (EOA)"],
-    ["0x3306ec395aefa0c0d78d10fcfb45c4390a8edb33", "revocation sponsor (EOA)"],
+    // The signer is what facilitator.mapae.io/health reports.
+    ["0x1775515a232aa6d0bcf94ad81d018530ef32bcf0", "facilitator settlement signer (EOA)"],
+    ["0x4b7ab0ac61ce7aea40f9a2503878c4f402d4c9bb", "bootstrap sponsor (EOA)"],
+    ["0x61b4bdf2939515b1988a6218b54501e383b2e4bb", "revocation submitter relayer (EOA)"],
+    ["0xa02b71568b0d9cbff21a08e9180f379044569718", "revocation sponsor (EOA)"],
+    ["0x77df455ec00732b96d8ced03bcb2ddcaece650fb", "faucet wallet (EOA)"],
 ]);
 
 // Test counts used to be checked here, against the document's own other numbers — badge

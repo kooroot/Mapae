@@ -67,7 +67,7 @@ cd apps/delegated-seller    && bun run index.ts
 ERC-7710 facilitator listening on 127.0.0.1:8081
   network eip155:91342
   manager 0xF2F782Fa…F40C
-  signer  0x5eA109ED…E7eC
+  signer  0x1775515A…bcf0
 delegated seller listening on 127.0.0.1:3001
 ```
 

@@ -211,21 +211,21 @@ export async function indexChain(db: Database, source: ChainSource, startBlock: 
 }
 
 /**
- * A root redemption is a Mapae settlement when the settlement signer redeemed it; a
- * redeemer other than our signer is somebody else's facilitator, or the payer's own side,
+ * A root redemption is a Mapae settlement when a settlement signer, current or retired,
+ * redeemed it; any other redeemer is somebody else's facilitator, or the payer's own side,
  * on the same DelegationManager. Those are handed over apart, as `foreignRedemptions`, so
  * no settlement figure can count one.
  */
-export function readChainEvents(db: Database, signer: Address): ChainEvents {
+export function readChainEvents(db: Database, signers: readonly Address[]): ChainEvents {
     const rows = db.query<{kind: string; at: number; subject: string; pay_to: string | null; tx_from: string; redeemer: string | null}, []>(
         "SELECT kind, at, subject, pay_to, tx_from, redeemer FROM chain_events ORDER BY block_number, log_index").all();
-    const signerKey = signer.toLowerCase();
+    const ours = new Set<string | null>(signers.map(s => s.toLowerCase()));
     const events: {[K in keyof ChainEvents]: ChainEvents[K][number][]} = {settlements: [], foreignRedemptions: [], revocations: [], deployments: []};
     for (const row of rows) {
         if (!isAddress(row.subject)) throw new Error("metrics db holds a malformed address");
         if (row.kind === "redemption") {
             const redemption = {payer: row.subject, payTo: row.pay_to, txFrom: row.tx_from, at: row.at};
-            (row.redeemer === signerKey ? events.settlements : events.foreignRedemptions).push(redemption);
+            (ours.has(row.redeemer) ? events.settlements : events.foreignRedemptions).push(redemption);
         } else if (row.kind === "revocation") events.revocations.push({delegator: row.subject, at: row.at});
         else events.deployments.push({account: row.subject, txFrom: row.tx_from, at: row.at});
     }
