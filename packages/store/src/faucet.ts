@@ -48,6 +48,8 @@ export interface FaucetClaimRow {
     nonce: number | null;
     tx_hash: string | null;
     raw_tx: string | null;
+    /** The faucet wallet that signed; null on unsigned rows and on rows older than the column. */
+    signer: string | null;
     created_at: number;
     updated_at: number;
 }
@@ -144,6 +146,8 @@ export function openFaucetStore(path: string) {
     const db = new Database(path, {create: true, strict: true});
     db.exec("PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA busy_timeout=5000");
     db.exec(SCHEMA);
+    // Added after the first release, so an existing ledger gets it on open.
+    if (!db.query("SELECT 1 FROM pragma_table_info('faucet_claims') WHERE name = 'signer'").get()) db.exec("ALTER TABLE faucet_claims ADD COLUMN signer TEXT");
 
     const byId = db.query<FaucetClaimRow, [string]>("SELECT * FROM faucet_claims WHERE id = ?");
     const inflight = db.query<FaucetClaimRow, [string, string]>(
@@ -228,11 +232,12 @@ export function openFaucetStore(path: string) {
         },
         get: (id: string) => byId.get(id) ?? undefined,
         /** Persist the signed transaction before it is broadcast. Only a `reserved` row can be signed. */
-        markSigned(id: string, signed: {amount: bigint; nonce: number; txHash: string; rawTx: string}, now: number): boolean {
+        markSigned(id: string, signed: {amount: bigint; nonce: number; txHash: string; rawTx: string; signer: string}, now: number): boolean {
             if (signed.amount <= 0n || !Number.isSafeInteger(signed.nonce) || signed.nonce < 0) throw new TypeError("a signed claim needs a positive amount and a nonce");
             if (!/^0x[0-9a-f]{64}$/.test(signed.txHash) || !/^0x[0-9a-f]+$/.test(signed.rawTx)) throw new TypeError("a signed claim needs its lowercase hash and raw bytes");
-            return transition(id, ["reserved"], "signed", now, ", amount = ?, nonce = ?, tx_hash = ?, raw_tx = ?", [
-                String(signed.amount), signed.nonce, signed.txHash, signed.rawTx,
+            if (!ADDRESS.test(signed.signer)) throw new TypeError("a signed claim needs its signer's lowercase address");
+            return transition(id, ["reserved"], "signed", now, ", amount = ?, nonce = ?, tx_hash = ?, raw_tx = ?, signer = ?", [
+                String(signed.amount), signed.nonce, signed.txHash, signed.rawTx, signed.signer,
             ]);
         },
         /** The node accepted the bytes (or accepted them again on a rebroadcast). */
@@ -255,12 +260,14 @@ export function openFaucetStore(path: string) {
         /** Rows the reconciler still owes an outcome. */
         unsettled: () => db.query<FaucetClaimRow, []>(`SELECT * FROM faucet_claims WHERE state IN ${INFLIGHT} ORDER BY nonce, created_at`).all(),
         /**
-         * One past the highest nonce this ledger has spent or holds signed, or 0. The
+         * One past the highest nonce `signer` has spent or holds signed here, or 0. The
          * service takes the larger of this and the chain's pending count, so a transaction
          * signed but not yet seen by the node is never overwritten by the next claim.
+         * Another wallet's nonces do not count: after a key rotation they would leave a gap
+         * that stalls every claim of the new wallet.
          */
-        nextNonce(): number {
-            const row = db.query<{n: number | null}, []>("SELECT max(nonce) AS n FROM faucet_claims WHERE state IN ('signed','sent','confirmed')").get();
+        nextNonce(signer: string): number {
+            const row = db.query<{n: number | null}, [string]>("SELECT max(nonce) AS n FROM faucet_claims WHERE state IN ('signed','sent','confirmed') AND signer = ?").get(signer);
             return row?.n === null || row?.n === undefined ? 0 : row.n + 1;
         },
         /** Count one refusal that left no claim row. */

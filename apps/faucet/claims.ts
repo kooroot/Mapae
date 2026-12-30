@@ -392,7 +392,7 @@ export function createFaucet(deps: {
                 store.markFailed(id, now());
                 return blocked;
             }
-            const nonce = Math.max(await chain.nonce(signer.address, "pending"), store.nextNonce());
+            const nonce = Math.max(await chain.nonce(signer.address, "pending"), store.nextNonce(signer.address.toLowerCase()));
             const raw = await signer.sign(
                 kind === "musdc"
                     ? {
@@ -415,7 +415,7 @@ export function createFaucet(deps: {
             );
             const hash = keccak256(raw);
             // False when the reconciler already failed this reservation: nothing is sent.
-            if (!store.markSigned(id, {amount, nonce, txHash: hash.toLowerCase(), rawTx: raw.toLowerCase()}, now())) return {ok: false, refusal: "unavailable", status: 503};
+            if (!store.markSigned(id, {amount, nonce, txHash: hash.toLowerCase(), rawTx: raw.toLowerCase(), signer: signer.address.toLowerCase()}, now())) return {ok: false, refusal: "unavailable", status: 503};
             let result: BroadcastResult;
             try {
                 result = await chain.sendRaw(raw);

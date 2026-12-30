@@ -1,3 +1,4 @@
+import {Database} from "bun:sqlite";
 import {afterEach, describe, expect, test} from "bun:test";
 import {mkdtempSync, rmSync} from "node:fs";
 import {tmpdir} from "node:os";
@@ -13,6 +14,7 @@ const IP = "1".repeat(64);
 const SUBNET = "2".repeat(64);
 const HASH = `0x${"cd".repeat(32)}`;
 const RAW = "0x02f8aa";
+const SIGNER = `0x${"c3".repeat(20)}`;
 
 const MUSDC: FaucetReserveLimits = {windowMs: DAY, dayMs: DAY, perIp: 5, perSubnet: 20, perDay: 1000};
 const ETH: FaucetReserveLimits = {windowMs: 7 * DAY, dayMs: DAY, perIp: 1, perSubnet: 3, dailyAmount: 5n * 10n ** 17n};
@@ -45,7 +47,7 @@ function reserved(store: FaucetStore, value: FaucetReserveInput, now: number, li
     return result.claim;
 }
 function confirm(store: FaucetStore, id: string, nonce: number, now: number) {
-    expect(store.markSigned(id, {amount: 1n, nonce, txHash: `0x${nonce.toString(16).padStart(64, "0")}`, rawTx: RAW}, now)).toBe(true);
+    expect(store.markSigned(id, {amount: 1n, nonce, txHash: `0x${nonce.toString(16).padStart(64, "0")}`, rawTx: RAW, signer: SIGNER}, now)).toBe(true);
     expect(store.markSent(id, now)).toBe(true);
     expect(store.markConfirmed(id, now)).toBe(true);
 }
@@ -164,7 +166,7 @@ describe("claim states", () => {
     test("walks reserved → signed → sent → confirmed and records what was sent", () => {
         const store = open();
         const claim = reserved(store, input(), T0);
-        expect(store.markSigned(claim.id, {amount: 999n, nonce: 7, txHash: HASH, rawTx: RAW}, T0 + 1)).toBe(true);
+        expect(store.markSigned(claim.id, {amount: 999n, nonce: 7, txHash: HASH, rawTx: RAW, signer: SIGNER}, T0 + 1)).toBe(true);
         expect(store.get(claim.id)).toMatchObject({state: "signed", amount: "999", nonce: 7, tx_hash: HASH, raw_tx: RAW});
         expect(store.markSent(claim.id, T0 + 2)).toBe(true);
         expect(store.markConfirmed(claim.id, T0 + 3)).toBe(true);
@@ -176,7 +178,7 @@ describe("claim states", () => {
         const store = open();
         const claim = reserved(store, input(), T0);
         expect(store.markFailed(claim.id, T0 + 1)).toBe(true);
-        expect(store.markSigned(claim.id, {amount: 1n, nonce: 0, txHash: HASH, rawTx: RAW}, T0 + 2)).toBe(false);
+        expect(store.markSigned(claim.id, {amount: 1n, nonce: 0, txHash: HASH, rawTx: RAW, signer: SIGNER}, T0 + 2)).toBe(false);
         expect(store.get(claim.id)?.state).toBe("failed");
     });
 
@@ -203,44 +205,63 @@ describe("claim states", () => {
         const path = tempPath();
         const before = open(path);
         const claim = reserved(before, input(), T0);
-        before.markSigned(claim.id, {amount: 5n, nonce: 3, txHash: HASH, rawTx: RAW}, T0 + 1);
+        before.markSigned(claim.id, {amount: 5n, nonce: 3, txHash: HASH, rawTx: RAW, signer: SIGNER}, T0 + 1);
         before.close();
         stores.splice(stores.indexOf(before), 1);
 
         const after = open(path);
         expect(after.unsettled()).toEqual([expect.objectContaining({id: claim.id, state: "signed", nonce: 3, tx_hash: HASH, raw_tx: RAW})]);
-        expect(after.nextNonce()).toBe(4);
+        expect(after.nextNonce(SIGNER)).toBe(4);
     });
 
     test("refuses a signature without a positive amount or with mixed-case bytes", () => {
         const store = open();
         const claim = reserved(store, input(), T0);
-        expect(() => store.markSigned(claim.id, {amount: 0n, nonce: 0, txHash: HASH, rawTx: RAW}, T0)).toThrow(TypeError);
-        expect(() => store.markSigned(claim.id, {amount: 1n, nonce: -1, txHash: HASH, rawTx: RAW}, T0)).toThrow(TypeError);
-        expect(() => store.markSigned(claim.id, {amount: 1n, nonce: 0, txHash: HASH.toUpperCase(), rawTx: RAW}, T0)).toThrow(TypeError);
+        expect(() => store.markSigned(claim.id, {amount: 0n, nonce: 0, txHash: HASH, rawTx: RAW, signer: SIGNER}, T0)).toThrow(TypeError);
+        expect(() => store.markSigned(claim.id, {amount: 1n, nonce: -1, txHash: HASH, rawTx: RAW, signer: SIGNER}, T0)).toThrow(TypeError);
+        expect(() => store.markSigned(claim.id, {amount: 1n, nonce: 0, txHash: HASH.toUpperCase(), rawTx: RAW, signer: SIGNER}, T0)).toThrow(TypeError);
     });
 });
 
 describe("nonces, history and pruning", () => {
     test("nextNonce is one past the highest signed, sent or confirmed nonce, ignoring failed rows", () => {
         const store = open();
-        expect(store.nextNonce()).toBe(0);
+        expect(store.nextNonce(SIGNER)).toBe(0);
         const a = reserved(store, input({owner: owner(1)}), T0);
         confirm(store, a.id, 4, T0);
         const b = reserved(store, input({owner: owner(2), ipKey: key(2)}), T0);
-        store.markSigned(b.id, {amount: 1n, nonce: 5, txHash: HASH, rawTx: RAW}, T0);
-        expect(store.nextNonce()).toBe(6);
+        store.markSigned(b.id, {amount: 1n, nonce: 5, txHash: HASH, rawTx: RAW, signer: SIGNER}, T0);
+        expect(store.nextNonce(SIGNER)).toBe(6);
         store.markFailed(b.id, T0 + 1);
-        expect(store.nextNonce()).toBe(5);
+        expect(store.nextNonce(SIGNER)).toBe(5);
+    });
+
+    test("a rotated wallet starts from its own nonces, and a ledger older than the signer column opens", () => {
+        const path = tempPath();
+        const before = open(path);
+        confirm(before, reserved(before, input(), T0).id, 58, T0);
+        before.close();
+        stores.splice(stores.indexOf(before), 1);
+        const old = new Database(path);
+        old.exec("ALTER TABLE faucet_claims DROP COLUMN signer");
+        old.close();
+
+        const after = open(path);
+        const rotated = `0x${"d4".repeat(20)}`;
+        expect(after.nextNonce(rotated)).toBe(0);
+        const claim = reserved(after, input({owner: owner(2), ipKey: key(2)}), T0);
+        after.markSigned(claim.id, {amount: 1n, nonce: 0, txHash: HASH, rawTx: RAW, signer: rotated}, T0);
+        expect(after.nextNonce(rotated)).toBe(1);
+        expect(after.nextNonce(SIGNER)).toBe(0);
     });
 
     test("inflight sums the ETH that signed and sent claims carry and counts every one of them", () => {
         const store = open();
         expect(store.inflight()).toEqual({wei: 0n, count: 0});
         const mint = reserved(store, input({owner: owner(1)}), T0);
-        store.markSigned(mint.id, {amount: 7n, nonce: 0, txHash: `0x${"01".repeat(32)}`, rawTx: RAW}, T0);
+        store.markSigned(mint.id, {amount: 7n, nonce: 0, txHash: `0x${"01".repeat(32)}`, rawTx: RAW, signer: SIGNER}, T0);
         const grant = reserved(store, input({kind: "eth", owner: owner(2), recipient: owner(2), ipKey: key(2), amount: ETH_AMOUNT}), T0, ETH);
-        store.markSigned(grant.id, {amount: ETH_AMOUNT, nonce: 1, txHash: `0x${"02".repeat(32)}`, rawTx: RAW}, T0);
+        store.markSigned(grant.id, {amount: ETH_AMOUNT, nonce: 1, txHash: `0x${"02".repeat(32)}`, rawTx: RAW, signer: SIGNER}, T0);
         store.markSent(grant.id, T0);
         reserved(store, input({kind: "eth", owner: owner(3), recipient: owner(3), ipKey: key(3), amount: ETH_AMOUNT}), T0, ETH);
         expect(store.inflight()).toEqual({wei: ETH_AMOUNT, count: 2});
@@ -263,7 +284,7 @@ describe("nonces, history and pruning", () => {
         const done = reserved(store, input({owner: owner(1)}), T0);
         confirm(store, done.id, 0, T0);
         const stuck = reserved(store, input({owner: owner(2), ipKey: key(2)}), T0);
-        store.markSigned(stuck.id, {amount: 1n, nonce: 1, txHash: HASH, rawTx: RAW}, T0);
+        store.markSigned(stuck.id, {amount: 1n, nonce: 1, txHash: HASH, rawTx: RAW, signer: SIGNER}, T0);
         expect(store.prune(T0 + 30 * DAY)).toBe(1);
         expect(store.get(done.id)).toBeUndefined();
         expect(store.get(stuck.id)?.state).toBe("signed");
