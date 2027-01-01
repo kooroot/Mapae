@@ -1,7 +1,8 @@
 import type {DailyRequest} from "./briefing/daily-request";
 import {briefingView, viewLink, watchCoin, type Coin, type BriefView} from "./briefing/watch";
 import {MarketChoice} from "./briefing/MarketChoice";
-import {ArrowRight, Clock3, ExternalLink, ReceiptText} from "lucide-react";
+import {ArrowRightIcon, ClockIcon, OpenExternalIcon, ReceiptIcon} from "../brand/icons";
+import {DetailsSummary} from "../components/DetailsSummary";
 import {lazy, Suspense, useCallback, useEffect, useRef, useState} from "react";
 import {useAccount} from "wagmi";
 import {MOCK_USDC, toTokenAmount} from "@mapae/shared";
@@ -24,7 +25,6 @@ import type {PaymentOutcome} from "./payment";
 import {lastOrder} from "./purchase-store";
 import "./marketplace.css";
 import "./market.css";
-import "./dialog.css";
 
 const ReviewDialog = lazy(() => import("./tools/ReviewDialog").then(module => ({default: module.ReviewDialog})));
 const Tools = lazy(() => import("./tools/Tools").then(module => ({default: module.Tools})));
@@ -156,7 +156,7 @@ function MarketScreen() {
                 <main id="market-content" tabIndex={-1} className="mkt-main" aria-label={nav[view]}>
                     <div className="mkt-workspace" hidden={view !== "market"}>
                         {visible && <button type="button" className="mk-recent" data-pending={pending} onClick={() => setReceipt(true)}>
-                            {pending ? <Clock3 size={16} /> : <ReceiptText size={16} />}{pending ? pay.pending : pay.last} · {visible.order.price} {MOCK_USDC.symbol} <ExternalLink size={14} />
+                            {pending ? <ClockIcon size={16} /> : <ReceiptIcon size={16} />}{pending ? pay.pending : pay.last} · {visible.order.price} {MOCK_USDC.symbol} <OpenExternalIcon size={14} />
                         </button>}
                         {storageError && <p role="alert" className="mkt-error">{pay.errors.storage}</p>}
                         <AgentDesk openDaily={request => {setDaily(request); location.hash = "briefing/daily";}} configure={configure} visible={view === "market"} select={select} task={value => {compose(value); location.hash = "tasks";}} budget={budget} setBudget={setBudget} spent={spent} />
@@ -170,7 +170,7 @@ function MarketScreen() {
                         <header className="mk-space-head">
                             <h1 id="mk-secondary-title">{nav[view]}</h1>
                             <a className="mk-head-link" href={view === "browse" ? "#sell" : "#browse"}>
-                                {view === "browse" ? nav.sell : nav.browse}<ArrowRight size={16} aria-hidden="true" />
+                                {view === "browse" ? nav.sell : nav.browse}<ArrowRightIcon size={16} aria-hidden="true" />
                             </a>
                         </header>
                         {view === "sell" ? <Suspense fallback={<p role="status">{nav.loading}</p>}><Sell /></Suspense> :
@@ -188,7 +188,7 @@ function MarketScreen() {
             <footer className="mkt-foot">
                 <span>{t.footer}</span>
                 <details className="mk-usage">
-                    <summary>{locale === "ko" ? "이용 통계" : "Usage data"}</summary>
+                    <DetailsSummary>{locale === "ko" ? "이용 통계" : "Usage data"}</DetailsSummary>
                     <p>
                         {locale === "ko"
                             ? "방문과 브리핑 열람, 도구 사용, 설정 저장 횟수를 셉니다. 마켓 전용 쿠키는 90일, 개별 이용 기록은 35일간 보관합니다. 지갑 주소와 입력 내용은 통계에 포함하지 않습니다. 브라우저에서 DNT 또는 GPC를 켜면 통계를 보내지 않습니다."

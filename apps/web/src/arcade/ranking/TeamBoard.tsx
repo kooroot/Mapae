@@ -1,5 +1,6 @@
 import {useState} from 'react';
-import {CircleAlert, LoaderCircle, RefreshCw} from 'lucide-react';
+import {AttentionIcon, RefreshIcon, SpinnerIcon} from '../../brand/icons';
+import {DetailsSummary} from '../../components/DetailsSummary';
 import {guardianName, guardianZodiac} from '@mapae/arcade/guardians';
 import {SEASON, seasonPeriod} from '@mapae/arcade/season';
 import type {TeamBoard as Teams, TeamRow} from '@mapae/arcade/team';
@@ -42,20 +43,20 @@ export function TeamBoard({desk, walletWaiting}: {desk: GuardianDesk; walletWait
                 <button type="button" aria-pressed={view === 'season'} onClick={() => setChoice('season')}>{ko ? `시즌 ${SEASON.id}` : `Season ${SEASON.id}`}</button>
             </div>
             {!week && !status.value ? status.error
-                ? <div className="rank-error" role="alert"><CircleAlert size={18} aria-hidden="true" /><p>{ko ? '시즌 정보를 불러오지 못했어요. 잠시 뒤 저절로 다시 읽어 와요.' : 'The season could not load. It will try again shortly.'}</p></div>
+                ? <div className="rank-error" role="alert"><AttentionIcon size={18} aria-hidden="true" /><p>{ko ? '시즌 정보를 불러오지 못했어요. 잠시 뒤 저절로 다시 읽어 와요.' : 'The season could not load. It will try again shortly.'}</p></div>
                 : <Loading ko={ko} />
                 : !enabled ? <><p className="rank-team-note">{ko ? `시즌 ${SEASON.id}이 열리면 띠 팀전 시즌 순위가 시작돼요. 그동안은 이번 주 팀 순위를 봐요.` : `The season team race starts when Season ${SEASON.id} opens. Until then, see this week's team board.`}</p>
                     <TeamIntro locale={locale} /></>
                 : remote.value ? <><Rows board={remote.value} mine={mine} locale={locale} />
-                    <details className="rank-season-more"><summary>{ko ? '팀전 규칙과 우승 표식' : 'Team rules and the winners’ mark'}</summary><TeamIntro locale={locale} sealed={!week && sealed} /></details></>
-                : remote.error ? <div className="rank-error" role="alert"><CircleAlert size={18} aria-hidden="true" /><p>{ko ? '순위표를 불러오지 못했어요. 잠시 뒤 저절로 다시 읽어 와요.' : 'The board could not load. It will try again shortly.'}</p>
-                    <button type="button" className="arc-button arc-button-paper" disabled={remote.loading} onClick={remote.retry}><RefreshCw size={16} aria-hidden="true" />{ko ? '지금 다시 불러오기' : 'Retry now'}</button></div>
+                    <details className="rank-season-more"><DetailsSummary>{ko ? '팀전 규칙과 우승 표식' : 'Team rules and the winners’ mark'}</DetailsSummary><TeamIntro locale={locale} sealed={!week && sealed} /></details></>
+                : remote.error ? <div className="rank-error" role="alert"><AttentionIcon size={18} aria-hidden="true" /><p>{ko ? '순위표를 불러오지 못했어요. 잠시 뒤 저절로 다시 읽어 와요.' : 'The board could not load. It will try again shortly.'}</p>
+                    <button type="button" className="mapae-action mapae-action-secondary" disabled={remote.loading} onClick={remote.retry}><RefreshIcon size={16} aria-hidden="true" />{ko ? '지금 다시 불러오기' : 'Retry now'}</button></div>
                 : <Loading ko={ko} />}
         </section>
-        {enabled && remote.value && remote.value.entrants > 0 && <DeskGate desk={desk} walletWaiting={walletWaiting} need="guardian"><MyTeam desk={desk} board={remote.value} week={week} final={week ? null : final} /></DeskGate>}
+        {enabled && remote.value && remote.value.entrants > 0 && <DeskGate section="ranking" desk={desk} walletWaiting={walletWaiting} need="guardian"><MyTeam desk={desk} board={remote.value} week={week} final={week ? null : final} /></DeskGate>}
     </>;
 }
-const Loading = ({ko}: {ko: boolean}) => <p role="status" className="rank-empty"><LoaderCircle size={16} className="arc-loading-icon" aria-hidden="true" /> {ko ? '순위표를 불러오고 있어요…' : 'Loading the board…'}</p>;
+const Loading = ({ko}: {ko: boolean}) => <p role="status" className="rank-empty"><SpinnerIcon size={16} className="arc-loading-icon" aria-hidden="true" /> {ko ? '순위표를 불러오고 있어요…' : 'Loading the board…'}</p>;
 
 /** All twelve teams, best total first; a team nobody has played for yet still has its row, so every guardian finds its own. */
 function Rows({board, mine, locale}: {board: Teams; mine: ReadonlySet<TeamRow['zodiac']>; locale: Locale}) {
@@ -85,8 +86,8 @@ function MyTeam({desk, board, week, final}: {desk: GuardianDesk; board: Teams; w
         <span className="arc-overline">{ko ? '띠 팀전' : 'Zodiac teams'}</span>
         <h2 id="rank-team-mine-title">{ko ? '내 팀' : 'My team'}</h2>
         {!standings ? ranking.error
-            ? <div className="rank-error" role="alert"><CircleAlert size={18} aria-hidden="true" /><p>{ko ? '내 전령의 순위를 불러오지 못했어요. 잠시 뒤 저절로 다시 읽어 와요.' : 'Your guardians’ standings could not load. They will try again shortly.'}</p></div>
-            : <p role="status"><LoaderCircle size={16} className="arc-loading-icon" aria-hidden="true" /> {ko ? '순위를 확인하고 있어요…' : 'Checking standings…'}</p>
+            ? <div className="rank-error" role="alert"><AttentionIcon size={18} aria-hidden="true" /><p>{ko ? '내 전령의 순위를 불러오지 못했어요. 잠시 뒤 저절로 다시 읽어 와요.' : 'Your guardians’ standings could not load. They will try again shortly.'}</p></div>
+            : <p role="status"><SpinnerIcon size={16} className="arc-loading-icon" aria-hidden="true" /> {ko ? '순위를 확인하고 있어요…' : 'Checking standings…'}</p>
             : <ul className="rank-guardians">
                 {revealed.map((token, index) => {
                     const zodiac = guardianZodiac(token.seed), standing = standings.guardians.find(g => g.tokenId === token.tokenId), member = crew[index];

@@ -1,6 +1,6 @@
 import {useEffect, useState} from 'react';
 import {Link} from '@tanstack/react-router';
-import {Compass, Crown, Lock, Timer, Users} from 'lucide-react';
+import {CompassIcon, CrownIcon, LockIcon, PeopleIcon, TimerIcon} from '../../brand/icons';
 import {guardianName} from '@mapae/arcade/guardians';
 import type {RankingBoard} from '@mapae/arcade/ranking';
 import type {Locale} from '../../lib/i18n';
@@ -25,10 +25,10 @@ export function BoardChips({entrants, closesAt, period, locale}: {entrants: numb
     useEffect(() => setOffset(-new Date().getTimezoneOffset()), []);
     const reset = closesAt === null ? null : resetClock({now, closesAt, period, locale});
     return <div className="rank-chips">
-        <span className="rank-chip"><Users size={15} aria-hidden="true" />{ko ? `참가 ${entrants}` : `${entrants} ${entrants === 1 ? 'entrant' : 'entrants'}`}</span>
+        <span className="rank-chip"><PeopleIcon size={15} aria-hidden="true" />{ko ? `참가 ${entrants}` : `${entrants} ${entrants === 1 ? 'entrant' : 'entrants'}`}</span>
         {reset ? <span className={`rank-chip is-clock${reset.soon ? ' is-soon' : ''}${reset.final ? ' is-final' : ''}`} title={countdown({now, closesAt: closesAt!, period, locale, offsetMinutes: offset})}>
-            {reset.final ? <i className="rank-pulse" aria-hidden="true" /> : <Timer size={15} aria-hidden="true" />}<span>{reset.label}</span></span>
-            : <span className="rank-chip is-closed"><Lock size={14} aria-hidden="true" />{ko ? '마감' : 'Final'}</span>}
+            {reset.final ? <i className="rank-pulse" aria-hidden="true" /> : <TimerIcon size={15} aria-hidden="true" />}<span>{reset.label}</span></span>
+            : <span className="rank-chip is-closed"><LockIcon size={14} aria-hidden="true" />{ko ? '마감' : 'Final'}</span>}
     </div>;
 }
 /** Wall-clock milliseconds, every second while `running`. */
@@ -50,7 +50,7 @@ export function Board({board, mine, locale, marksOf}: {board: RankingBoard; mine
             <ol className="rank-ghost" aria-hidden="true">{[2, 1, 3].map(place => <li key={place} className={`is-place-${place}`}><RankMedal rank={place} locale={locale} size="lg" decorative /></li>)}</ol>
             <p><b>{open ? (ko ? '아직 오른 기록이 없어요' : 'No records yet') : (ko ? '이 기간에는 기록이 없어요' : 'No records in this window')}</b></p>
             {open && <><p>{ko ? '랭크 도전 한 판이면 첫 메달이 내 전령에게 가요.' : 'One ranked round puts the first medal on your guardian.'}</p>
-                <Link className="arc-button" {...arcadeSectionLink('outings', locale)}><Compass size={18} aria-hidden="true" />{ko ? '랭크 도전 보내기' : 'Send a ranked round'}</Link></>}
+                <Link className="mapae-action mapae-action-primary" {...arcadeSectionLink('outings', locale)}><CompassIcon size={18} aria-hidden="true" />{ko ? '랭크 도전 보내기' : 'Send a ranked round'}</Link></>}
         </div>;
     }
     const podium = board.rows.slice(0, 3), rest = board.rows.slice(3);
@@ -60,7 +60,7 @@ export function Board({board, mine, locale, marksOf}: {board: RankingBoard; mine
             {podium.map((row, i) => <li key={row.tokenId} className={`rank-step is-pos-${i + 1} is-place-${row.rank}${mine.has(row.tokenId) ? ' is-mine' : ''}`}>
                 <div className="rank-card">
                     {mine.has(row.tokenId) && <MineTag ko={ko} />}
-                    {row.rank === 1 && <Crown className="rank-crown" size={22} aria-hidden="true" />}
+                    {row.rank === 1 && <CrownIcon className="rank-crown" size={22} aria-hidden="true" />}
                     <div className="rank-portrait"><Portrait row={row} /><RankMedal rank={row.rank} locale={locale} size="lg" /><Move board={board} row={row} locale={locale} /></div>
                     <strong>{guardianName(row.tokenId, locale)}{marksOf && <SeasonMarks marks={marksOf(row)} locale={locale} size={16} />}</strong>
                     <span className="rank-score">{boardScore(board.board, row.score, locale)}</span>

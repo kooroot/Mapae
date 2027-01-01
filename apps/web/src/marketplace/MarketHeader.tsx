@@ -1,5 +1,15 @@
 import {Menu} from "@base-ui/react/menu";
-import {Bell, Check, ChevronDown, Code2, ListChecks, LogOut, ReceiptText, ShoppingBag, Store} from "lucide-react";
+import {
+    BagIcon,
+    BellIcon,
+    CheckIcon,
+    ChecklistIcon,
+    ChevronDownIcon,
+    CodeIcon,
+    LogOutIcon,
+    ReceiptIcon,
+    StoreIcon,
+} from "../brand/icons";
 import {useRef} from "react";
 import {useAccount, useDisconnect} from "wagmi";
 import {Lockup} from "../brand/marks";
@@ -14,7 +24,7 @@ import "./navigation.css";
 
 const PRIMARY = ["market", "tools", "briefing"] as const;
 const MORE = ["orders", "tasks", "browse", "sell", "developers"] as const;
-const ICONS = {orders: ReceiptText, browse: ShoppingBag, tasks: ListChecks, sell: Store, developers: Code2};
+const ICONS = {orders: ReceiptIcon, browse: BagIcon, tasks: ChecklistIcon, sell: StoreIcon, developers: CodeIcon};
 export const VIEWS = [...PRIMARY, ...MORE];
 export type View = (typeof VIEWS)[number];
 
@@ -75,7 +85,7 @@ export function MarketHeader({view, fragment}: {view: View; fragment: string}) {
                 >
                     <Menu.Trigger type="button" className="mk-menu-trigger" data-active={MORE.some((name) => name === view)}>
                         {nav.more}
-                        <ChevronDown size={15} aria-hidden="true" />
+                        <ChevronDownIcon size={15} aria-hidden="true" />
                     </Menu.Trigger>
                     <Menu.Portal>
                         <Menu.Positioner className="mk-menu-positioner" sideOffset={4} align="end" collisionPadding={12}>
@@ -99,7 +109,7 @@ export function MarketHeader({view, fragment}: {view: View; fragment: string}) {
                                         >
                                             <Icon size={18} aria-hidden="true" />
                                             {nav[name]}
-                                            {name === view && <Check size={16} aria-hidden="true" />}
+                                            {name === view && <CheckIcon size={16} aria-hidden="true" />}
                                         </Menu.LinkItem>
                                     );
                                 })}
@@ -116,19 +126,19 @@ export function MarketHeader({view, fragment}: {view: View; fragment: string}) {
                     title={nav.inbox}
                     aria-label={nav.inbox}
                 >
-                    <Bell size={20} strokeWidth={1.75} aria-hidden="true" />
+                    <BellIcon size={20} aria-hidden="true" />
                 </a>
                 <LocaleSwitch fragment={fragment} />
                 {address ? (
                     <button
-                        className="mkt-action mkt-action-secondary mk-disconnect"
+                        className="mapae-action mapae-action-secondary mk-disconnect"
                         type="button"
                         title={nav.disconnect}
                         aria-label={`${shortAddress(address)} · ${nav.disconnect}`}
                         onClick={() => disconnect()}
                     >
                         <code>{shortAddress(address)}</code>
-                        <LogOut size={15} aria-hidden="true" />
+                        <LogOutIcon size={15} aria-hidden="true" />
                     </button>
                 ) : (
                     <WalletPicker

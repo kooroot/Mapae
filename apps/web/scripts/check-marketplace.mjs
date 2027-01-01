@@ -228,9 +228,9 @@ async function checkMapaeIndex(page, ko) {
     const alert = page.getByRole("dialog");
     assert.equal(await alert.getByRole("spinbutton").inputValue(), "3");
     await alert.getByRole("spinbutton").fill("0.03");
-    assert.ok(await alert.locator(".mk-primary").isDisabled());
+    assert.ok(await alert.locator(".mapae-action-primary").isDisabled());
     await alert.getByRole("spinbutton").fill("1.5");
-    await alert.locator(".mk-primary").click();
+    await alert.locator(".mapae-action-primary").click();
     await alert.locator(".mk-account").waitFor();
     assert.match(await alert.locator(".radar-recap").innerText(), /BTC.*1\.5%/);
     await alert.locator(".radar-recap button").click();
@@ -402,7 +402,7 @@ export async function checkMarketplace(marketplace, faucet) {
     const staticHosts = new Map([[market, marketplace], [tap, faucet]]);
     const browser = await chromium.launch();
     try {
-        // The eleven built-in cards render on the server, before controls can handle input.
+        // The built-in cards render on the server, before controls can handle input.
         const initialContext = await browser.newContext({javaScriptEnabled: false, serviceWorkers: "block"});
         const initial = await initialContext.newPage();
         await initial.route("**/*", route => route.request().resourceType() === "document" ? route.continue() : route.abort());
@@ -513,6 +513,16 @@ export async function checkMarketplace(marketplace, faucet) {
             await page.goto(market + (ko ? "/ko" : "/"));
             const cards = page.locator(".mk-product");
             await cards.filter({hasText: item.name}).waitFor();
+            // A page can fit while the wordmark still intrudes on the inbox touch target.
+            const catalogViewport = page.viewportSize();
+            for (const width of [320, 375]) {
+                await page.setViewportSize({width, height: catalogViewport.height});
+                assert.ok(await page.locator(".mkt-home").evaluate(link => {
+                    const mark = link.querySelector("img:last-child").getBoundingClientRect();
+                    return mark.width > 0 && mark.right <= link.getBoundingClientRect().right + 1;
+                }), "Marketplace wordmark exceeds its link at " + width);
+            }
+            await page.setViewportSize(catalogViewport);
             const more = page.getByRole("button", {name: ko ? "더보기" : "More", exact: true});
             const openSection = async name => {
                 if (name === "tasks") await more.press("Enter");
@@ -566,7 +576,7 @@ export async function checkMarketplace(marketplace, faucet) {
             await delivery.locator("summary").click();
             const toggleDailyCoin = (coin) => delivery.getByRole("button", {name: coin, exact: true}).click();
             await toggleDailyCoin("SOL");
-            assert.equal(await delivery.locator(".mkt-action-primary").isDisabled(), true);
+            assert.equal(await delivery.locator(".mapae-action-primary").isDisabled(), true);
             await toggleDailyCoin("ETH");
             await toggleDailyCoin("SOL");
             assert.match(await delivery.locator("summary").innerText(), /ETH · SOL/);
@@ -675,7 +685,7 @@ export async function checkMarketplace(marketplace, faucet) {
             await page.locator(".mk-account").waitFor();
             await openSection("developers");
             await page.locator(".mk-lab-endpoint").waitFor();
-            await page.locator(".mk-lab .mkt-action-primary").click();
+            await page.locator(".mk-lab .mapae-action-primary").click();
             await page.locator(".mk-lab-results strong").filter({hasText:"HTTP 402"}).waitFor();
             await page.locator(".mk-lab textarea").fill('{"version":2}');
             await page.locator(".mk-lab>section button").click();

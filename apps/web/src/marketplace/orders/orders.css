@@ -1,4 +1,4 @@
-.mk-orders {max-width:820px}
+
 .mk-orders-note {margin:20px 0 12px;color:var(--ink-2);font-size:14px;line-height:1.6}
 .mk-orders-note p {margin:0}
 .mk-pending-orders {display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;margin:10px 0;padding:12px 0;border-block:1px solid var(--hair);font:500 14px/1.55 var(--sans)}
@@ -32,14 +32,14 @@ details.mk-delivery>summary {padding:11px 0;color:var(--ink);font-weight:600;lin
 .mk-report details.mk-sale-check {flex-basis:100%;margin:0;border:0}
 .mk-sale-check>summary {padding:6px 0}
 .mk-sale-check .mk-order-evidence {margin:0 0 8px}
-.mk-order-panel small {color:var(--ink-3);font-size:12px}
+.mk-order-panel small {color:var(--ink-3);font-size:13px}
 .mk-order-actions {display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:15px 0 6px}
 .mk-order-contact {margin-top:10px}
 .mk-order-history {margin-top:12px;border-top:1px solid var(--hair);padding-top:4px}
 .mk-order-history ol {list-style:none;margin:0;padding:0}
 .mk-order-history li {display:flex;gap:3px 12px;flex-wrap:wrap;justify-content:space-between;font:400 13px/1.6 var(--sans);padding:5px 0}
 .mk-order-history time {font-variant-numeric:tabular-nums;color:var(--ink-3)}
-.mk-orders .mk-refresh,.mk-order-panel .mk-refresh {min-height:40px}
+.mk-orders .mk-refresh,.mk-order-panel .mk-refresh {min-height:var(--ui-touch)}
 .mk-order-contact button,.mk-order-actions button {white-space:normal}
 .mk-redeliver {padding:16px 0;border-top:1px solid var(--hair-strong)}
 .mk-redeliver h3 {font-size:16px;margin:0 0 8px}
@@ -47,7 +47,7 @@ details.mk-delivery>summary {padding:11px 0;color:var(--ink);font-weight:600;lin
 .mk-redeliver .mk-line {flex-wrap:wrap;gap:6px 12px}
 .mk-redeliver :is(p,label) {font-size:13px;color:var(--ink-2);line-height:1.6;margin:0;overflow-wrap:anywhere}
 .mk-redeliver textarea {width:100%;resize:vertical;margin:5px 0;padding:12px;border:1px solid var(--hair-strong);border-radius:8px;background:var(--paper-0);color:var(--ink);font:14px/1.6 var(--sans)}
-.mk-redeliver .mkt-action {justify-self:start}
+.mk-redeliver .mapae-action {justify-self:start}
 @media(max-width:540px) {
     .mk-orders-note {align-items:flex-start}
     .mk-order-actions button {flex:1 1 100%}

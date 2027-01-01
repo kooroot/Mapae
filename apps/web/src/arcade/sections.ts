@@ -40,7 +40,7 @@ export function arcadeSectionPath(section: ArcadeSection, locale: Locale): strin
  */
 export const SECTION_COPY: Record<Locale, Record<ArcadeSection, {label: string; description: string; back: string}>> = {
     ko: {
-        lobby: {label: "오락실", description: "게임기를 골라 무료로 한 판, 또는 내 전령과 함께 놀아요.", back: "오락실로 돌아가기"},
+        lobby: {label: "아케이드", description: "게임기를 골라 무료로 한 판, 또는 내 전령과 함께 놀아요.", back: "아케이드로 돌아가기"},
         guardians: {label: "나의 전령단", description: "전령을 뽑고 타고난 재능을 살펴보고, 무료로 작전을 연습해요.", back: "전령단으로 돌아가기"},
         outings: {label: "외출", description: "오늘의 작전과 용돈을 정해 보내고, 외출 중인 전령을 지켜봐요.", back: "외출로 돌아가기"},
         ranking: {label: "랭킹", description: "놀이마다 오늘과 이번 주 순위를 겨루고, 출석 도장과 지난주 칭호를 모아요. 시즌 점수와 띠 팀전도 겨뤄요.", back: "랭킹으로 돌아가기"},

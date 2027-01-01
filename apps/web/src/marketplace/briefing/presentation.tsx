@@ -1,5 +1,5 @@
 import type {IndexQuote} from "./mapae-index";
-import {Bitcoin, Check} from "lucide-react";
+import {BitcoinIcon, CheckIcon} from "../../brand/icons";
 import {useId} from "react";
 import {useLocale} from "../../lib/locale";
 import {krwSymbols, type Coin, type KrwQuote, type Quote} from "./watch";
@@ -34,7 +34,7 @@ export function CoinMark({symbol}: {symbol: "BTC" | "ETH"}) {
     return (
         <span className="brief-coin-mark" data-coin={symbol} aria-hidden="true">
             {symbol === "BTC" ? (
-                <Bitcoin size={20} strokeWidth={2.5} />
+                <BitcoinIcon size={20} />
             ) : (
                 <svg width="20" height="20" viewBox="0 0 20 20" fill="#fff">
                     <path d="m10 1 5.5 9-5.5 3.2L4.5 10Z" />
@@ -114,7 +114,7 @@ export function MarketCards({
                             />
                             <strong>{title}</strong>
                             <span>{currency}</span>
-                            <Check size={16} strokeWidth={3} aria-hidden="true" />
+                            <CheckIcon size={16} aria-hidden="true" />
                         </label>
                     );
                 })}

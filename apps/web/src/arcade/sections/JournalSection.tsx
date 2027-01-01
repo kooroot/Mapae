@@ -1,5 +1,5 @@
 import {useId, useState} from 'react';
-import {Check, LoaderCircle, ReceiptText, RefreshCw, Stamp} from 'lucide-react';
+import {CheckIcon, ReceiptIcon, RefreshIcon, SpinnerIcon, StampIcon} from '../../brand/icons';
 import {GAME_NAMES} from '@mapae/arcade';
 import {GUARDIAN_CLAIM_BATCH} from '@mapae/arcade/guardians';
 import {kstDay} from '@mapae/arcade/ranking';
@@ -18,7 +18,7 @@ import {DeskGate, GuardianSwitcher, NftStatus, SectionHeading} from './SectionFr
 export function JournalSection({desk, walletWaiting}: {desk: GuardianDesk; walletWaiting: boolean}) {
     return <div className="nft-arcade">
         <SectionHeading section="journal" desk={desk}><GuardianSwitcher desk={desk} /></SectionHeading>
-        <DeskGate desk={desk} walletWaiting={walletWaiting} need="guardian"><NftStatus desk={desk} phase={false} /><Journal desk={desk} /></DeskGate>
+        <DeskGate section="journal" desk={desk} walletWaiting={walletWaiting} need="guardian"><NftStatus desk={desk} phase={false} /><Journal desk={desk} /></DeskGate>
     </div>;
 }
 
@@ -61,17 +61,17 @@ function Journal({desk}: {desk: GuardianDesk}) {
                         : <span role="status">{ko ? '검증된 모험을 불러오는 중…' : 'Loading verified outings…'}</span>}</p>
             </div>
             <div className="jr-action">
-                {celebrate ? <p className="jr-stamp" role="status"><Stamp size={22} aria-hidden="true" /><span><b>{stampTitle(onChain.experience - celebrate.experience, token.honors.week > celebrate.honorWeek, ko)}</b>{onChain.level > celebrate.level && <>{ko ? `레벨 ${celebrate.level} → ${onChain.level}` : `Level ${celebrate.level} → ${onChain.level}`}</>}</span></p> : null}
-                {nft.busy ? <p className="jr-progress" role="status"><LoaderCircle size={18} className="arc-loading-icon" aria-hidden="true" />{nft.phase}</p>
+                {celebrate ? <p className="jr-stamp" role="status"><StampIcon size={22} aria-hidden="true" /><span><b>{stampTitle(onChain.experience - celebrate.experience, token.honors.week > celebrate.honorWeek, ko)}</b>{onChain.level > celebrate.level && <>{ko ? `레벨 ${celebrate.level} → ${onChain.level}` : `Level ${celebrate.level} → ${onChain.level}`}</>}</span></p> : null}
+                {nft.busy ? <p className="jr-progress" role="status"><SpinnerIcon size={18} className="arc-loading-icon" aria-hidden="true" />{nft.phase}</p>
                     : pending?.plays || (pending && honor.any) ? <>
-                        <button type="button" className="arc-button" disabled={giwa.busy || !!nft.transaction} onClick={record}>{recordLabel(batch, honor.any, ko)}</button>
+                        <button type="button" className="mapae-action mapae-action-primary" disabled={giwa.busy || !!nft.transaction} onClick={record}>{recordLabel(batch, honor.any, ko)}</button>
                         <small>{pending.plays > batch
                             ? ko ? `한 번에 ${GUARDIAN_CLAIM_BATCH}건까지 기록해요. 남은 ${pending.plays - batch}건은 다음 기록에서 이어져요.` : `Up to ${GUARDIAN_CLAIM_BATCH} per transaction; the other ${pending.plays - batch} follow in the next one.`
                             : !batch ? ko ? '지갑 서명 한 번 · 테스트 ETH 수수료 1회' : 'One wallet signature · one test-ETH fee'
                             : ko ? `지갑 서명 한 번 · 테스트 ETH 수수료 1회 · 기록하면 레벨 ${levelAfter}` : `One wallet signature · one test-ETH fee · level ${levelAfter} once recorded`}</small>
                     </>
-                    : pending && !celebrate ? <p className="jr-done"><Check size={18} aria-hidden="true" />{ko ? '모든 모험이 NFT에 기록됐어요' : 'Every outing is on the NFT'}</p>
-                    : !pending && nft.error && !nft.loading ? <button type="button" className="arc-text-button" onClick={() => void nft.refresh()}><RefreshCw size={16} aria-hidden="true" />{ko ? '다시 불러오기' : 'Retry'}</button> : null}
+                    : pending && !celebrate ? <p className="jr-done"><CheckIcon size={18} aria-hidden="true" />{ko ? '모든 모험이 NFT에 기록됐어요' : 'Every outing is on the NFT'}</p>
+                    : !pending && nft.error && !nft.loading ? <button type="button" className="arc-text-button" onClick={() => void nft.refresh()}><RefreshIcon size={16} aria-hidden="true" />{ko ? '다시 불러오기' : 'Retry'}</button> : null}
             </div>
         </header>
         {detail && detail.results.length > 0 && <div className="jr-filter" role="group" aria-label={ko ? '모험 보기' : 'Show outings'}>
@@ -84,7 +84,7 @@ function Journal({desk}: {desk: GuardianDesk}) {
             <h3><span>{day.label}</span><small>+{day.experience} XP</small></h3>
             <ol>{day.rows.map(r => <JournalRow key={r.id} result={r} locale={locale} standing={standing} standingsDay={standingsDay} />)}</ol>
         </section>)}
-        {detail?.nextCursor && <button type="button" className="arc-button arc-button-paper nft-more" onClick={() => void nft.more()}>{ko ? '이전 모험 더 보기' : 'More adventures'}</button>}
+        {detail?.nextCursor && <button type="button" className="mapae-action mapae-action-secondary nft-more" onClick={() => void nft.more()}>{ko ? '이전 모험 더 보기' : 'More adventures'}</button>}
         <p className="nft-small">{ko ? '검증된 모험은 기록 전에도 사라지지 않아요. 기록이 실패하면 같은 모험을 다시 기록하며, 입장권을 새로 사지 않아요.' : 'Verified outings stay safe until recorded. If recording fails, the same outings are retried; no new admission is purchased.'}</p>
     </section>;
 }
@@ -122,9 +122,9 @@ function JournalRow({result: r, locale, standing, standingsDay}: {result: Verifi
             <time dateTime={new Date(r.at).toISOString()}>{TIME[locale].format(r.at)}</time>
             {r.ranked && <span className="jr-ranked" title={ko ? '순위에 들어간 판' : 'Counted on the boards'}><i aria-hidden="true" />{ko ? '랭크' : 'Ranked'}</span>}
             {shared && r.ranked && <ShareActions target={{kind: 'run', tokenId: standing!.tokenId, game: r.game, day: r.ranked.day}} standing={shared} locale={locale} compact />}
-            {r.claimed && <span className="jr-claimed"><Check size={13} aria-hidden="true" />{ko ? '기록됨' : 'Recorded'}</span>}
+            {r.claimed && <span className="jr-claimed"><CheckIcon size={13} aria-hidden="true" />{ko ? '기록됨' : 'Recorded'}</span>}
         </span>
-        {r.transaction ? <a className="jr-receipt" href={explorerTxUrl(r.transaction)} target="_blank" rel="noreferrer" aria-label={ko ? '입장 결제 영수증 (새 창)' : 'Admission receipt (new tab)'} title={ko ? '입장 결제 영수증' : 'Admission receipt'}><ReceiptText size={18} aria-hidden="true" /></a> : <span className="jr-receipt" aria-hidden="true" />}
+        {r.transaction ? <a className="jr-receipt" href={explorerTxUrl(r.transaction)} target="_blank" rel="noreferrer" aria-label={ko ? '입장 결제 영수증 (새 창)' : 'Admission receipt (new tab)'} title={ko ? '입장 결제 영수증' : 'Admission receipt'}><ReceiptIcon size={18} aria-hidden="true" /></a> : <span className="jr-receipt" aria-hidden="true" />}
     </li>;
 }
 

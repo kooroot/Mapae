@@ -1,44 +1,44 @@
 import {GIWA_NODE, SOURCES} from "../briefing/topics";
 import {fromRequest} from "./draft";
 import {
-    Activity,
-    ChevronRight,
-    ArrowUpRight,
-    BellRing,
-    Blocks,
-    BookOpenCheck,
-    BriefcaseBusiness,
-    ChartNoAxesCombined,
-    Check,
-    ClipboardList,
-    CodeXml,
-    Coins,
-    FileDiff,
-    FileSearch,
-    Files,
-    Globe2,
-    Languages,
-    Layers3,
-    Mail,
-    Newspaper,
-    PackageCheck,
-    PenLine,
-    Radio,
-    ReceiptText,
-    ScanSearch,
-    Search,
-    ShoppingBag,
-    MessagesSquare,
-    SquareCode,
-    Table2,
-    Telescope,
-    Timer,
-    TrendingUp,
-    Users,
-    Wallet,
-    X,
-    type LucideIcon,
-} from "lucide-react";
+    ActivityIcon,
+    ArrowRightIcon,
+    BagIcon,
+    BlocksIcon,
+    BroadcastIcon,
+    CheckIcon,
+    ChevronRightIcon,
+    CloseIcon,
+    CodeToolsIcon,
+    CoinsIcon,
+    CompareIcon,
+    ConsoleIcon,
+    ConversationIcon,
+    DeliveryIcon,
+    DocumentsIcon,
+    EvidenceIcon,
+    InspectIcon,
+    LayersIcon,
+    MailIcon,
+    MarketChartIcon,
+    NewsIcon,
+    PeopleIcon,
+    ReceiptIcon,
+    ResearchIcon,
+    RingingBellIcon,
+    SearchDocumentIcon,
+    SearchIcon,
+    SiteStatusIcon,
+    TableIcon,
+    TasksIcon,
+    TimerIcon,
+    TranslateIcon,
+    TrendIcon,
+    WalletIcon,
+    WorkIcon,
+    WritingIcon,
+    type MapaeIcon,
+} from "../../brand/icons";
 import {useState} from "react";
 import {useLocale} from "../../lib/locale";
 import {Account} from "../Account";
@@ -51,50 +51,50 @@ import {ReviewDialog} from "./ReviewDialog";
 import {uuid} from "./model";
 import "./tools.css";
 
-const sections: Record<Group, LucideIcon> = {
-    web: Radio,
-    research: Telescope,
-    documents: Files,
-    developers: CodeXml,
-    chain: Blocks,
-    writing: PenLine,
+const sections: Record<Group, MapaeIcon> = {
+    web: BroadcastIcon,
+    research: ResearchIcon,
+    documents: DocumentsIcon,
+    developers: CodeToolsIcon,
+    chain: BlocksIcon,
+    writing: WritingIcon,
 };
-const art: Record<Tool, LucideIcon> = {
-    price: TrendingUp,
-    stock: PackageCheck,
-    notices: BellRing,
-    changes: FileDiff,
-    jobs: BriefcaseBusiness,
-    evidence: BookOpenCheck,
-    signals: Activity,
-    whales: Telescope,
-    company: ScanSearch,
-    competitors: Users,
-    products: ShoppingBag,
-    news: Newspaper,
-    trends: ChartNoAxesCombined,
-    pdf: FileSearch,
-    compare: FileDiff,
-    receipt: ReceiptText,
-    table: Table2,
-    translation: Languages,
-    giwa: Blocks,
-    api: SquareCode,
-    uptime: Globe2,
-    releases: Layers3,
-    latency: Timer,
-    pricing: Coins,
-    wallet: Wallet,
-    transaction: Search,
-    assets: Activity,
-    outliers: BellRing,
-    costs: ReceiptText,
-    orders: BookOpenCheck,
-    blog: PenLine,
-    social: MessagesSquare,
-    description: ClipboardList,
-    newsletter: Mail,
-    localize: Languages,
+const art: Record<Tool, MapaeIcon> = {
+    price: TrendIcon,
+    stock: DeliveryIcon,
+    notices: RingingBellIcon,
+    changes: CompareIcon,
+    jobs: WorkIcon,
+    evidence: EvidenceIcon,
+    signals: ActivityIcon,
+    whales: ResearchIcon,
+    company: InspectIcon,
+    competitors: PeopleIcon,
+    products: BagIcon,
+    news: NewsIcon,
+    trends: MarketChartIcon,
+    pdf: SearchDocumentIcon,
+    compare: CompareIcon,
+    receipt: ReceiptIcon,
+    table: TableIcon,
+    translation: TranslateIcon,
+    giwa: BlocksIcon,
+    api: ConsoleIcon,
+    uptime: SiteStatusIcon,
+    releases: LayersIcon,
+    latency: TimerIcon,
+    pricing: CoinsIcon,
+    wallet: WalletIcon,
+    transaction: SearchIcon,
+    assets: ActivityIcon,
+    outliers: RingingBellIcon,
+    costs: ReceiptIcon,
+    orders: EvidenceIcon,
+    blog: WritingIcon,
+    social: ConversationIcon,
+    description: TasksIcon,
+    newsletter: MailIcon,
+    localize: TranslateIcon,
 };
 const categories = Object.keys(groups) as Group[];
 type Filter = {group: Group | "all"; query: string};
@@ -115,7 +115,7 @@ function Directory({ko, filter, change}: {ko: boolean; filter: Filter; change: (
         <div className="kit-directory">
             <aside aria-label={ko ? "분야" : "Categories"}>
                 <button type="button" aria-pressed={active === "all"} onClick={() => change({...filter, group: "all"})}>
-                    <Layers3 size={17} />
+                    <LayersIcon size={17} />
                     {ko ? "전체 도구" : "All tools"}
                     <small>{tools.length}</small>
                 </button>
@@ -126,7 +126,7 @@ function Directory({ko, filter, change}: {ko: boolean; filter: Filter; change: (
                             <Icon size={17} />
                             {groups[k][t]}
                             <small>
-                                {active === k ? <Check size={14} /> : tools.filter((tool) => catalog[tool].group === k).length}
+                                {active === k ? <CheckIcon size={14} /> : tools.filter((tool) => catalog[tool].group === k).length}
                             </small>
                         </button>
                     );
@@ -176,7 +176,7 @@ function Directory({ko, filter, change}: {ko: boolean; filter: Filter; change: (
                                         <h3>{label(k, lang)}</h3>
                                         <p>{catalog[k].hint[t]}</p>
                                     </div>
-                                    <ChevronRight size={16} />
+                                    <ChevronRightIcon size={16} />
                                 </a>
                             );
                         })}
@@ -184,7 +184,7 @@ function Directory({ko, filter, change}: {ko: boolean; filter: Filter; change: (
                 ) : (
                     <div className="kit-empty">
                         <p>{ko ? "일치하는 도구가 없어요." : "No matching tools."}</p>
-                        <button className="kit-btn" type="button" onClick={() => change({group: "all", query: ""})}>
+                        <button className="mapae-action mapae-action-secondary" type="button" onClick={() => change({group: "all", query: ""})}>
                             {ko ? "전체 보기" : "Show all"}
                         </button>
                     </div>
@@ -206,7 +206,7 @@ function Templates({ko}: {ko: boolean}) {
                     <a key={i} href={"#tools/templates/" + i}>
                         <div className="kit-line">
                             <small>{groups[catalog[seed.tool].group][ko ? 0 : 1]}</small>
-                            <ArrowUpRight size={18} />
+                            <ArrowRightIcon size={18} />
                         </div>
                         <h2>{seed.name}</h2>
                         <Path recipe={seed} ko={ko} />
@@ -244,7 +244,7 @@ export function Tools({fragment, request}: {fragment: string; request?: string})
     const invalid = (
         <div className="kit-empty">
             <h1>{ko ? "이 도구를 찾을 수 없습니다" : "Tool not found"}</h1>
-            <a className="kit-btn" href="#tools">
+            <a className="mapae-action mapae-action-secondary" href="#tools">
                 {ko ? "도구 찾기" : "Explore tools"}
             </a>
         </div>
@@ -260,7 +260,7 @@ export function Tools({fragment, request}: {fragment: string; request?: string})
                         <h1>{ko ? "도구함" : "Tools"}</h1>
                         {fragment === "#tools" && (
                             <div className="kit-search">
-                                <Search size={18} aria-hidden="true" />
+                                <SearchIcon size={18} aria-hidden="true" />
                                 <input
                                     type="search"
                                     value={filter.query}
@@ -275,7 +275,7 @@ export function Tools({fragment, request}: {fragment: string; request?: string})
                                         aria-label={ko ? "검색 지우기" : "Clear search"}
                                         onClick={() => change({...filter, query: ""})}
                                     >
-                                        <X size={16} aria-hidden="true" />
+                                        <CloseIcon size={16} aria-hidden="true" />
                                     </button>
                                 )}
                             </div>
@@ -304,6 +304,7 @@ export function Tools({fragment, request}: {fragment: string; request?: string})
             ) : auth ? (
                 <Account
                     key={fragment}
+                    illustration="courier"
                     guestIntro={
                         <div>
                             {list ? (
@@ -325,7 +326,7 @@ export function Tools({fragment, request}: {fragment: string; request?: string})
                     guest={
                         <a className="mk-head-link" href={list ? "#tools/templates" : "#tools"}>
                             {list ? (ko ? "템플릿 둘러보기" : "Explore templates") : ko ? "도구 목록으로" : "All tools"}
-                            <ChevronRight size={15} aria-hidden="true" />
+                            <ChevronRightIcon size={15} aria-hidden="true" />
                         </a>
                     }
                 >

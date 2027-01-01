@@ -1,3 +1,4 @@
+import {DetailsSummary} from "../../components/DetailsSummary";
 import {useState} from "react";
 import {useLocale} from "../../lib/locale";
 import type {DailyReport} from "./daily";
@@ -154,7 +155,7 @@ export function GiwaWeekChart({sample}: {sample: DailyReport["giwaWeek"]}) {
             </div>
             <div className="giwa-week-footer">
                 <details>
-                    <summary>{ko ? "날짜별 수치와 집계 기준" : "Daily figures and method"}</summary>
+                    <DetailsSummary>{ko ? "날짜별 수치와 집계 기준" : "Daily figures and method"}</DetailsSummary>
                     <p className="giwa-week-definition">{definition}</p>
                     {series && (
                         <>

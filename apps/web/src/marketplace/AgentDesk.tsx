@@ -1,6 +1,15 @@
 import {toolIntent, walletIn} from "./tools/intent";
 import {label as toolLabel,type Tool as KitTool} from "./tools/catalog";
-import {ArrowRight, ArrowUp, ArrowUpRight, CircleDollarSign, LoaderCircle, PencilLine, Square, Trash2, X} from "lucide-react";
+import {
+    ArrowRightIcon,
+    ArrowUpIcon,
+    BudgetIcon,
+    CloseIcon,
+    DeleteIcon,
+    EditIcon,
+    SpinnerIcon,
+    StopIcon,
+} from "../brand/icons";
 import {useHydrated} from "@tanstack/react-router";
 import {lazy, Suspense, useEffect, useRef, useState} from "react";
 import {MOCK_USDC, toTokenAmount} from "@mapae/shared";
@@ -36,13 +45,13 @@ export type Configure = (tool: KitTool, message: string) => void;
 function ResponseBody({turn, select, task,configure}: {turn: Turn;configure:Configure; select: (product: Product) => void; task: (draft: Draft) => void}) {
     const {locale} = useLocale(), t = ASSISTANT_COPY[locale];
     const {reply} = turn;
-    if (reply.action === "tool") return <button type="button" className="mkt-action mkt-action-secondary" onClick={()=>configure(reply.name,turn.request)}>{toolLabel(reply.name,locale)} · {locale==="ko"?"작업 검토":"Review task"} ↗</button>;
+    if (reply.action === "tool") return <button type="button" className="mapae-action mapae-action-secondary" onClick={()=>configure(reply.name,turn.request)}>{toolLabel(reply.name,locale)} · {locale==="ko"?"작업 검토":"Review task"} <ArrowRightIcon size={16} aria-hidden="true" /></button>;
     if (reply.action === "error") return <p role="alert" className="mkt-error">{reply.message}</p>;
     if (reply.action === "open-briefing") {
         const label = locale === "ko"
             ? {explorer:"GIWA 탐색기 열기", radar:"마켓 레이더에서 전 종목 비교하기", watch:"관심 코인과 급등락 알림, 매일 브리핑 설정하기", flows:"GIWA 자금 흐름 분석하기", inbox:"내 알림함 열기"}
             : {explorer:"Open GIWA Explorer", radar:"Compare all coins in Market Radar", watch:"Set up your watchlist, price alerts and daily briefing", flows:"Analyze GIWA token flows", inbox:"Open your inbox"};
-        return <a className="mkt-action mkt-action-secondary" href={viewLink(reply.section)}>{label[reply.section]} ↗</a>;
+        return <a className="mapae-action mapae-action-secondary" href={viewLink(reply.section)}>{label[reply.section]} <ArrowRightIcon size={16} aria-hidden="true" /></a>;
     }
     if (reply.action === "briefing") return <Suspense fallback={<p role="status">{t.busy}</p>}><BriefingReply topic={reply.topic} request={turn.request} /></Suspense>;
     if (reply.action === "data") return <Suspense fallback={<p role="status">{t.busy}</p>}><NetworkReport name={reply.name} value={reply.value} /></Suspense>;
@@ -61,11 +70,11 @@ function ResponseBody({turn, select, task,configure}: {turn: Turn;configure:Conf
             </>}
             {choices.map(product => <button type="button" key={product.shop.slug + "/" + product.item.key} className="mk-match" onClick={() => select(product)}>
                 <span><bdi>{product.item.name}</bdi><small><bdi>{product.shop.name}</bdi>{product.item.description && <> · <bdi>{product.item.description}</bdi></>}</small></span>
-                <b>{MARKET_COPY[locale].price(product.item.price)}</b><ArrowUpRight size={17} aria-hidden="true" />
+                <b>{MARKET_COPY[locale].price(product.item.price)}</b><ArrowRightIcon size={17} aria-hidden="true" />
             </button>)}
-            {choices.length > 0 && <button type="button" className="mkt-action mkt-action-secondary mk-plan-search"
+            {choices.length > 0 && <button type="button" className="mapae-action mapae-action-secondary mk-plan-search"
                 onClick={() => task(draftFromSearch(turn.request,choices,reply.limit))}>
-                {locale === "ko" ? "추천 상품으로 작업 만들기" : "Plan a task from these results"} <ArrowUpRight size={15}/>
+                {locale === "ko" ? "추천 상품으로 작업 만들기" : "Plan a task from these results"} <ArrowRightIcon size={15} aria-hidden="true" />
             </button>}
             {reply.partial && <small>{t.catalogPartial}</small>}
         </>;
@@ -222,20 +231,20 @@ export function AgentDesk({visible, select, task, budget, setBudget, spent,confi
             <div className="mk-console">
                 {(turns.length > 0 || busy) && <div className="mk-conversation">
                     <div className="mk-line"><strong>{t.label}</strong>
-                        <button type="button" className="mk-refresh" disabled={busy} onClick={() => {setTurns([]); setError(""); focusInput();}}><Trash2 size={14} />{t.clear}</button>
+                        <button type="button" className="mk-refresh" disabled={busy} onClick={() => {setTurns([]); setError(""); focusInput();}}><DeleteIcon size={14} />{t.clear}</button>
                     </div>
                     <div className="mk-thread" role="log" aria-label={t.label} ref={thread}>
                         {turns.map(turn => <article className="mk-turn" key={turn.id}>
                             <div className="mk-user"><bdi>{turn.request}</bdi>
-                                {turn.reply.action !== "data" && <button type="button" aria-label={t.edit} disabled={busy} onClick={() => {setTool(turn.tool); setPrompt(turn.request); focusInput();}}><PencilLine size={14} /></button>}
+                                {turn.reply.action !== "data" && <button type="button" aria-label={t.edit} disabled={busy} onClick={() => {setTool(turn.tool); setPrompt(turn.request); focusInput();}}><EditIcon size={14} /></button>}
                             </div>
                             <div className="mk-answer"><ResponseBody configure={configure} turn={turn} select={openProduct} task={task} /></div>
                         </article>)}
-                        {busy && <div className="mk-turn"><div className="mk-user"><bdi>{active}</bdi></div><div className="mk-working"><LoaderCircle className="mapae-spinner" size={16} />{t.busy}</div></div>}
+                        {busy && <div className="mk-turn"><div className="mk-user"><bdi>{active}</bdi></div><div className="mk-working"><SpinnerIcon className="mapae-spinner" size={16} />{t.busy}</div></div>}
                     </div>
                 </div>}
                 <form className="mk-composer" ref={composer} onSubmit={e => {e.preventDefault(); void submit();}}>
-                    {tool !== "ask" && <button type="button" className="mk-tool-label" disabled={busy} onClick={() => setTool("ask")} aria-label={t.newTool}>{t.tools[tool]}<X size={14} /></button>}
+                    {tool !== "ask" && <button type="button" className="mk-tool-label" disabled={busy} onClick={() => setTool("ask")} aria-label={t.newTool}>{t.tools[tool]}<CloseIcon size={14} /></button>}
                     <textarea ref={input} disabled={!hydrated} value={prompt} readOnly={busy} aria-label={t.input} aria-describedby="mk-privacy" placeholder={t.placeholders[tool]}
                         rows={1} autoComplete="off" spellCheck={false} onChange={e => {setPrompt(e.target.value); setError("");}} onKeyDown={e => {
                             if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && (tool === "ask" || e.ctrlKey || e.metaKey)) {
@@ -243,14 +252,14 @@ export function AgentDesk({visible, select, task, budget, setBudget, spent,confi
                             }
                         }} />
                     <div className="mk-compose-actions">
-                        <label className="mk-budget"><CircleDollarSign size={16} aria-hidden="true" /><span>{t.cap}</span>
+                        <label className="mk-budget"><BudgetIcon size={16} aria-hidden="true" /><span>{t.cap}</span>
                             <input disabled={!hydrated} aria-label={t.cap} inputMode="decimal" autoComplete="off" aria-invalid={!!budgetError} readOnly={busy} value={budget} onChange={e => {setBudget(e.target.value); setError("");}} />{MOCK_USDC.symbol}
                         </label>
                         {spent === 0n && <span className="mk-currency-note"><span>GIWA Sepolia · </span>{locale === "ko" ? "테스트넷" : "Testnet"}</span>}
                         {spent > 0n && <span className="mk-spent">{t.spent} {units(spent)} · {t.left} {units(remaining)} {MOCK_USDC.symbol}</span>}
                         {prompt.length > 1400 && <span className="mk-count">{prompt.length}/{PROMPT_LIMIT}{t.characters}</span>}
-                        {busy ? <button key="cancel" className="mk-send" type="button" aria-label={t.cancel} onClick={cancel}><Square size={15} fill="currentColor" /></button> :
-                            <button key="submit" className="mk-send" type="submit" aria-label={t.send} disabled={!prompt.trim() || prompt.length > PROMPT_LIMIT}><ArrowUp size={22} /></button>}
+                        {busy ? <button key="cancel" className="mk-send" type="button" aria-label={t.cancel} onClick={cancel}><StopIcon size={15} /></button> :
+                            <button key="submit" className="mk-send" type="submit" aria-label={t.send} disabled={!prompt.trim() || prompt.length > PROMPT_LIMIT}><ArrowUpIcon size={22} /></button>}
                     </div>
                 </form>
                 {(error || budgetError) && <p className="mkt-error" role="alert">{error || budgetError}</p>}
@@ -258,7 +267,7 @@ export function AgentDesk({visible, select, task, budget, setBudget, spent,confi
                     <button type="button" disabled={!hydrated || busy} onClick={() => prompt.trim() ? focusInput() : choose("ask")}>{prompt.trim() ? (locale === "ko" ? "요청 편집" : "Edit request") : t.tools.ask}</button>
                     <a href="#tools/giwa">{locale === "ko" ? "GIWA 점검" : "GIWA check"}</a>
                     <a href="#tools/orders">{locale === "ko" ? "예약 주문 검수" : "Order review"}</a>
-                    <a href="#tools">{locale === "ko" ? "전체 도구" : "All tools"}<ArrowRight size={14} aria-hidden="true" /></a>
+                    <a href="#tools">{locale === "ko" ? "전체 도구" : "All tools"}<ArrowRightIcon size={14} aria-hidden="true" /></a>
                 </nav>
                 <p id="mk-privacy" className="mk-privacy">{t.privacy}</p>
             </div>

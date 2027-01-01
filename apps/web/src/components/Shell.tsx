@@ -1,5 +1,5 @@
 import {Dialog} from "@base-ui/react/dialog";
-import {Menu, X} from "lucide-react";
+import {ArrowRightIcon, ArrowUpRightIcon, CloseIcon, MenuIcon} from "../brand/icons";
 import "./brand-controls.css";
 import {Lockup, PassEmblem, Tagline, Wordmark} from "../brand/marks";
 import {appUrl, docsUrl, faucetUrl, githubUrl, marketplaceUrl, sellerGuideUrl} from "../lib/config";
@@ -73,7 +73,7 @@ const COPY: Record<
         security: "보안",
         evidence: "증거",
         market: "AI 마켓",
-        arcade: "오락실",
+        arcade: "아케이드",
         faucet: "테스트 토큰",
         docs: "문서",
         sellerGuide: "셀러 가이드",
@@ -82,7 +82,7 @@ const COPY: Record<
         menuOpen: "메뉴 열기",
         menuClose: "메뉴 닫기",
         menuTitle: "어디로 갈까요?",
-        menuDescription: "제품, AI 마켓, 보안, 오락실과 문서로 이동",
+        menuDescription: "제품, AI 마켓, 보안, 아케이드와 문서로 이동",
         menuAria: "모바일 메뉴",
         footNavAria: "바닥글 메뉴",
         mottoLead: "마패는 특권의 증표가 아니라 ",
@@ -95,7 +95,7 @@ const COPY: Record<
 
 type NavLink = {href: string; label: string; external?: boolean};
 
-/** Links that leave the landing carry the ↗ mark; in-page anchors do not. */
+/** Links that leave the landing carry the arrow mark; in-page anchors do not. */
 function sectionLinks(locale: Locale): NavLink[] {
     const t = COPY[locale];
     const home = localizePath("/", locale);
@@ -110,18 +110,17 @@ function sectionLinks(locale: Locale): NavLink[] {
 function outboundLinks(locale: Locale): {market: NavLink; arcade: NavLink; faucet: NavLink; docs: NavLink; github: NavLink} {
     const t = COPY[locale];
     return {
-        market: {href: localizeUrl(marketplaceUrl, locale), label: t.market, external: true},
-        arcade: {href: localizePath("/arcade", locale), label: t.arcade, external: true},
-        faucet: {href: localizeUrl(faucetUrl, locale), label: t.faucet, external: true},
+        market: {href: localizeUrl(marketplaceUrl, locale), label: t.market},
+        arcade: {href: localizePath("/arcade", locale), label: t.arcade},
+        faucet: {href: localizeUrl(faucetUrl, locale), label: t.faucet},
         docs: {href: locale === "ko" ? `${docsUrl}/readme.ko` : docsUrl, label: t.docs, external: true},
         github: {href: githubUrl, label: "GitHub", external: true},
     };
 }
 
 /** Mapae's own surfaces (the arcade, Studio, marketplace and faucet) open in place; other origins open in a new tab. */
-function targetProps(href: string) {
-    const own = [appUrl, faucetUrl, marketplaceUrl].map(url => url.replace(/\/$/, ""));
-    return href.startsWith("/") || own.some(url => href.startsWith(url)) ? {} : {target: "_blank", rel: "noreferrer noopener"};
+function targetProps({external}: NavLink) {
+    return external ? {target: "_blank", rel: "noreferrer noopener"} : {};
 }
 
 function GitHubMark() {
@@ -147,40 +146,40 @@ export function Nav() {
     const {market, arcade, faucet, docs, github} = outboundLinks(locale);
     const menu = [market, arcade, faucet, ...sectionLinks(locale), docs, github];
     return (
-        <header className="nav">
+        <header className="nav mapae-inverse">
             <div className="wrap nav-inner">
                 <a className="nav-home" href={localizePath("/", locale)} aria-label={t.homeAria}>
                     <Lockup />
                 </a>
                 <nav className="nav-links">
                     {sectionLinks(locale).map(link => <a key={link.href} href={link.href}>{link.label}</a>)}
-                    <a className="nav-product" href={market.href}>{market.label}<span aria-hidden="true">↗</span></a>
-                    <a className="nav-product" href={arcade.href}>{arcade.label}<span aria-hidden="true">↗</span></a>
-                    <a href={docs.href} {...targetProps(docs.href)}>{docs.label}</a>
+                    <a className="nav-product" href={market.href}>{market.label}</a>
+                    <a className="nav-product" href={arcade.href}>{arcade.label}</a>
+                    <a href={docs.href} {...targetProps(docs)}>{docs.label} <ArrowUpRightIcon size={15} aria-hidden="true" /></a>
                 </nav>
                 <div className="nav-actions">
                     <LocaleSwitch />
                     <Dialog.Root>
-                        <Dialog.Trigger className="nav-menu-toggle" aria-label={t.menuOpen}><Menu size={21} aria-hidden="true" /></Dialog.Trigger>
+                        <Dialog.Trigger className="nav-menu-toggle" aria-label={t.menuOpen}><MenuIcon size={21} aria-hidden="true" /></Dialog.Trigger>
                         <Dialog.Portal>
                             <Dialog.Backdrop className="mapae-dialog-backdrop" />
                             <Dialog.Popup className="mapae-confirm nav-menu-popup">
                                 <div className="nav-menu-top">
                                     <Dialog.Title>{t.menuTitle}</Dialog.Title>
-                                    <Dialog.Close className="mapae-icon-button" aria-label={t.menuClose}><X size={22} aria-hidden="true" /></Dialog.Close>
+                                    <Dialog.Close className="mapae-icon-button" aria-label={t.menuClose}><CloseIcon size={22} aria-hidden="true" /></Dialog.Close>
                                 </div>
                                 <Dialog.Description className="sr-only">{t.menuDescription}</Dialog.Description>
                                 <nav aria-label={t.menuAria}>
                                     {menu.map(link => (
-                                        <Dialog.Close key={link.href} nativeButton={false} render={<a href={link.href} {...targetProps(link.href)} />}>
+                                        <Dialog.Close key={link.href} nativeButton={false} render={<a href={link.href} {...targetProps(link)} />}>
                                             {link.label}
-                                            {link.external && <span aria-hidden="true">↗</span>}
+                                            {link.external && <ArrowUpRightIcon size={15} aria-hidden="true" />}
                                         </Dialog.Close>
                                     ))}
                                 </nav>
-                                <a className="nav-menu-cta" href={localizeUrl(appUrl, locale)}>
+                                <a className="mapae-action mapae-action-primary nav-menu-cta" href={localizeUrl(appUrl, locale)}>
                                     {t.openStudio}
-                                    <span aria-hidden="true">↗</span>
+                                    <ArrowRightIcon size={17} aria-hidden="true" />
                                 </a>
                             </Dialog.Popup>
                         </Dialog.Portal>
@@ -195,9 +194,9 @@ export function Nav() {
                         <GitHubMark />
                         <span>GitHub</span>
                     </a>
-                    <a href={localizeUrl(appUrl, locale)} className="btn">
+                    <a href={localizeUrl(appUrl, locale)} className="mapae-action mapae-action-primary mapae-action-small">
                         <span>{t.openStudio}</span>
-                        <span aria-hidden="true">↗</span>
+                        <ArrowRightIcon size={17} aria-hidden="true" />
                     </a>
                 </div>
             </div>
@@ -219,7 +218,7 @@ export function Footer() {
         github,
     ];
     return (
-        <footer className="foot">
+        <footer className="foot mapae-inverse">
             <div className="wrap foot-inner">
                 <div>
                     <span className="lockup">
@@ -235,9 +234,9 @@ export function Footer() {
                 </div>
                 <nav className="foot-links" aria-label={t.footNavAria}>
                     {links.map(link => (
-                        <a key={link.href} href={link.href} {...targetProps(link.href)}>
+                        <a key={link.href} href={link.href} {...targetProps(link)}>
                             {link.label}
-                            {link.external && <span aria-hidden="true">↗</span>}
+                            {link.external && <ArrowUpRightIcon size={15} aria-hidden="true" />}
                         </a>
                     ))}
                 </nav>

@@ -1,2 +1,4 @@
 # The share card layers are drawn by the seller from its own copy; the Worker never serves them.
 arcade/share/
+# Synced from the art repository. The arcade uses the shared brand wordmark.
+arcade/wordmark-clean.png

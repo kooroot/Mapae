@@ -19,7 +19,7 @@ export function sharePaths(target: ShareTarget): {page: string; card: string} {
 /** What the page and the crawlers say about a card, in the reader's language. */
 export function shareCopy(card: RankedCard | SeasonCard, locale: Locale): {title: string; description: string; alt: string} {
     const ko = locale === "ko", name = guardianName(card.tokenId, locale), story = GUARDIAN_STORIES[guardianTraits(card.seed).zodiac][locale];
-    const tail = ko ? `${story}. GIWA Sepolia 테스트넷 오락실, @mapae_io` : `${story}. The GIWA Sepolia testnet arcade, @mapae_io`;
+    const tail = ko ? `${story}. GIWA Sepolia 테스트넷 아케이드, @mapae_io` : `${story}. The GIWA Sepolia testnet arcade, @mapae_io`;
     if ("game" in card) {
         const game = GAME_NAMES[locale][card.game], when = card.final ? seasonDate(card.day, locale) : null;
         const place = ko ? `${when ?? "오늘"} ${card.rank}위/${card.entrants}명` : `#${card.rank} of ${card.entrants} ${when ? `on ${when}` : "today"}`;

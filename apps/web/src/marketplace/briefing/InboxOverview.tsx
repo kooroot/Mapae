@@ -1,5 +1,6 @@
 import {MOCK_USDC} from "@mapae/shared";
-import {ArrowRight, Pause, Play} from "lucide-react";
+import {ArrowRightIcon, PauseIcon, PlayIcon} from "../../brand/icons";
+import {DetailsSummary} from "../../components/DetailsSummary";
 import {lazy, Suspense, useEffect, useState, useRef} from "react";
 import type {Address} from "viem";
 import {useLocale} from "../../lib/locale";
@@ -227,20 +228,20 @@ export function InboxOverview({owner, profile, overview, data, draft, pending, s
                             </div>
                         </div>
                     ) : (
-                        <a href={viewLink("daily")}>{ko ? "모닝 브리핑 미리보기" : "Preview Morning Brief"} →</a>
+                        <a href={viewLink("daily")}>{ko ? "모닝 브리핑 미리보기" : "Preview Morning Brief"} <ArrowRightIcon size={16} aria-hidden="true" /></a>
                     )}
                 </section>
                 <section>
                     <header>
                         <h2>{ko ? "에이전트 일정" : "Agent schedule"}</h2>
                         <a href="#tools/agents">
-                            {ko ? "실행 내역" : "Run history"} <ArrowRight size={15} aria-hidden="true" />
+                            {ko ? "실행 내역" : "Run history"} <ArrowRightIcon size={15} aria-hidden="true" />
                         </a>
                     </header>
                     {agents?.length === 0 && (
                         <p>
                             {ko ? "저장한 에이전트가 없습니다." : "No saved agents."}{" "}
-                            <a href="#market">{ko ? "마켓 둘러보기" : "Browse the market"} →</a>
+                            <a href="#market">{ko ? "마켓 둘러보기" : "Browse the market"} <ArrowRightIcon size={16} aria-hidden="true" /></a>
                         </p>
                     )}
                     <ul className="dashboard-agents">
@@ -297,7 +298,7 @@ export function InboxOverview({owner, profile, overview, data, draft, pending, s
                                             agent.name + " · " + (agent.paused ? (ko ? "재개" : "Resume") : ko ? "일시정지" : "Pause")
                                         }
                                     >
-                                        {agent.paused ? <Play size={13} aria-hidden="true" /> : <Pause size={13} aria-hidden="true" />}
+                                        {agent.paused ? <PlayIcon size={13} aria-hidden="true" /> : <PauseIcon size={13} aria-hidden="true" />}
                                         {agent.paused ? (ko ? "재개" : "Resume") : ko ? "일시정지" : "Pause"}
                                     </button>
                                 )}
@@ -306,9 +307,9 @@ export function InboxOverview({owner, profile, overview, data, draft, pending, s
                     </ul>
                     {spend && (
                         <details className="dashboard-spend" ref={details}>
-                            <summary>
+                            <DetailsSummary>
                                 {ko ? "지출 내역" : "Spending breakdown"} · {MOCK_USDC.symbol}
-                            </summary>
+                            </DetailsSummary>
                             <dl>
                                 <div>
                                     <dt>{ko ? "직접 결제" : "Direct"}</dt>
@@ -324,7 +325,7 @@ export function InboxOverview({owner, profile, overview, data, draft, pending, s
                                     ? "GIWA 테스트넷에서 최근 30일간 시작한 결제 중 확인된 금액입니다. 가스 비용은 제외합니다."
                                     : "Confirmed GIWA testnet payments started in the last 30 days, excluding gas."}
                             </p>
-                            <a href="#tools/costs">{ko ? "예약 지출 분석" : "Analyze scheduled spend"} →</a>
+                            <a href="#tools/costs">{ko ? "예약 지출 분석" : "Analyze scheduled spend"} <ArrowRightIcon size={16} aria-hidden="true" /></a>
                         </details>
                     )}
                 </section>

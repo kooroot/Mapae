@@ -1,6 +1,7 @@
 import {expect, test} from "bun:test";
 import {renderToStaticMarkup} from "react-dom/server";
 import {WalletPickerOptions} from "./BrowserKeyEntry";
+import {FAUCET_HANDOFF_COPY} from "../lib/faucet-handoff";
 
 const base = {busy: false, selected: "", error: "", mobileHref: "https://link.metamask.io/dapp/mapae.io/arcade"};
 const browserKey = {busy: false, exportState: "idle" as const};
@@ -29,5 +30,14 @@ test("with an injected wallet detected the browser-key entry is absent and the i
         const html = renderToStaticMarkup(<WalletPickerOptions locale={locale} wallets={[{uid: "u1", label: locale === "ko" ? "이 브라우저의 지갑" : "Browser wallet"}]} browserKey={browserKey} {...base} />);
         expect(html).toContain(locale === "ko" ? "이 브라우저의 지갑" : "Browser wallet");
         for (const absent of ["설치 없이 바로 놀기", "Play without installing", "키 내보내기", "Export key", "arc-browser-key"]) expect(html).not.toContain(absent);
+    }
+});
+
+test("on the faucet the key belongs to the Arcade: nothing says it is made or kept here, and export leads there", () => {
+    for (const locale of ["ko", "en"] as const) {
+        const copy = FAUCET_HANDOFF_COPY[locale].arcadeKeyEntry;
+        const html = renderToStaticMarkup(<WalletPickerOptions locale={locale} wallets={[]} browserKey={{...browserKey, away: {...copy, exportHref: "https://mapae.io/arcade/wallet"}}} {...base} />);
+        for (const line of [copy.label, copy.detail, copy.warning, copy.exportLabel, 'href="https://mapae.io/arcade/wallet"']) expect(html).toContain(line);
+        for (const wrong of ["설치 없이 바로 놀기", "이 브라우저에 지갑 키를 만들어요", "키는 이 브라우저에만", "Play without installing", "Creates a wallet key in this browser", "kept in this browser only"]) expect(html).not.toContain(wrong);
     }
 });

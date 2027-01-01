@@ -1,4 +1,5 @@
-import {ChevronDown} from "lucide-react";
+import {ChevronDownIcon} from "../../brand/icons";
+import {DetailsSummary} from "../../components/DetailsSummary";
 import type {Address} from "viem";
 import {shortAddress} from "../../lib/dial";
 import {useCatalog} from "../Catalog";
@@ -44,7 +45,7 @@ export function GiwaFields({ko, role, source, select, setRole}: Props) {
                         </option>
                     ))}
                 </select>
-                <ChevronDown size={17} aria-hidden="true" />
+                <ChevronDownIcon size={17} aria-hidden="true" />
             </label>
             {catalog.failed && (
                 <p className="review-note" role="status">
@@ -94,10 +95,9 @@ export function OrderFields({ko, owner}: {ko: boolean; owner: Address}) {
                 </div>
             </dl>
             <details className="review-more">
-                <summary>
+                <DetailsSummary>
                     {ko ? "확인서 대조 기준" : "How receipts are checked"}
-                    <ChevronDown size={16} />
-                </summary>
+                </DetailsSummary>
                 <p>
                     {ko
                         ? "이 주문의 결제 확인서(JSON)에서 네트워크, 거래 해시, 블록, 처리 상태, 토큰, 전송 횟수와 최소 단위 금액을 대조합니다. 다른 형식의 결과나 상품의 품질은 직접 확인하세요."

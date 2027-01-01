@@ -1,4 +1,4 @@
-import {ArrowDownWideNarrow, Bell, Search, X} from "lucide-react";
+import {BellIcon, CloseIcon, SearchIcon, SortDescendingIcon} from "../../brand/icons";
 import {useEffect, useState} from "react";
 import {trackEngagement} from "../../arcade/engagement/client";
 import {useLocale} from "../../lib/locale";
@@ -93,7 +93,7 @@ export function MarketRadar({data, stale}: {data: Briefing; stale: boolean}) {
                             ))}
                         </div>
                         <label className="radar-search">
-                            <Search size={16} aria-hidden="true" />
+                            <SearchIcon size={16} aria-hidden="true" />
                             <input
                                 type="search"
                                 value={search}
@@ -122,7 +122,7 @@ export function MarketRadar({data, stale}: {data: Briefing; stale: boolean}) {
                         </div>
                         {active && (
                             <button type="button" className="radar-clear" onClick={reset}>
-                                <X size={14} aria-hidden="true" />
+                                <CloseIcon size={14} aria-hidden="true" />
                                 {ko ? "초기화" : "Reset"}
                             </button>
                         )}
@@ -159,7 +159,7 @@ export function MarketRadar({data, stale}: {data: Briefing; stale: boolean}) {
                                     {(["hour", "day"] as const).map((key) => (
                                         <th key={key} scope="col" aria-sort={period === key ? "other" : undefined}>
                                             <button type="button" aria-pressed={period === key} onClick={() => setPeriod(key)}>
-                                                {period === key && <ArrowDownWideNarrow size={14} aria-hidden="true" />}
+                                                {period === key && <SortDescendingIcon size={14} aria-hidden="true" />}
                                                 {periods[locale][key]}
                                             </button>
                                         </th>
@@ -203,7 +203,7 @@ export function MarketRadar({data, stale}: {data: Briefing; stale: boolean}) {
                                                     aria-haspopup="dialog"
                                                     onClick={() => select(coin)}
                                                 >
-                                                    <Bell aria-hidden="true" size={16} />
+                                                    <BellIcon aria-hidden="true" size={16} />
                                                 </button>
                                             </td>
                                         </tr>

@@ -1,3 +1,4 @@
+import {LanguageIcon} from "../brand/icons";
 import {useRouterState} from "@tanstack/react-router";
 import {createIsomorphicFn} from "@tanstack/react-start";
 import {getCookie, getRequestUrl} from "@tanstack/react-start/server";
@@ -58,25 +59,6 @@ export function useLocale(): {locale: Locale} {
     return context;
 }
 
-function GlobeMark() {
-    return (
-        <svg
-            width="14"
-            height="14"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.7"
-            aria-hidden="true"
-            focusable="false"
-        >
-            <circle cx="12" cy="12" r="9.25" />
-            <path d="M2.75 12h18.5" />
-            <path d="M12 2.75c2.4 2.5 3.6 5.58 3.6 9.25s-1.2 6.75-3.6 9.25c-2.4-2.5-3.6-5.58-3.6-9.25S9.6 5.25 12 2.75Z" />
-        </svg>
-    );
-}
-
 /**
  * The language switch: one control naming the language it switches *to*.
  *
@@ -116,7 +98,7 @@ export function LocaleSwitch({className, fragment = ""}: {className?: string; fr
                 document.cookie = `${LOCALE_COOKIE}=${target}; path=/; max-age=31536000; samesite=lax`;
             }}
         >
-            <GlobeMark />
+            <LanguageIcon size={16} aria-hidden="true" />
             {/* Two-letter codes rather than endonyms. `한국어` beside `EN` made the two
                 states different *kinds* of label — a word in one direction, an abbreviation
                 in the other — so the control changed width and weight on every switch. No

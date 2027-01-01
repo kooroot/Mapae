@@ -10,7 +10,7 @@ import {
     readRevocationNonce,
     isDelegationRevoked,
 } from "@mapae/delegation/revocation";
-import {redactUrls} from "@mapae/shared";
+import {requestMessage} from "./display";
 import {encodeDelegations, hashDelegation} from "@metamask/smart-accounts-kit/utils";
 import {skipToken, useQuery, useQueryClient} from "@tanstack/react-query";
 import {useMemo, useState} from "react";
@@ -207,7 +207,7 @@ export function RevokeButton({
             );
             void checkReceipt(result.transaction && isHash(result.transaction) ? result.transaction : "");
         } catch (error) {
-            setProgress({phase: "failed", reason: faultLine(error, locale)});
+            setProgress({phase: "failed", reason: requestMessage(error, locale, COPY[locale].requestFailed)});
         }
     }
 
@@ -222,7 +222,7 @@ export function RevokeButton({
             await requestSponsoredBootstrap(url, {permissionContext: encodeDelegations([delegation]), delegator: payer}, locale);
             setDeploy({phase: "idle"});
         } catch (error) {
-            setDeploy({phase: "failed", reason: error instanceof Error && error.message ? redactUrls(error.message) : DEPLOY_ACCOUNT_COPY[locale].failed});
+            setDeploy({phase: "failed", reason: requestMessage(error, locale, DEPLOY_ACCOUNT_COPY[locale].failed)});
         }
         await account.refetch();
     }
@@ -283,14 +283,4 @@ export function RevokeButton({
             ) : null}
         </div>
     );
-}
-
-/**
- * `redactUrls` is not optional here. viem embeds the whole transport URL in every error it
- * raises, a private GIWA endpoint carries its API key in the URL *path*, and this string
- * is rendered straight into the DOM — a sink `check:logging` does not inspect.
- */
-function faultLine(error: unknown, locale: Locale): string {
-    if (error instanceof Error && error.message) return redactUrls(error.message);
-    return COPY[locale].requestFailed;
 }

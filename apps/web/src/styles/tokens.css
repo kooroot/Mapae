@@ -1,23 +1,7 @@
 /*
- * 마패 — the record is paper, the pass is black, the boundary is red.
- *
- * Three surfaces and one signal, and the rule between them is the whole thesis:
- *
- *   ivory  the record — everything that is written down and can be read
- *   black  the object — the pass itself, and any surface where a refusal happens
- *   red    the boundary — chevrons, cap marks, struck rules, revert strings
- *
- * There is deliberately **no green**. Being inside the limit is the unremarkable
- * state and carries no colour at all; the only chromatic pixels on a healthy page
- * are the period chevron and the cap marker. So when the enforcer refuses, red
- * arrives all at once in a single row and the palette has stated the argument
- * before a word of copy is read. A success green would flatten that to noise.
- *
- * Every reference in this product's competitive set is near-black — GIWA, Raycast,
- * Morpho, Uniswap. Ivory is the differentiator here, not a compromise.
- *
- * The dark tokens at the bottom are not a theme. They are the *object*: the
- * medallion ground and the refusal surface, and nothing else may use them.
+ * Mapae uses warm paper for the marketplace and faucet, with ink surfaces
+ * for Studio, the landing page and the arcade. Brand red marks selections
+ * and warnings. Controls and keyboard focus follow the enclosing surface.
  */
 
 :root {
@@ -82,6 +66,11 @@
     --band: 128px; /* vertical padding between landing bands */
     --gutter: 24px;
     --measure: 62ch; /* prose column ceiling */
+    --ui-card: 18px;
+    --ui-radius: 12px;
+    --ui-touch: 44px;
+    --ui-copy: 15px;
+    --ui-label: 14px;
     --radius: 2px; /* the record is not a rounded card */
     --radius-tile: 14px; /* icon tiles and floating chips, never cards */
     --radius-pill: 999px; /* buttons and chips */
@@ -252,7 +241,7 @@ button {
 .micro {
     font-family: var(--mono);
     font-weight: 500;
-    font-size: 11px;
+    font-size: 12px;
     letter-spacing: 0.08em;
     text-transform: uppercase;
     color: var(--ink-3);
@@ -326,12 +315,12 @@ button {
     min-height: 44px;
     gap: 6px;
     padding: 5px 9px;
-    border-radius: 999px;
+    border-radius: var(--ui-radius);
     color: currentColor;
     font-family: var(--mono);
     font-weight: 500;
-    font-size: 11px;
-    letter-spacing: 0.08em;
+    font-size: 13px;
+    letter-spacing: 0.04em;
     text-decoration: none;
     transition:
         background 0.15s var(--ease),

@@ -1,8 +1,11 @@
+import {ArrowUpRightIcon} from "../brand/icons";
 import {lazy, Suspense, useEffect, useLayoutEffect, useRef, useState} from "react";
 import {useLocation, useNavigate, useParams} from "@tanstack/react-router";
 import {useAccount, useConnect} from "wagmi";
 import type {GameId} from "@mapae/arcade";
 import {dailyChallenge} from "@mapae/arcade/challenge";
+import {appUrl, landingUrl} from "../lib/config";
+import {localizeUrl} from "../lib/i18n";
 import {useLocale} from "../lib/locale";
 import {ArcadeRoom} from "./ArcadeRoom";
 import {ArcadeHeader} from "./ArcadeHeader";
@@ -126,11 +129,11 @@ export function ArcadeShell({reducedMotion}: {reducedMotion: boolean}) {
     const gameLoading = <div className="arc-game-loading" role="status">{ko ? "놀이를 준비하고 있어요…" : "Getting your game ready…"}</div>;
     if (screen.kind === "guest") return <Suspense fallback={gameLoading}><GuestArcade game={screen.game} store={guestStore} onBack={back} onGuardian={meetGuardian} /></Suspense>;
     if (screen.kind === "practice") return <Suspense fallback={gameLoading}><NftPractice token={screen.token} game={screen.game} seed={screen.seed} ko={ko} reducedMotion={reducedMotion} returnLabel={SECTION_COPY[locale][section].back} onClose={back} /></Suspense>;
-    return <main className="arcade agent-arcade arc-shell">
+    return <main className="arcade agent-arcade arc-shell mapae-inverse">
         <ArcadeHeader section={section} locale={locale} owner={owner} walletWaiting={walletWaiting} badges={badges} disconnecting={desk.disconnecting} blocked={blocked} onDisconnect={leave}
             menu={<ArcadeMenu locale={locale} owner={owner} walletWaiting={walletWaiting} badges={badges} disconnecting={desk.disconnecting} blocked={blocked} onDisconnect={leave} />} />
         <div className="arc-main">
-            {section === "lobby" ? <ArcadeRoom locale={locale} selected={selected} onSelect={setSelected} reducedMotion={reducedMotion}>
+            {section === "lobby" ? <ArcadeRoom locale={locale} selected={selected} onSelect={setSelected} reducedMotion={reducedMotion} onPlayGuest={desk.stage === "ready" ? undefined : playGuest}>
                 <SeasonBanner desk={desk} />
                 <LobbyDock desk={desk} game={selected} walletWaiting={walletWaiting} onPlayGuest={playGuest} onPractice={practice} onSendOuting={sendOuting} />
             </ArcadeRoom> : section === "guardians" ? <GuardiansSection desk={desk} walletWaiting={walletWaiting} onPractice={practice} />
@@ -138,7 +141,7 @@ export function ArcadeShell({reducedMotion}: {reducedMotion: boolean}) {
                 : section === "outings" ? <OutingsSection desk={desk} walletWaiting={walletWaiting} />
                 : section === "ranking" ? <RankingSection desk={desk} walletWaiting={walletWaiting} onSendOuting={sendOuting} />
                 : <JournalSection desk={desk} walletWaiting={walletWaiting} />}
-            <footer className="arc-footer"><p>{ko ? "작은 자유, 분명한 한도." : "A little freedom. A clear limit."}</p><span>GIWA SEPOLIA · {ko ? "테스트 토큰 사용" : "TEST TOKENS"}</span></footer>
+            <footer className="arc-footer"><p>{ko ? "작은 자유, 분명한 한도." : "A little freedom. A clear limit."}</p><a href={localizeUrl(landingUrl, locale)}>MAPAE.IO <ArrowUpRightIcon size={15} aria-hidden="true" /></a><a href={localizeUrl(appUrl, locale)}>Mapae Studio <ArrowUpRightIcon size={15} aria-hidden="true" /></a><span>GIWA SEPOLIA · {ko ? "테스트 토큰 사용" : "TEST TOKENS"}</span></footer>
         </div>
     </main>;
 }

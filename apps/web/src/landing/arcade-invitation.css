@@ -1,66 +1,111 @@
+/*
+ * The invitation is the page's own card, floating: one hairline, one radius, no glow. The guest
+ * stands on a plate at its left, the copy says who is asking, and the toggle is a column of the
+ * card. It greets once when it arrives; after that only colour answers the pointer.
+ */
 .arcade-invitation-widget {
     position: fixed;
     z-index: 40;
     right: max(24px, env(safe-area-inset-right));
     bottom: max(24px, env(safe-area-inset-bottom));
-    isolation: isolate;
-}
-.arcade-invitation {
-    position: relative;
     display: flex;
-    align-items: center;
-    width: 306px;
-    min-height: 88px;
-    padding: 12px 18px 12px 98px;
-    border: 1px solid #c6985875;
-    border-radius: var(--radius-tile);
-    background: linear-gradient(120deg, #413323f5, #231e18f5);
-    box-shadow: inset 0 1px #edc38424, 0 8px 30px #0005;
-    color: #f5dcb8;
+    width: 336px;
+    border: 1px solid var(--home-hair-strong);
+    border-radius: var(--ui-radius);
+    color: var(--on-obsidian);
+    background: var(--obsidian-1);
+    transition: border-color 150ms var(--ease);
+}
+.arcade-invitation-widget:hover {border-color: var(--home-gold)}
+
+.arcade-invitation {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    align-items: stretch;
+    border-radius: 11px 0 0 11px;
     text-decoration: none;
-    -webkit-tap-highlight-color: transparent;
-    transition: border-color 180ms ease, box-shadow 180ms ease;
 }
-.arcade-invitation-art {position: absolute; left: 3px; bottom: 4px; width: 88px; height: 100px; pointer-events: none}
-.arcade-invitation-art::before {content: ""; position: absolute; left: 10px; bottom: 2px; width: 72px; height: 72px; border-radius: 50%; background: radial-gradient(circle at 45% 30%, #d5b77c50, #97744112 70%)}
-.arcade-invitation-friend {position: absolute; width: 106px; height: 106px; max-width: none; object-fit: contain; left: -6px; bottom: 0; filter: drop-shadow(0 4px 3px #0005); transform-origin: 50% 90%; opacity: 0; transition: transform 220ms ease, opacity 180ms ease}
-.arcade-invitation[data-ready="true"] .arcade-invitation-friend {opacity: 1; animation: arcade-invitation-hello 1.4s ease .4s 2}
-.arcade-invitation-copy {display: grid; gap: 5px; min-width: 0}
-.arcade-invitation-copy>span {font: 10px var(--mono); letter-spacing: .14em; color: #d3b285}
-.arcade-invitation-copy>strong {font: 580 16px/1.35 var(--sans); letter-spacing: -.04em; color: #f6dfbb; word-break: keep-all; overflow-wrap: anywhere}
-.arcade-invitation-copy>small {display: flex; gap: 8px; align-items: center; font: 11px/1.5 var(--sans); color: #d8b788}
-.arcade-invitation-copy>small>span {font-size: 14px}
-.arcade-invitation-toggle {position: absolute; top: -20px; right: -6px; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 1px solid #8f795a; border-radius: 50%; background: #28231d; color: #e2c599; box-shadow: 0 3px 12px #0004; cursor: pointer; touch-action: manipulation}
-.arcade-invitation-toggle::after {content: ""; position: absolute; inset: -4px; border-radius: 50%}
-.arcade-invitation-toggle:hover {background: #413323}
-.arcade-invitation:hover,.arcade-invitation:focus-visible {border-color: #e2b978; box-shadow: inset 0 1px #edc38435, 0 8px 36px #8d54202e}
-.arcade-invitation[data-ready="true"]:is(:hover,:focus-visible) .arcade-invitation-friend {animation: none; transform: translateY(-4px) rotate(-4deg)}
-.arcade-invitation:focus-visible,.arcade-invitation-toggle:focus-visible {outline: 2px solid #efc18c; outline-offset: 4px}
-/* Docked: a tab flush with the viewport edge that fits inside the page gutter, so it
-   never sits over content. The toggle stays attached to its top-left corner. */
-.arcade-invitation-widget[data-minimized="true"] {right: env(safe-area-inset-right, 0px)}
-.arcade-invitation-widget[data-minimized="true"] .arcade-invitation {width: 52px; min-height: 64px; padding: 0; border-right: 0; border-radius: var(--radius-tile) 0 0 var(--radius-tile); overflow: hidden}
+.arcade-invitation-art {
+    display: grid;
+    flex: none;
+    width: 88px;
+    min-height: 96px;
+    place-items: end center;
+    overflow: hidden;
+    border-right: 1px solid var(--home-hair);
+    border-radius: inherit;
+    background: #050505;
+}
+.arcade-invitation-friend {
+    width: 88px;
+    height: 88px;
+    max-width: none;
+    opacity: 0;
+    transform-origin: 50% 90%;
+    transition: opacity 180ms var(--ease);
+}
+.arcade-invitation[data-ready="true"] .arcade-invitation-friend {opacity: 1; animation: arcade-invitation-hello 900ms var(--ease) 400ms}
+.arcade-invitation-copy {display: grid; align-content: center; gap: 4px; min-width: 0; padding: 10px 8px 10px 14px}
+.arcade-invitation-copy > span {color: var(--home-gold); font: 500 13px/1.4 var(--sans)}
+.arcade-invitation-copy > strong {font: 600 16px/1.35 var(--sans); letter-spacing: -.02em; word-break: keep-all; overflow-wrap: anywhere}
+.arcade-invitation-copy > small {display: flex; gap: 5px; align-items: center; color: rgba(241, 237, 229, .78); font: 13px/1.5 var(--sans)}
+.arcade-invitation:hover small {color: var(--on-obsidian)}
+
+.arcade-invitation-toggle {
+    display: grid;
+    flex: none;
+    width: var(--ui-touch);
+    min-height: var(--ui-touch);
+    padding: 0;
+    place-items: center;
+    border: 0;
+    border-left: 1px solid var(--home-hair);
+    border-radius: 0 11px 11px 0;
+    color: rgba(241, 237, 229, .78);
+    background: none;
+    cursor: pointer;
+    touch-action: manipulation;
+    transition: color 150ms var(--ease), background 150ms var(--ease);
+}
+.arcade-invitation-toggle:hover {color: var(--on-obsidian); background: #faf7f014}
+:is(.arcade-invitation, .arcade-invitation-toggle):focus-visible {outline: 2px solid var(--ui-focus); outline-offset: -3px}
+
+/* Docked: a tab flush with the viewport edge that keeps to the page gutter, the guest above
+   the toggle that opens it again. */
+.arcade-invitation-widget[data-minimized="true"] {
+    right: env(safe-area-inset-right, 0px);
+    flex-direction: column;
+    width: 52px;
+    border-right: 0;
+    border-radius: var(--ui-radius) 0 0 var(--ui-radius);
+}
+.arcade-invitation-widget[data-minimized="true"] .arcade-invitation {flex: none; border-radius: 11px 0 0}
 .arcade-invitation-widget[data-minimized="true"] .arcade-invitation-copy {display: none}
-.arcade-invitation-widget[data-minimized="true"] .arcade-invitation-art {inset: 0; width: auto; height: auto}
-.arcade-invitation-widget[data-minimized="true"] .arcade-invitation-art::before {display: none}
-.arcade-invitation-widget[data-minimized="true"] .arcade-invitation-friend {width: 76px; height: 76px; left: -6px; bottom: -14px}
-.arcade-invitation-widget[data-minimized="true"] .arcade-invitation-toggle {top: -14px; right: auto; left: -14px; width: 32px; height: 32px}
-.arcade-invitation-widget[data-minimized="true"] .arcade-invitation-toggle::after {inset: -6px}
-@keyframes arcade-invitation-hello {0%,100% {transform: none} 30% {transform: translateY(-5px) rotate(-4deg)} 65% {transform: translateY(-2px) rotate(3deg)}}
-@media(max-width:767px) {
-    .arcade-invitation-widget {right: max(16px, env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom))}
-    .arcade-invitation {width: 268px; min-height: 80px; padding: 10px 16px 10px 88px}
-    .arcade-invitation-art {width: 80px; height: 92px; left: 1px; bottom: 3px}
-    .arcade-invitation-art::before {width: 66px; height: 66px; left: 8px}
-    .arcade-invitation-friend {width: 96px; height: 96px; left: -6px}
-    .arcade-invitation-copy {gap: 4px}
-    .arcade-invitation-copy>strong {font-size: 14px}
-    .arcade-invitation-toggle {width: 44px; height: 44px; top: -23px; right: -5px}
-    .arcade-invitation-widget[data-minimized="true"] .arcade-invitation {width: 44px; min-height: 60px}
-    .arcade-invitation-widget[data-minimized="true"] .arcade-invitation-friend {width: 68px; height: 68px; left: -6px; bottom: -12px}
+.arcade-invitation-widget[data-minimized="true"] .arcade-invitation-art {width: 100%; min-height: 0; height: 60px; border-right: 0; place-items: start; justify-content: center}
+.arcade-invitation-widget[data-minimized="true"] .arcade-invitation-friend {width: 80px; height: 80px; margin-top: 4px}
+.arcade-invitation-widget[data-minimized="true"] .arcade-invitation-toggle {width: 100%; border-top: 1px solid var(--home-hair); border-left: 0; border-radius: 0 0 0 11px}
+
+@keyframes arcade-invitation-hello {
+    0%, 100% {transform: none}
+    35% {transform: translateY(-4px) rotate(-4deg)}
+    70% {transform: translateY(-2px) rotate(3deg)}
 }
-@media(prefers-reduced-motion:reduce) {
-    .arcade-invitation,.arcade-invitation-friend {transition: none}
+
+@media (max-width: 767px) {
+    .arcade-invitation-widget {right: max(16px, env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom)); width: 288px}
+    .arcade-invitation-art {width: 76px}
+    .arcade-invitation-friend {width: 80px; height: 80px}
+    .arcade-invitation-copy {padding-left: 12px}
+    .arcade-invitation-copy > strong {font-size: 15px}
+    .arcade-invitation-widget[data-minimized="true"] {width: calc(var(--ui-touch) + 1px)}
+    .arcade-invitation-widget[data-minimized="true"] .arcade-invitation-art {height: 52px}
+    .arcade-invitation-widget[data-minimized="true"] .arcade-invitation-friend {width: 68px; height: 68px}
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .arcade-invitation-widget,
+    .arcade-invitation-friend,
+    .arcade-invitation-toggle {transition: none}
     .arcade-invitation[data-ready="true"] .arcade-invitation-friend {animation: none}
-    .arcade-invitation[data-ready="true"]:is(:hover,:focus-visible) .arcade-invitation-friend {transform: none}
 }

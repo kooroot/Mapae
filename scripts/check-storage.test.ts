@@ -39,7 +39,7 @@ describe("findStorageWrites", () => {
         expect(findStorageWrites(`const note = "localStorage.setItem is refused";`)).toEqual([]);
     });
 
-    test("only the reviewed grant and arcade stores are sanctioned by exact path", () => {
+    test("only the reviewed browser stores are sanctioned by exact path", () => {
         // If this moves, the allowance moves with it deliberately — a renamed file must
         // not silently inherit permission to write secrets to disk.
         expect(STORE_MODULES).toEqual([
@@ -48,6 +48,10 @@ describe("findStorageWrites", () => {
             "apps/web/src/arcade/nft/transaction-store.ts",
             "apps/web/src/marketplace/purchase-store.ts",
         ]);
-        expect(SESSION_STORE_MODULES).toEqual(["apps/web/src/landing/arcade-greeter-store.ts", "apps/web/src/arcade/guest/store.ts"]);
+        expect(SESSION_STORE_MODULES).toEqual([
+            "apps/web/src/landing/arcade-greeter-store.ts",
+            "apps/web/src/arcade/guest/store.ts",
+            "apps/web/src/lib/faucet-origin-store.ts",
+        ]);
     });
 });

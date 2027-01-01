@@ -23,12 +23,14 @@ function readSiteSurface(raw: string | undefined): SiteSurface {
  * previews without teaching components about deployment environments.
  */
 export const siteSurface = readSiteSurface(import.meta.env["VITE_SITE_SURFACE"]);
+// Only the combined Vite preview uses relative navigation. Bun also sets DEV during tests.
+const localSite = siteSurface === "combined" && import.meta.env.DEV && import.meta.env.MODE === "development";
 export const landingUrl =
     import.meta.env["VITE_LANDING_URL"]?.trim() ||
-    (import.meta.env.DEV ? "/" : "https://mapae.io");
+    (localSite ? "/" : "https://mapae.io");
 export const appUrl =
     import.meta.env["VITE_APP_URL"]?.trim() ||
-    (import.meta.env.DEV ? "/app" : "https://app.mapae.io");
+    (localSite ? "/app" : "https://app.mapae.io");
 export const docsUrl =
     import.meta.env["VITE_DOCS_URL"]?.trim() || "https://docs.mapae.io";
 export const githubUrl =
@@ -36,11 +38,11 @@ export const githubUrl =
 /** Testnet tokens live on their own site; the Studio, the arcade and the landing link there. */
 export const faucetUrl =
     import.meta.env["VITE_FAUCET_URL"]?.trim() ||
-    (import.meta.env.DEV ? "/faucet" : "https://faucet.mapae.io");
+    (localSite ? "/faucet" : "https://faucet.mapae.io");
 /** Hosted shops and their sellers live on their own site. */
 export const marketplaceUrl =
     import.meta.env["VITE_MARKETPLACE_URL"]?.trim() ||
-    (import.meta.env.DEV ? "/marketplace" : "https://marketplace.mapae.io");
+    (localSite ? "/marketplace" : "https://marketplace.mapae.io");
 /** GIWA's own testnet faucet: where a wallet outside this faucet's ETH rule is sent. */
 export const giwaFaucetUrl = "https://faucet.giwa.io";
 /** The builder's front door — the guide stays in the public tree on purpose. */

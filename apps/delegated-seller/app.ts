@@ -69,8 +69,29 @@ export const EXTERNAL_LINE = "판매자가 직접 운영하는 서버에서 판�
  * admits, and both are computed from this string, so the header and the markup cannot
  * drift apart: a stylesheet edited here is re-hashed on the next module load.
  */
-const PAGE_STYLE =
-    "body{font-family:system-ui,sans-serif;max-width:36rem;margin:2rem auto;padding:0 1rem;line-height:1.6}.notice{color:#7a4b00;background:#fff4dc;padding:.75rem 1rem;border-radius:.5rem}ul{padding-left:1.25rem}code{font-size:1.5rem;letter-spacing:.1em}.eyebrow{font-size:.85rem;letter-spacing:.15em;color:#785833}.arcade-tickets{list-style:none;padding:0}.arcade-tickets li{display:flex;justify-content:space-between;gap:20px;align-items:center;border:1px solid #c7b69a;border-radius:14px;padding:20px;margin:12px 0}.arcade-tickets strong{font-size:1.1rem}.arcade-tickets p{font-size:.9rem;color:#685c4c;margin:8px 0 0}.arcade-tickets b{white-space:nowrap}.arcade-entry{display:flex;align-items:center;justify-content:center;min-height:48px;padding:12px 20px;background:#34271a;color:#fff0d9;border-radius:12px;text-decoration:none;font-weight:600}.arcade-catalog{background:#14110d;color:#f5e5c9;max-width:44rem;padding:0 20px}.arcade-catalog .eyebrow{color:#d2b177}.arcade-catalog header{margin:36px 0 24px}.arcade-catalog h1{font-size:clamp(28px,6vw,38px);letter-spacing:-.04em;margin:10px 0}.arcade-catalog p{color:#c8b99e;word-break:keep-all;overflow-wrap:anywhere}.arcade-catalog .notice{background:#e3b77b0e;border:1px solid #a88b5940;font-size:14px;line-height:1.8}.arcade-catalog .arcade-tickets li{background:#eed7a906;border-color:#a88b5940}.arcade-catalog .arcade-tickets p{color:#c8b99e}.arcade-catalog .arcade-tickets b{color:#edc786}.arcade-catalog .arcade-entry{background:linear-gradient(105deg,#ecd3a8,#dd997b);color:#291d11;margin-top:24px}.arcade-entry:focus-visible{outline:3px solid #ac6c23;outline-offset:3px}@media(max-width:400px){.arcade-tickets li{align-items:flex-start;flex-direction:column;gap:12px}}";
+const PAGE_STYLE = `
+*{box-sizing:border-box}
+body{max-width:42rem;margin:clamp(24px,6vw,56px) auto;padding:0 20px;color:#181511;background:#f7f5ee;font:16px/1.6 "Pretendard Variable",Pretendard,system-ui,-apple-system,"Apple SD Gothic Neo",sans-serif;word-break:keep-all;overflow-wrap:anywhere}
+.notice{margin:0 0 32px;color:#68451d;background:#f3e9d7;border-radius:12px;padding:14px 16px;font-size:14px}
+h1{font-size:clamp(26px,5vw,36px);letter-spacing:-.04em;margin:8px 0 18px;line-height:1.28}
+ul{list-style:none;padding:0;overflow:hidden;border:1px solid #201c1424;border-radius:18px;background:#fffefa}
+li{padding:18px 20px;font-weight:550;font-variant-numeric:tabular-nums}
+li+li{border-top:1px solid #201c1424}
+code{font-size:1.4rem;letter-spacing:.08em}
+.arcade-catalog{color:#fbf6ef;background:#14110f}
+.eyebrow{font-size:13px;letter-spacing:.12em;color:#e9c99f}
+.arcade-catalog p{color:#d8cfc2;font-size:15px}
+.arcade-catalog .notice{color:#e5caa5;background:#28231d;font-size:14px}
+.arcade-tickets{border-color:#e6d0af40;background:#201d19;margin:24px 0}
+.arcade-tickets li{display:flex;align-items:center;justify-content:space-between;gap:8px 20px;border-color:#e6d0af30;font-weight:400}
+.arcade-tickets strong{font-size:18px}
+.arcade-tickets p{margin:5px 0 0}
+.arcade-tickets b{white-space:nowrap;color:#edc786;font-weight:600}
+.arcade-entry{display:flex;align-items:center;justify-content:center;gap:10px;min-height:48px;padding:12px 20px;background:#faf7ef;color:#181511;border-radius:12px;text-decoration:none;font-weight:620}
+.arcade-entry:hover{background:#e8e0d1}
+.arcade-entry:focus-visible{outline:2px solid #e9c99f;outline-offset:4px}
+@media(max-width:480px){.arcade-tickets li{align-items:flex-start;flex-direction:column}}
+`;
 
 /**
  * Sent with every response, JSON included. Escaping is what keeps a seller's name text
@@ -285,7 +306,7 @@ function shopPage(seller: Seller, items: Item[]) {
     if (seller.slug === "mapae-arcade") return page(seller.name, html`<header><span class="eyebrow">MAPAE ARCADE</span><h1>어디로 놀러 갈까요?</h1><p>내 캐릭터를 보내는 GIWA 테스트넷 입장권이에요.</p></header><ul class="arcade-tickets">${items.map(item => {
         const ticket = Object.prototype.hasOwnProperty.call(ARCADE_TICKETS, item.key) ? ARCADE_TICKETS[item.key as keyof typeof ARCADE_TICKETS] : undefined;
         return html`<li><div><strong>${ticket?.name ?? item.name}</strong><p>${ticket?.description ?? item.description}</p></div><b>${displayAmount(item.priceBase)} ${MOCK_USDC.symbol}</b></li>`;
-    })}</ul><a class="arcade-entry" href="https://mapae.io/ko/arcade">오락실에서 입장하기 →</a><p>직접 연습은 무료예요. 입장권은 에이전트를 보낼 때 한 번 사용합니다.</p>`, true);
+    })}</ul><a class="arcade-entry" href="https://mapae.io/ko/arcade">아케이드에서 입장하기 <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14m-7-7 7 7-7 7"/></svg></a><p>직접 연습은 무료예요. 입장권은 에이전트를 보낼 때 한 번 사용합니다.</p>`, true);
     return page(
         seller.name,
         html`<h1>${seller.name}</h1>

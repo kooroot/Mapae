@@ -1,6 +1,7 @@
 import {Dialog} from "@base-ui/react/dialog";
-import {X} from "lucide-react";
+import {CloseIcon} from "../brand/icons";
 import {useRef, useState, type ReactNode} from "react";
+import "./dialog.css";
 import {PassEmblem} from "../brand/marks";
 import {useLocale} from "../lib/locale";
 
@@ -19,7 +20,7 @@ export function MarketDialogHeader({title, busy}: Pick<Props, "title" | "busy">)
             <PassEmblem size={27} />
             <Dialog.Title>{title}</Dialog.Title>
             <Dialog.Close type="button" className="mk-close" disabled={busy} aria-label={ko ? "닫기" : "Close"}>
-                <X size={19} aria-hidden="true" />
+                <CloseIcon size={19} aria-hidden="true" />
             </Dialog.Close>
         </div>
     );

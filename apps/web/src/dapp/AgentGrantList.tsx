@@ -1,20 +1,28 @@
+import type {DelegationStatus} from "@mapae/delegation/delegation-status";
+import type {Address} from "viem";
+import {SCENES} from "../brand/scenes";
+import {WalletPicker} from "../components/WalletPicker";
+import {currentBudget} from "../lib/agent-portfolio";
+import {grantState} from "./display";
 import {fromTokenAmount, MOCK_USDC, permissionId} from "@mapae/shared";
 import {
-    ArrowRight,
-    Bot,
-    Check,
-    Clipboard,
-    Clock3,
-    Download,
-    History,
-    Trash2,
-    Info,
-    KeyRound,
-    Plus,
-    RefreshCw,
-    ShieldCheck,
-    UserRoundCheck,
-} from "lucide-react";
+    AddIcon,
+    AgentIcon,
+    ArrowRightIcon,
+    ArrowUpRightIcon,
+    CheckIcon,
+    ClipboardIcon,
+    ClockIcon,
+    DeleteIcon,
+    DownloadIcon,
+    HistoryIcon,
+    InfoIcon,
+    KeyIcon,
+    RefreshIcon,
+    ShieldCheckIcon,
+    VerifiedUserIcon,
+} from "../brand/icons";
+import {DetailsSummary} from "../components/DetailsSummary";
 import {useEffect, useState, type ReactNode} from "react";
 import {buildMcpBundle} from "../lib/agent-key";
 import {docsUrl} from "../lib/config";
@@ -75,9 +83,9 @@ const COPY: Record<
             "This removes the grant from this browser only. It does not revoke anything — the delegation stays live inside its caveat until it expires or you revoke it. Copy the permission code first if you want to keep it.",
         forgetConfirm: "Forget it",
         forgetCancel: "Keep",
-        emptyTitle: "No agents registered yet.",
+        emptyTitle: "No permissions saved in this browser.",
         emptyBody:
-            "Create a spending permission to add your first agent.",
+            "Choose a spending limit and recipient to track your agent’s remaining budget and payments here.",
         createFirst: "Create your first grant",
         periodCap: "Period cap",
         paymentPeriod: "Payment period",
@@ -103,11 +111,11 @@ const COPY: Record<
             "권한은 이 브라우저에 저장됩니다. 사용 전인 권한은 체인에서 복구할 수 없으니 코드를 보관하세요. 에이전트 키 번들은 탭을 닫기 전에 복사해 주세요.",
         forget: "목록에서 지우기",
         forgetWarning:
-            "이 브라우저의 목록에서만 지웁니다. 회수가 아닙니다 — 위임은 만료되거나 회수하기 전까지 caveat 안에서 그대로 살아 있습니다. 보관하려면 먼저 권한 코드를 복사하세요.",
+            "이 브라우저에서만 지웁니다. 권한은 만료되거나 회수할 때까지 계속 유효합니다. 보관하려면 먼저 권한 코드를 복사하세요.",
         forgetConfirm: "지웁니다",
         forgetCancel: "그대로 두기",
-        emptyTitle: "아직 등록된 에이전트가 없습니다.",
-        emptyBody: "첫 결제 권한을 만들어 에이전트를 등록하세요.",
+        emptyTitle: "이 브라우저에 저장된 권한이 없습니다.",
+        emptyBody: "결제 한도와 사용처를 정하면 이곳에서 남은 한도와 결제 내역을 확인할 수 있어요.",
         createFirst: "첫 권한 만들기",
         periodCap: "주기 한도",
         paymentPeriod: "결제 주기",
@@ -132,7 +140,9 @@ export function AgentGrantList({
     onCreateForAgent,
     onForget,
     onRecover,
-    recovering,
+    recovery,
+    statuses,
+    owner,
     children,
 }: {
     children?: ReactNode;
@@ -153,10 +163,14 @@ export function AgentGrantList({
     onForget: (permissionContext: `0x${string}`) => void;
     /** Rebuilds settled grants from chain — see `recoverGrantsFromChain`. */
     onRecover: () => Promise<void>;
-    recovering: boolean;
+    recovery?: "reading" | "failed" | number;
+    owner?: Address;
+    statuses?: ReadonlyMap<SessionGrant, DelegationStatus>;
 }) {
     const {locale} = useLocale();
     const t = COPY[locale];
+    const ko = locale === "ko";
+    const recovering = recovery === "reading";
     const [copied, setCopied] = useState<string>();
     const [copyFault, setCopyFault] = useState<string>();
     const [confirming, setConfirming] = useState<string>();
@@ -192,35 +206,53 @@ export function AgentGrantList({
                 <div>
                     <span className="studio-kicker">{locale === "ko" ? "결제 권한 관리" : "Granted agents"}</span>
                     <h1>{t.title}</h1>
-                    <p>{t.subtitle}</p>
+                    {grants?.length !== 0 && <p>{t.subtitle}</p>}
                 </div>
                 <div className="studio-agents-actions">
-                    <button
+                    {owner ? <button
                         type="button"
                         className="mapae-action mapae-action-secondary"
                         onClick={() => void onRecover()}
-                        disabled={recovering}
+                        disabled={!grants || recovering}
                     >
-                        <History size={16} />
+                        <HistoryIcon size={16} />
                         {recovering ? t.recovering : t.recover}
-                    </button>
+                    </button> : <WalletPicker context="studio" variant="secondary" />}
                     <button type="button" className="mapae-action mapae-action-primary" onClick={onCreate}>
-                        <Plus size={17} />
-                        {t.newGrant}
+                        <AddIcon size={17} />
+                        {grants?.length === 0 ? t.createFirst : t.newGrant}
                     </button>
                 </div>
             </header>
 
+            {owner && recovery !== undefined && !recovering && (
+                <p className="studio-recovery" role={recovery === "failed" ? "alert" : "status"}>
+                    {recovery === "failed"
+                        ? ko ? "체인에서 결제 기록을 읽지 못했습니다. 잠시 후 다시 시도해 주세요." : "Could not read payment history. Try again shortly."
+                        : recovery === 0
+                            ? ko ? "최근 조회 구간에 새로 복구할 권한이 없습니다." : "No new settled permissions in the recent block range."
+                            : ko ? "권한 " + recovery + "건을 추가했습니다. 에이전트 키는 복구되지 않습니다." : "Permissions added: " + recovery + ". Agent keys cannot be recovered."}
+                </p>
+            )}
+            {grants?.length === 0 && (
+                <section className="studio-agents-empty">
+                    <img {...SCENES.insideBounds} alt="" />
+                    <div>
+                        <h2>{t.emptyTitle}</h2>
+                        <p>{t.emptyBody}</p>
+                    </div>
+                </section>
+            )}
             {children}
             <div className="studio-session-note">
-                <Info size={17} />
+                <InfoIcon size={17} />
                 <p>{t.sessionNote}</p>
             </div>
-            <details className="studio-storage-guide"><summary>{locale === "ko" ? "무엇이 동기화되고, 무엇을 보관해야 하나요?" : "What syncs, and what should I back up?"}</summary><dl>
+            <details className="studio-storage-guide"><DetailsSummary>{locale === "ko" ? "무엇이 동기화되고, 무엇을 보관해야 하나요?" : "What syncs, and what should I back up?"}</DetailsSummary><dl>
                 <div><dt>{locale === "ko" ? "아케이드 캐릭터 · 기록" : "Arcade characters & history"}</dt><dd>{locale === "ko" ? "같은 지갑으로 로그인하면 다른 기기에서도 이어집니다." : "Sign in with the same wallet to continue on another device."}</dd></div>
                 <div><dt>{locale === "ko" ? "Studio 결제 권한" : "Studio permissions"}</dt><dd>{locale === "ko" ? "이 브라우저에 보관됩니다. 각 권한의 ‘권한 코드 복사’로 백업하세요. 아직 사용하지 않은 권한은 체인에서 복구할 수 없습니다." : "Stored in this browser. Use Copy permission code on each grant to back it up. Unused grants cannot be recovered from the chain."}</dd></div>
                 <div><dt>{locale === "ko" ? "에이전트 비밀 키" : "Agent private key"}</dt><dd>{locale === "ko" ? "만든 탭에만 있습니다. 탭을 닫기 전에 아래 에이전트 카드에서 MCP 연결 번들을 복사해 안전하게 보관하세요." : "Held only in the tab that created it. Copy the MCP bundle from the agent card below before closing the tab."}</dd></div>
-            </dl><a href={`${docsUrl}/operations/mcp-guide`} target="_blank" rel="noreferrer">{locale === "ko" ? "MCP 연결·키 보관 방법 ↗" : "MCP connection & key storage guide ↗"}</a></details>
+            </dl><a href={`${docsUrl}/operations/mcp-guide`} target="_blank" rel="noreferrer">{locale === "ko" ? "MCP 연결·키 보관 방법" : "MCP connection & key storage guide"} <ArrowUpRightIcon size={15} aria-hidden="true" /></a></details>
             {copyFault ? (
                 <p className="studio-agent-copy-fault" role="alert">
                     {copyFault}
@@ -232,21 +264,14 @@ export function AgentGrantList({
                     <article className="studio-agent-card" data-placeholder="true" />
                     <article className="studio-agent-card" data-placeholder="true" />
                 </div>
-            ) : grants.length === 0 ? (
-                <section className="studio-agents-empty">
-                    <span>
-                        <Bot size={27} />
-                    </span>
-                    <h2>{t.emptyTitle}</h2>
-                    <p>{t.emptyBody}</p>
-                    <button type="button" className="mapae-action mapae-action-primary" onClick={onCreate}>
-                        {t.createFirst}
-                        <ArrowRight size={17} />
-                    </button>
-                </section>
-            ) : (
+            ) : grants.length > 0 ? (
                 <div className="studio-agent-grid">
                     {grants.map((grant) => {
+                        const status = statuses?.get(grant);
+                        const budget = status && currentBudget(status);
+                        const cap = budget?.cap ?? grant.amount;
+                        const duration = status?.limit?.periodDuration;
+                        const period = duration && duration <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(duration) : grant.periodSeconds;
                         const selected =
                             selectedContext === grant.artifact.permissionContext;
                         return (
@@ -257,40 +282,42 @@ export function AgentGrantList({
                             >
                                 <header>
                                     <span>
-                                        <Bot size={20} />
+                                        <AgentIcon size={20} />
                                     </span>
                                     <div>
                                         <h2>{grant.name}</h2>
-                                        <p>{short(grant.artifact.delegate)}</p>
+                                        <p>{short(grant.artifact.delegate)} · {grant.source === "signed" ? ko ? "직접 서명" : "Signed" : ko ? "가져옴" : "Imported"}</p>
                                     </div>
-                                    <i>{grant.source === "signed" ? "SIGNED" : "IMPORTED"}</i>
+                                    <i data-ended={status?.revoked || status?.expired}>
+                                        {status ? grantState(status, locale) : ko ? "상태 미확인" : "Unverified"}
+                                    </i>
                                 </header>
                                 <dl>
                                     <div>
                                         <dt>
-                                            <ShieldCheck size={14} />
+                                            <ShieldCheckIcon size={14} />
                                             {t.periodCap}
                                         </dt>
                                         <dd>
-                                            {grant.amount !== undefined
-                                                ? `${fromTokenAmount(grant.amount)} ${MOCK_USDC.symbol}`
+                                            {cap !== undefined
+                                                ? `${fromTokenAmount(cap)} ${MOCK_USDC.symbol}`
                                                 : t.readFromChain}
                                         </dd>
                                     </div>
                                     <div>
                                         <dt>
-                                            <Clock3 size={14} />
+                                            <ClockIcon size={14} />
                                             {t.paymentPeriod}
                                         </dt>
                                         <dd>
-                                            {grant.periodSeconds
-                                                ? durationLabel(grant.periodSeconds, locale)
+                                            {period
+                                                ? durationLabel(period, locale)
                                                 : t.readFromChain}
                                         </dd>
                                     </div>
                                     <div>
                                         <dt>
-                                            <UserRoundCheck size={14} />
+                                            <VerifiedUserIcon size={14} />
                                             {t.recipient}
                                         </dt>
                                         <dd>
@@ -310,9 +337,9 @@ export function AgentGrantList({
                                             onClick={() => void copyBundle(grant)}
                                         >
                                             {copied === `bundle:${grant.id}` ? (
-                                                <Check size={15} />
+                                                <CheckIcon size={15} />
                                             ) : (
-                                                <KeyRound size={15} />
+                                                <KeyIcon size={15} />
                                             )}
                                             {copied === `bundle:${grant.id}`
                                                 ? t.copied
@@ -325,7 +352,7 @@ export function AgentGrantList({
                                         data-action="new-grant-same-agent"
                                         onClick={() => onCreateForAgent(grant)}
                                     >
-                                        <RefreshCw size={15} />
+                                        <RefreshIcon size={15} />
                                         {t.newGrantSameAgent}
                                     </button>
                                     <button
@@ -334,23 +361,26 @@ export function AgentGrantList({
                                         onClick={() => onSelect(grant)}
                                     >
                                         {selected ? t.currentlyOpen : t.viewGrant}
-                                        <ArrowRight size={15} />
+                                        <ArrowRightIcon size={15} />
                                     </button>
                                 </footer>
                                 {grant.agentKey ? (
                                     <p className="studio-bundle-note">{t.bundleNote}</p>
                                 ) : null}
-                                <DesktopInstall
-                                    grant={grant}
-                                    reusesAgent={reusesInstalledAgent(grant, grants)}
-                                    locale={locale}
-                                    copied={copied}
-                                    onCopied={(tag) => {
-                                        setCopyFault(undefined);
-                                        setCopied(tag);
-                                    }}
-                                    onFault={() => setCopyFault(t.clipboardFault)}
-                                />
+                                <details className="studio-install-guide">
+                                    <DetailsSummary>Claude Desktop · {ko ? "연결 및 키 관리" : "Setup and keys"}</DetailsSummary>
+                                    <DesktopInstall
+                                        grant={grant}
+                                        reusesAgent={reusesInstalledAgent(grant, grants)}
+                                        locale={locale}
+                                        copied={copied}
+                                        onCopied={(tag) => {
+                                            setCopyFault(undefined);
+                                            setCopied(tag);
+                                        }}
+                                        onFault={() => setCopyFault(t.clipboardFault)}
+                                    />
+                                </details>
                                 {confirming === grant.id ? (
                                     // Two-step inline rather than window.confirm: that dialog
                                     // is unstyled and untranslatable through the COPY maps
@@ -383,7 +413,7 @@ export function AgentGrantList({
                                         className="studio-forget"
                                         onClick={() => setConfirming(grant.id)}
                                     >
-                                        <Trash2 size={13} />
+                                        <DeleteIcon size={13} />
                                         {t.forget}
                                     </button>
                                 )}
@@ -391,7 +421,7 @@ export function AgentGrantList({
                         );
                     })}
                 </div>
-            )}
+            ) : null}
         </div>
     );
 }
@@ -482,7 +512,7 @@ export function DesktopInstall({
             data-copy="permission-code"
             onClick={() => void copy(values.permissionContext, codeTag)}
         >
-            {copied === codeTag ? <Check size={15} /> : <Clipboard size={15} />}
+            {copied === codeTag ? <CheckIcon size={15} /> : <ClipboardIcon size={15} />}
             {copied === codeTag ? COPY[locale].copied : t.copyCode}
         </button>
     );
@@ -519,7 +549,7 @@ export function DesktopInstall({
                 href={DESKTOP_EXTENSION_PATH}
                 download={DESKTOP_EXTENSION_FILENAME}
             >
-                <Download size={15} />
+                <DownloadIcon size={15} />
                 {t.download}
             </a>
             <button
@@ -531,7 +561,7 @@ export function DesktopInstall({
                     if (values.agentPrivateKey) void copy(values.agentPrivateKey, keyTag);
                 }}
             >
-                {copied === keyTag ? <Check size={15} /> : <KeyRound size={15} />}
+                {copied === keyTag ? <CheckIcon size={15} /> : <KeyIcon size={15} />}
                 {copied === keyTag ? COPY[locale].copied : t.copyKey}
             </button>
             {codeButton}

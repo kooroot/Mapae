@@ -2,7 +2,8 @@ import {trackEngagement} from "../../arcade/engagement/client";
 import {useMarketChoice} from "./MarketChoice";
 import {GiwaWeekChart} from "./GiwaWeek";
 import {copy} from "./labels";
-import {Bell, Newspaper, RefreshCw} from "lucide-react";
+import {ArrowRightIcon, BellIcon, NewsIcon, RefreshIcon} from "../../brand/icons";
+import {DetailsSummary} from "../../components/DetailsSummary";
 import {useLocale} from "../../lib/locale";
 import type {DailyReport} from "./daily";
 import {Change, krwPrice, price, QuoteTable, TradeTime} from "./presentation";
@@ -120,7 +121,7 @@ export function Daily({report}: {report: DailyReport}) {
                 ))}
                 {report.news !== "off" && !stories.length && report.giwaWeek && (
                     <a className="brief-archive" href={viewLink("overview")}>
-                        {ko ? "시세와 이전 소식 보기" : "View prices and earlier news"} →
+                        {ko ? "시세와 이전 소식 보기" : "View prices and earlier news"} <ArrowRightIcon size={16} aria-hidden="true" />
                     </a>
                 )}
             </div>
@@ -158,24 +159,24 @@ export function Inbox({page, pending, read, more, refresh}: Props) {
                         </button>
                     )}
                     <button type="button" className="mk-refresh" disabled={pending} onClick={refresh}>
-                        <RefreshCw size={15} />
+                        <RefreshIcon size={15} />
                         {t.refresh}
                     </button>
                 </div>
             </div>
             {!messages.length && (
                 <div className="brief-empty">
-                    <Bell aria-hidden="true" size={26} />
+                    <BellIcon aria-hidden="true" size={26} />
                     <p>{ko ? "아직 도착한 알림이 없습니다." : "No notifications yet."}</p>
                     <a className="mkt-text-button" href={viewLink("watch")}>
-                        {ko ? "관심 코인과 브리핑 설정" : "Manage your watchlist and briefing"} →
+                        {ko ? "관심 코인과 브리핑 설정" : "Manage your watchlist and briefing"} <ArrowRightIcon size={16} aria-hidden="true" />
                     </a>
                 </div>
             )}
             {messages.map(({id, created, content: item}) => (
                 <article key={id} className="brief-letter" data-unread={id > seen}>
                     <header>
-                        {item.kind === "swing" ? <Bell size={17} /> : <Newspaper size={18} />}
+                        {item.kind === "swing" ? <BellIcon size={17} /> : <NewsIcon size={18} />}
                         <h3>
                             {item.kind === "tools" ? (
                                 item.failed ? (
@@ -230,7 +231,7 @@ export function Inbox({page, pending, read, more, refresh}: Props) {
                         <details className="brief-delivered" onToggle={(event) => {
                             if (event.currentTarget.open) trackEngagement({event: "market_daily_opened", locale});
                         }}>
-                            <summary>{ko ? "브리핑 펼쳐 보기" : "View briefing"}</summary>
+                            <DetailsSummary>{ko ? "브리핑 펼쳐 보기" : "View briefing"}</DetailsSummary>
                             <Daily report={item} />
                         </details>
                     ) : (
@@ -260,7 +261,7 @@ export function Inbox({page, pending, read, more, refresh}: Props) {
                 </article>
             ))}
             {page.more && (
-                <button type="button" className="mkt-action mkt-action-secondary" disabled={pending} onClick={more}>
+                <button type="button" className="mapae-action mapae-action-secondary" disabled={pending} onClick={more}>
                     {ko ? "이전 알림 더 보기" : "Load earlier notifications"}
                 </button>
             )}

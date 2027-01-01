@@ -1,3 +1,4 @@
+import {DetailsSummary} from "../../components/DetailsSummary";
 import {isDelegationRevoked} from "@mapae/delegation/revocation";
 import {hashDelegation} from "@metamask/smart-accounts-kit/utils";
 import {useQuery} from "@tanstack/react-query";
@@ -74,7 +75,7 @@ export function TaskRevocations({task, owner}: Props) {
     const [open, toggle] = useState(false);
     return (
         <details className="mk-steps mk-task-revoke" onToggle={(e) => toggle(e.currentTarget.open)}>
-            <summary>{ko ? "체인에서도 결제 권한 회수" : "Revoke permissions on chain"}</summary>
+            <DetailsSummary>{ko ? "체인에서도 결제 권한 회수" : "Revoke permissions on chain"}</DetailsSummary>
             <p>
                 {ko
                     ? "남은 예약 결제는 취소됐습니다. 체인에서도 권한을 영구히 없애려면 각 상품에 대해 소유자 지갑으로 서명하세요. 이미 전송된 결제는 정산될 수 있습니다."

@@ -44,7 +44,7 @@ export function FaucetHandoff() {
         <div>
             <strong>{request.kind === 'sign' ? t.signingTitle : t.connectingTitle}</strong>
             <p>{back ? t.refused : request.kind === 'sign' ? t.signingBody : t.connectingBody}</p>
-            {back && <a className="arc-button arc-button-paper" href={back}>{t.back}</a>}
+            {back && <a className="mapae-action mapae-action-secondary" href={back}>{t.back}</a>}
         </div>
     </div>;
 }

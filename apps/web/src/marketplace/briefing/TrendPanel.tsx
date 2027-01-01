@@ -1,5 +1,5 @@
 import {Collapsible} from "@base-ui/react/collapsible";
-import {ChevronDown, Star} from "lucide-react";
+import {ChevronDownIcon, StarIcon} from "../../brand/icons";
 import {Fragment, useState, type ReactNode} from "react";
 import type {SpotBoard} from "./comparison";
 import {VenueLink} from "./MarketComparison";
@@ -96,7 +96,7 @@ export function WatchCoinLink({coin, label=false}: {coin: Coin; label?: boolean}
     const ko = useLocale().locale === "ko";
     const title = ko ? coin + " 관심 코인 설정" : "Add " + coin + " to watchlist";
     return <a className="brief-follow" href={"#briefing/watch/" + coin} aria-label={title} title={title}>
-        {label && coin}<Star size={14} aria-hidden="true" />
+        {label && coin}<StarIcon size={14} aria-hidden="true" />
     </a>;
 }
 
@@ -170,7 +170,7 @@ export function Rankings({trends, board}: {trends: Trends | Movers; board?: Spot
                                                 >
                                                     <span>{median.symbol}</span>
                                                     <Change value={median.value} />
-                                                    <ChevronDown size={14} aria-hidden="true" />
+                                                    <ChevronDownIcon size={14} aria-hidden="true" />
                                                 </button>
                                             ) : entry && mapae ? (
                                                 <div className="brief-rank-pair">
@@ -268,7 +268,7 @@ export function TrendPanel({heading, children}: {heading: ReactNode; children: R
                 <span className="brief-trend-action">
                     <span>{ko ? "펼치기" : "Expand"}</span>
                     <span>{ko ? "접기" : "Collapse"}</span>
-                    <ChevronDown aria-hidden="true" size={16} data-icon="inline-end" />
+                    <ChevronDownIcon aria-hidden="true" size={16} data-icon="inline-end" />
                 </span>
             </Collapsible.Trigger>
             <Collapsible.Panel>{children}</Collapsible.Panel>

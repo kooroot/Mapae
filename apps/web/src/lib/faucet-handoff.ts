@@ -172,7 +172,9 @@ function localizedFaucet(base: string, locale: Locale): string {
 
 /** Korean and English for every sentence the handoff adds, on both sides. */
 export const FAUCET_HANDOFF_COPY: Record<Locale, {
-    arcadeKey: (address: string) => string; arcadeKeyNote: string; signIn: string; leaving: string; useArcadeKey: string; useArcadeKeyNote: string;
+    arcadeKey: (address: string) => string; arcadeKeyNote: string; signIn: string; leaving: string; useArcadeKeyNote: string;
+    /** The wallet chooser's no-wallet entry, where the key is the Arcade's and not this page's. */
+    arcadeKeyEntry: {label: string; detail: string; warning: string; exportLabel: string; exportNote: string};
     signingTitle: string; signingBody: string; connectingTitle: string; connectingBody: string; refused: string; back: string;
 }> = {
     ko: {
@@ -180,8 +182,14 @@ export const FAUCET_HANDOFF_COPY: Record<Locale, {
         arcadeKeyNote: "아케이드에서 쓰는 이 주소로 받아요. 키는 아케이드에 그대로 있고, 로그인 서명만 아케이드에서 해요.",
         signIn: "아케이드에서 서명하고 로그인",
         leaving: "아케이드로 이동 중…",
-        useArcadeKey: "아케이드 브라우저 키로 받기",
         useArcadeKeyNote: "지갑이 없다면 아케이드에서 쓰는 브라우저 키 주소로 받아요. 여기서 새 키를 만들지 않아요.",
+        arcadeKeyEntry: {
+            label: "아케이드 브라우저 키로 받기",
+            detail: "아케이드에 다녀와요. 키가 없으면 거기서 만들어요",
+            warning: "키는 아케이드에만 보관돼요. 아케이드의 사이트 데이터를 지우면 사라지니 먼저 내보내 두세요.",
+            exportLabel: "아케이드에서 키 내보내기",
+            exportNote: "아케이드의 ‘지갑 연결’ 창에 있어요. 연결 중이면 먼저 해제해 주세요.",
+        },
         signingTitle: "Faucet 로그인 서명",
         signingBody: "faucet.mapae.io가 이 브라우저 키로 로그인 서명을 요청했어요. 확인하면 서명만 Faucet으로 돌아가고, 키는 이 브라우저에 남아요.",
         connectingTitle: "Faucet으로 돌아가는 중",
@@ -194,8 +202,14 @@ export const FAUCET_HANDOFF_COPY: Record<Locale, {
         arcadeKeyNote: "Tokens go to the address you play with in the Arcade. The key stays there; only the sign-in signature is made in the Arcade.",
         signIn: "Sign in from the Arcade",
         leaving: "Opening the Arcade…",
-        useArcadeKey: "Use my Arcade browser key",
         useArcadeKeyNote: "No wallet? Receive on the browser-key address the Arcade uses. No new key is made here.",
+        arcadeKeyEntry: {
+            label: "Use my Arcade browser key",
+            detail: "Opens the Arcade and comes back. If you have no key yet, it is made there",
+            warning: "The key is kept in the Arcade only and is lost if the Arcade’s site data is cleared — export it first.",
+            exportLabel: "Export the key in the Arcade",
+            exportNote: "It is in the Arcade’s “Connect wallet” window. Disconnect first if you are connected.",
+        },
         signingTitle: "Faucet sign-in",
         signingBody: "faucet.mapae.io asked this browser key to sign in. If you confirm, only the signature goes back to the faucet; the key stays in this browser.",
         connectingTitle: "Returning to the faucet",

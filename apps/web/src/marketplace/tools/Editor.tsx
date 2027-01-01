@@ -4,7 +4,16 @@ import {ARCADE_PAY_TO} from "@mapae/arcade/tickets";
 import {trackEngagement} from "../../arcade/engagement/client";
 import {DocumentDiff} from "./DocumentDiff";
 import type {Draft} from "./draft";
-import {ArrowLeft, Check, ChevronRight, Clock3, LoaderCircle, Play, Save} from "lucide-react";
+import {
+    ArrowLeftIcon,
+    CheckIcon,
+    ChevronRightIcon,
+    ClockIcon,
+    PlayIcon,
+    SaveIcon,
+    SpinnerIcon,
+} from "../../brand/icons";
+import {DetailsSummary} from "../../components/DetailsSummary";
 import {useState, useRef} from "react";
 import type {Address} from "viem";
 import {useAccount} from "wagmi";
@@ -194,19 +203,19 @@ export function Editor({ko, tool, seed, owner, agent, shared, prepared}: Props) 
                 </p>
             )}
             <button
-                className="kit-btn kit-primary"
+                className="mapae-action mapae-action-primary"
                 type="button"
                 disabled={!!busy || saved || reading !== undefined}
                 onClick={() => void submit(account)}
             >
-                <Save size={16} />
+                <SaveIcon size={16} />
                 {reference ? (ko ? "수정 저장" : "Save changes") : ko ? "에이전트 저장" : "Save agent"}
             </button>
             {saved && (
                 <a className="kit-success" role="status" href="#tools/agents">
-                    <Check size={16} />
+                    <CheckIcon size={16} />
                     {ko ? "저장했어요. 내 에이전트 열기" : "Saved. Open My agents"}
-                    <ChevronRight size={16} />
+                    <ChevronRightIcon size={16} />
                 </a>
             )}
         </>
@@ -273,7 +282,7 @@ export function Editor({ko, tool, seed, owner, agent, shared, prepared}: Props) 
     return (
         <div className="kit-editor">
             <a className="kit-back" href={agent ? "#tools/agents" : seed && !shared ? "#tools/templates" : "#tools"}>
-                <ArrowLeft size={15} aria-hidden="true" />
+                <ArrowLeftIcon size={15} aria-hidden="true" />
                 {agent
                     ? ko
                         ? "내 에이전트"
@@ -331,7 +340,7 @@ export function Editor({ko, tool, seed, owner, agent, shared, prepared}: Props) 
                                     }}
                                 >
                                     {input === "address"
-                                        ? ko ? "마패 오락실 주소로 예시 입력" : "Use the MAPAE Arcade example"
+                                        ? ko ? "마패 아케이드 주소로 예시 입력" : "Use the MAPAE Arcade example"
                                         : ko ? "예시 입력" : "Try an example"}
                                 </button>
                             )}
@@ -476,11 +485,11 @@ export function Editor({ko, tool, seed, owner, agent, shared, prepared}: Props) 
                         </p>
                         <button
                             disabled={reading !== undefined}
-                            className="kit-btn kit-primary kit-wide"
+                            className="mapae-action mapae-action-primary kit-wide"
                             type="button"
                             onClick={() => void submit()}
                         >
-                            {busy === "preview" ? <LoaderCircle className="mapae-spinner" size={17} /> : <Play size={15} />}
+                            {busy === "preview" ? <SpinnerIcon className="mapae-spinner" size={17} /> : <PlayIcon size={15} />}
                             {busy === "preview" ? (ko ? "실행 중…" : "Running…") : ko ? "지금 실행" : "Run now"}
                         </button>
                     </fieldset>
@@ -507,10 +516,10 @@ export function Editor({ko, tool, seed, owner, agent, shared, prepared}: Props) 
                     )}
                     {draft.steps.length > 0 && <Path recipe={draft} ko={ko} />}
                     <details className="kit-save" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
-                        <summary>
-                            <Clock3 size={16} />
+                        <DetailsSummary>
+                            <ClockIcon size={16} />
                             {ko ? "에이전트로 저장 · 예약" : "Save agent and schedule"}
-                        </summary>
+                        </DetailsSummary>
                         {open && (
                             <fieldset disabled={!!busy}>
                                 <label className="kit-field">

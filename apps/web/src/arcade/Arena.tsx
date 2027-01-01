@@ -1,3 +1,4 @@
+import {PauseIcon, PlayIcon} from "../brand/icons";
 import {useCallback, useEffect, useId, useLayoutEffect, useRef, useState} from "react";
 import {flushSync, preload} from "react-dom";
 import type {Locale} from "../lib/i18n";
@@ -12,7 +13,7 @@ import {StampChallenges} from "./StampChallenges";
 import {StampWindow} from "./StampWindow";
 import {BossTimingCue} from "./BossTimingCue";
 import {holdEffects} from "./juice";
-import {motionTier} from "./motion";
+import {motionTier, scrollToGameStart} from "./motion";
 import {FINAL_SECONDS, GO_MS, feverGauge, stampCountdownFx, stampEndMs, stampFx, syncFeverGauge, type StampTap} from "./stamp-fx";
 import "./stamp.css";
 import "./game-guide.css";
@@ -210,6 +211,8 @@ export function Arena({locale, character, reducedMotion, sound, onFinish, autopi
 
     const frozen = suspended || paused;
     const halted = frozen || countdown > 0;
+    // A cold import can mount the board after the parent has already scrolled its loading view.
+    useLayoutEffect(scrollToGameStart, []);
     useLayoutEffect(() => {if (root.current) holdEffects(root.current, halted);}, [halted]);
     useLayoutEffect(() => {if (drain.current) syncFeverGauge(drain.current, view, tier, halted);}, [view, tier, halted]);
     const ko = locale === "ko";
@@ -230,7 +233,7 @@ export function Arena({locale, character, reducedMotion, sound, onFinish, autopi
     const tierUp = multiplier(view.combo);
     return (
         <section ref={root} className={`arc-arena${fever ? " stamp-fever" : ""}${meter.waning ? " stamp-fever-waning" : ""}${tier === "light" ? " stamp-light" : ""}`} aria-label={t.playfield} data-halted={halted ? "" : undefined}>
-            <div className="arc-arena-heading"><span>{drill ? ko ? "대장 10초 연습" : "Ten-second chief drill" : ko ? "도깨비 도장찍기" : "Dokkaebi Stamp"}</span><button className="arc-text-button" onClick={() => setPause(true)}>{t.pause} Ⅱ</button></div>
+            <div className="arc-arena-heading"><span>{drill ? ko ? "대장 10초 연습" : "Ten-second chief drill" : ko ? "도깨비 도장찍기" : "Dokkaebi Stamp"}</span><button className="arc-text-button" onClick={() => setPause(true)}><PauseIcon size={16} aria-hidden="true" />{t.pause}</button></div>
             <div className="arc-scoreboard" ref={board}>
                 <div><span>{t.score}</span><strong data-testid="score"><span className="stamp-pulse" data-fx="score">{view.score.toLocaleString()}</span></strong></div>
                 <div className={seconds <= 10 ? "arc-time arc-urgent" : "arc-time"}><span>{t.time}</span><strong data-testid="timer"><span key={urgent ? seconds : "calm"} className={urgent ? `stamp-pulse stamp-beat${seconds <= FINAL_SECONDS ? " is-final" : ""}` : "stamp-pulse"}>{seconds}<small>s</small></span></strong></div>
@@ -266,7 +269,7 @@ export function Arena({locale, character, reducedMotion, sound, onFinish, autopi
                 </div>
                 {paused ? <div key="pause" className="arc-game-overlay stamp-pause" role="region" aria-label={t.paused}>
                     <span className="arc-overline">{t.pause}</span><h2>{t.paused}</h2><p>{t.pauseNote}</p>
-                    <button ref={resumeButton} className="arc-button" onClick={() => setPause(false)}>{t.resume} →</button>
+                    <button ref={resumeButton} className="mapae-action mapae-action-primary" onClick={() => setPause(false)}>{t.resume}<PlayIcon size={16} aria-hidden="true" /></button>
                     <button className="arc-text-button" onClick={() => {if (!done.current) {done.current = true; finishRef.current(state.current, true);}}}>{t.quit}</button>
                     <small>{drill ? ko ? "연습 점수는 기록에 남지 않아요" : "Drill scores do not change your records" : t.stopped}</small>
                 </div> : countdown > 0 ? <div key="countdown" className="arc-game-overlay" role="status" aria-label={t.ready}>

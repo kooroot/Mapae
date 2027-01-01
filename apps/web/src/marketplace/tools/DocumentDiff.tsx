@@ -1,3 +1,4 @@
+import {DetailsSummary} from "../../components/DetailsSummary";
 import {diffLines} from "diff";
 import {useMemo} from "react";
 
@@ -25,7 +26,7 @@ export function DocumentDiff({before, after, ko}: {before: string; after: string
     if (!changes.length) return <p className="kit-next">{ko ? "두 원문이 같아요." : "The two source texts match."}</p>;
     return (
         <details className="kit-diff" open>
-            <summary>{ko ? "원문 변경 · 기기에서 비교" : "Source changes · On this device"}</summary>
+            <DetailsSummary>{ko ? "원문 변경 · 기기에서 비교" : "Source changes · On this device"}</DetailsSummary>
             <div>
                 {changes.map((row, i) => (
                     <p key={i} data-added={row.added}>

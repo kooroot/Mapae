@@ -1,4 +1,5 @@
-import {ArrowDown, ArrowRight, ArrowUp, Link2, Plus, X} from "lucide-react";
+import {AddIcon, ArrowDownIcon, ArrowRightIcon, ArrowUpIcon, CloseIcon, LinkIcon} from "../../brand/icons";
+import {DetailsSummary} from "../../components/DetailsSummary";
 import {useState} from "react";
 import {catalog, chainSteps, isAI, label, languages, limit, stepTitle, type FollowUp} from "./catalog";
 import {recipeSchema, type Recipe} from "./model";
@@ -12,7 +13,7 @@ export function Path({recipe: r, ko}: {recipe: Recipe; ko: boolean}) {
             <b>{label(r.tool, lang)}</b>
             {r.steps.map((s, i) => (
                 <span key={i}>
-                    <ArrowRight size={14} />
+                    <ArrowRightIcon size={14} />
                     {stepTitle(s, lang)}
                 </span>
             ))}
@@ -28,10 +29,10 @@ export function Share({recipe, ko}: {recipe: Recipe; ko: boolean}) {
     const url = clean.success ? location.origin + location.pathname + shareFragment(clean.data) : "";
     return (
         <details className="kit-share">
-            <summary>
-                <Link2 size={16} />
+            <DetailsSummary>
+                <LinkIcon size={16} />
                 {ko ? "템플릿 링크 공유" : "Share a template link"}
-            </summary>
+            </DetailsSummary>
             <p className="kit-muted">
                 {ko
                     ? "링크가 있으면 누구나 아래 내용을 보고 복사할 수 있습니다. 원본 자료, 주소, 실행 기록과 예약은 공유되지 않습니다."
@@ -90,7 +91,7 @@ export function Workflow({recipe, ko, change}: {recipe: Recipe; ko: boolean; cha
                             {options}
                         </select>
                         <button type="button" onClick={() => swap(i, -1)} disabled={!i} aria-label={ko ? "위로" : "Up"}>
-                            <ArrowUp size={15} />
+                            <ArrowUpIcon size={15} />
                         </button>
                         <button
                             type="button"
@@ -98,20 +99,20 @@ export function Workflow({recipe, ko, change}: {recipe: Recipe; ko: boolean; cha
                             disabled={i === steps.length - 1}
                             aria-label={ko ? "아래로" : "Down"}
                         >
-                            <ArrowDown size={15} />
+                            <ArrowDownIcon size={15} />
                         </button>
                         <button
                             type="button"
                             onClick={() => change({steps: steps.filter((_, j) => i !== j)})}
                             aria-label={ko ? "단계 삭제" : "Remove step"}
                         >
-                            <X size={16} />
+                            <CloseIcon size={16} />
                         </button>
                     </div>
                 ))}
                 {steps.length < limit.steps && (
                     <label className="kit-add">
-                        <Plus size={16} />
+                        <AddIcon size={16} />
                         <select
                             aria-label={ko ? "단계 추가" : "Add step"}
                             value=""

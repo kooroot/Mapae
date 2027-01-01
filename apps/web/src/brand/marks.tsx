@@ -1,16 +1,3 @@
-import {
-    BadgeCheck,
-    CircleDollarSign,
-    CircleGauge,
-    DoorOpen,
-    HandCoins,
-    ReceiptText,
-    ShieldCheck,
-    SlidersHorizontal,
-    TimerReset,
-    type LucideIcon,
-} from "lucide-react";
-
 /*
  * The brand marks.
  *
@@ -33,33 +20,14 @@ import {
  * profile to locate the gutters, then crops to each mark's own alpha bounds plus
  * padding. The small `pass-emblem` cell on the supplied sheet still truncates
  * the hanging loop, so product seals use the complete `emblem.png` instead.
- *
- * Icons land on a SQUARE canvas with the mark centred, because every use renders
- * them into a square box. The sheet's cells are not square, so the old crops were
- * being scaled to 38×38 and squashed on top of being cut.
  */
-
-
-const INTERFACE_ICONS = {
-    "asset-recipient": HandCoins,
-    "amount-cadence": CircleGauge,
-    "start-expiry": TimerReset,
-    "owner-revoke": ShieldCheck,
-    request: ReceiptText,
-    scope: SlidersHorizontal,
-    enforce: BadgeCheck,
-    settle: CircleDollarSign,
-    proceed: DoorOpen,
-} satisfies Record<string, LucideIcon>;
-
-export type InterfaceIconName = keyof typeof INTERFACE_ICONS;
 
 // Measured from the extracted files, not estimated: emblem 439×512, wordmark
 // 900×154. These exist so width and height are both on the tag — the marks sit
 // above the fold, and an <img> that arrives without dimensions reflows the
 // headline the visitor is already mid-sentence in. Regenerating the assets means
 // re-reading these two numbers off the output.
-export const EMBLEM_ASPECT = 512 / 439;
+const EMBLEM_ASPECT = 512 / 439;
 const WORDMARK_ASPECT = 900 / 154;
 
 /** The pass itself. */
@@ -93,37 +61,6 @@ export function Wordmark({height = 24, className}: {height?: number; className?:
             width={Math.round(height * WORDMARK_ASPECT)}
             className={className}
             decoding="async"
-        />
-    );
-}
-
-
-/**
- * Product UI icons use one vector system rather than the supplied concept
- * sheet. Several tiny sheet cells have artwork cut off inside the source PNG,
- * which CSS padding cannot recover. These marks stay crisp and fully visible at
- * every responsive size while the horse emblem remains the brand signature.
- */
-export function InterfaceIcon({
-    name,
-    size = 28,
-    className,
-}: {
-    name: InterfaceIconName;
-    size?: number;
-    className?: string;
-}) {
-    const Icon = INTERFACE_ICONS[name];
-
-    return (
-        <Icon
-            width={size}
-            height={size}
-            className={className}
-            aria-hidden="true"
-            focusable="false"
-            strokeWidth={1.7}
-            absoluteStrokeWidth
         />
     );
 }

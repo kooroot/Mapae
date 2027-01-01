@@ -1,5 +1,5 @@
 import {useInfiniteQuery, useQueryClient} from "@tanstack/react-query";
-import {BellRing, Smartphone} from "lucide-react";
+import {ArrowRightIcon, PhoneIcon, RingingBellIcon} from "../../brand/icons";
 import {useEffect, useState} from "react";
 import type {Address} from "viem";
 import {useLocale} from "../../lib/locale";
@@ -80,9 +80,11 @@ export function Personal({section, data, coin, subscription, radar}: Props) {
         );
     return (
         <Account
+            illustration={inbox ? "daily" : undefined}
             guestIntro={
                 inbox ? (
                     <div className="brief-inbox-intro">
+                        <h2 className="mkt-panel-title">{ko ? "알림과 실행 기록" : "Alerts and run history"}</h2>
                         <p>
                             {ko
                                 ? "로그인하면 가격 알림, 매일 브리핑, 예약한 도구의 실행 결과를 한곳에서 볼 수 있습니다."
@@ -266,7 +268,7 @@ function Member({section, owner, draft, data, refreshAccount, coin, subscription
                                 ({combined.zone})
                             </p>
                         )}
-                        <a href={viewLink("inbox")}>{ko ? "알림함 열기" : "Open inbox"} →</a>
+                        <a href={viewLink("inbox")}>{ko ? "알림함 열기" : "Open inbox"} <ArrowRightIcon size={16} aria-hidden="true" /></a>
                     </>
                 ) : (
                     <>
@@ -288,7 +290,7 @@ function Member({section, owner, draft, data, refreshAccount, coin, subscription
                             </p>
                         )}
                         <button
-                            className="mkt-action mkt-action-primary"
+                            className="mapae-action mapae-action-primary"
                             type="button"
                             disabled={pending}
                             onClick={() => save({...combined, daily: true, time: watch.time, zone: watch.zone})}
@@ -351,8 +353,8 @@ function Member({section, owner, draft, data, refreshAccount, coin, subscription
             {profile && (
                 <>
                     <a className="brief-inbox-link" href={viewLink("inbox")}>
-                        <BellRing size={16} />
-                        {ko ? "알림함 열기" : "Open inbox"} · {page.unread >= 100 ? "99+" : page.unread} →
+                        <RingingBellIcon size={16} />
+                        {ko ? "알림함 열기" : "Open inbox"} · {page.unread >= 100 ? "99+" : page.unread} <ArrowRightIcon size={16} aria-hidden="true" />
                     </a>
                     <PushSettings
                         profile={profile}
@@ -433,7 +435,7 @@ function PushSettings({profile, pending, enable, disable}: PushProps) {
     return (
         <div className="brief-rule">
             <h3>
-                <Smartphone size={17} />
+                <PhoneIcon size={17} />
                 {ko ? "브라우저 푸시" : "Browser push"}
             </h3>
             <p className="brief-help">
@@ -462,7 +464,7 @@ function PushSettings({profile, pending, enable, disable}: PushProps) {
                     <button
                         type="button"
                         disabled={pending || local === undefined}
-                        className="mkt-action mkt-action-secondary"
+                        className="mapae-action mapae-action-secondary"
                         onClick={enable}
                     >
                         {device ? (ko ? "이 기기로 변경" : "Switch to this device") : ko ? "이 기기 푸시 켜기" : "Enable push here"}

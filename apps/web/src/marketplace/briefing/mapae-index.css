@@ -2,7 +2,7 @@
 .brief-method{grid-column:1/-1;min-width:0;color:var(--brief-text);font-size:13px;line-height:1.65}
 .brief-mapae .brief-method .brief-credits{margin-top:0}
 .brief-mapae .brief-index+.brief-method{margin-top:15px}
-.brief-method summary{width:fit-content;min-height:36px;align-content:center;cursor:pointer;font-weight:560;color:var(--ink-2)}
+.brief-method summary{width:fit-content;min-height:var(--ui-touch);align-content:center;cursor:pointer;font-weight:560;color:var(--ink-2)}
 .brief-method summary:hover{color:var(--red-ink)}
 .brief-method p{max-width:80ch;margin:5px 0 12px;overflow-wrap:anywhere}
 .brief-method p:first-of-type{font-weight:600;color:var(--ink)}
@@ -10,7 +10,7 @@
 @container(max-width:680px){
     .brief .brief-prices .brief-mood.brief-index{grid-template-columns:auto minmax(0,1fr)}
     .brief-index>small{display:none}
-    .brief-mapae .brief-method summary{min-height:42px}
+    .brief-mapae .brief-method summary{min-height:var(--ui-touch)}
 }
 @container(max-width:279px){
     .brief-basis[data-mapae] .brief-market-card{

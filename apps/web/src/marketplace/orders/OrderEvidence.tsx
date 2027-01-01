@@ -1,3 +1,4 @@
+import {DetailsSummary} from "../../components/DetailsSummary";
 import type {OutputTerms} from "@mapae/shared/delivery";
 import {useQuery} from "@tanstack/react-query";
 import {useState} from "react";
@@ -129,7 +130,7 @@ export function SaleCheck({owner, tx}: {owner: Address; tx: string}) {
     const [open, toggle] = useState(false);
     return (
         <details className="mk-sale-check" onToggle={(e) => toggle(e.currentTarget.open)}>
-            <summary>{ko ? "응답·결과 검수" : "Check response and result"}</summary>
+            <DetailsSummary>{ko ? "응답·결과 검수" : "Check response and result"}</DetailsSummary>
             {open && <SaleEvidence owner={owner} tx={tx} />}
         </details>
     );

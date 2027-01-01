@@ -1,7 +1,8 @@
 import {MOCK_USDC} from "@mapae/shared";
 import {useEffect, useState} from "react";
 import {useQuery} from "@tanstack/react-query";
-import {ArrowUpRight, Pause, Play, RefreshCw, Square} from "lucide-react";
+import {ArrowUpRightIcon, PauseIcon, PlayIcon, RefreshIcon, StopIcon} from "../../brand/icons";
+import {DetailsSummary} from "../../components/DetailsSummary";
 import {type Address} from "viem";
 import {explorerTxUrl} from "../../lib/config";
 import {shortAddress} from "../../lib/dial";
@@ -59,7 +60,7 @@ function Entry({task, step, owner}: {task: Task; step: TaskStep; owner: Address}
                 {step.reason && step.state !== "paid" && <small>{why[step.reason]?.[ko ? 0 : 1]} </small>}
                 {step.tx && (
                     <a className="mkt-text-button" href={explorerTxUrl(step.tx)} target="_blank" rel="noopener noreferrer">
-                        {ko ? "거래 보기" : "Transaction"} <ArrowUpRight size={13} />
+                        {ko ? "거래 보기" : "Transaction"} <ArrowUpRightIcon size={13} />
                     </a>
                 )}
             </div>
@@ -132,7 +133,7 @@ function Activity({task, user, control, busy}: {task: Task; user: AccountInfo; c
                     <div className="mk-buttons">
                         {task.state === "active" ? (
                             <button disabled={busy} type="button" className="mkt-text-button" onClick={() => control({action: "pause", id})}>
-                                <Pause size={15} />
+                                <PauseIcon size={15} />
                                 {ko ? "일시정지" : "Pause"}
                             </button>
                         ) : (
@@ -143,20 +144,20 @@ function Activity({task, user, control, busy}: {task: Task; user: AccountInfo; c
                                     className="mkt-text-button"
                                     onClick={() => control({action: "resume", id})}
                                 >
-                                    <Play size={15} />
+                                    <PlayIcon size={15} />
                                     {ko ? "다시 시작" : "Resume"}
                                 </button>
                             )
                         )}
                         <button disabled={busy} type="button" className="mkt-text-button" onClick={() => control({action: "cancel", id})}>
-                            <Square size={14} />
+                            <StopIcon size={14} />
                             {ko ? "작업 취소" : "Cancel task"}
                         </button>
                     </div>
                 )}
             </div>
             <details className="mk-steps">
-                <summary>{ko ? "결제 권한과 실행 결과" : "Permissions and results"}</summary>
+                <DetailsSummary>{ko ? "결제 권한과 실행 결과" : "Permissions and results"}</DetailsSummary>
                 <p>
                     {ko ? "결제 계정" : "Payer"} · <code>{task.payer}</code>
                 </p>
@@ -231,7 +232,7 @@ export function TaskHistory({account, refresh}: {account: AccountInfo; refresh: 
                 <h2 id="mk-history-title">{ko ? "등록한 작업" : "Scheduled tasks"}</h2>
                 <div className="mk-buttons">
                     <button className="mk-refresh" type="button" onClick={() => void query.refetch()} disabled={query.isFetching}>
-                        <RefreshCw size={15} />
+                        <RefreshIcon size={15} />
                         {ko ? "새로고침" : "Refresh"}
                     </button>
                     <button className="mkt-text-button" disabled={busy} type="button" onClick={() => control({action: "stop-all"})}>
@@ -267,7 +268,7 @@ export function TaskHistory({account, refresh}: {account: AccountInfo; refresh: 
                             : "In-flight payments may settle. Cancellation permanently removes unused approvals."}
                     </p>
                     <div className="mk-buttons">
-                        <button type="button" className="mkt-action mkt-action-primary" onClick={() => void send(decision)}>
+                        <button type="button" className="mapae-action mapae-action-primary" onClick={() => void send(decision)}>
                             {ko ? "확인" : "Confirm"}
                         </button>
                         <button type="button" className="mkt-text-button" onClick={() => ask(undefined)}>

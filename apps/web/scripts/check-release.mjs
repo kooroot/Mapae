@@ -6,6 +6,7 @@ import {createServer} from "node:http";
 import {tmpdir} from "node:os";
 import {join, resolve} from "node:path";
 import {stripVTControlCharacters} from "node:util";
+import {checkArcadeLayout} from "./check-arcade-layout.mjs";
 import {checkHandoff} from "./check-handoff.mjs";
 import {checkBriefing} from "./check-briefing.mjs";
 import {checkPasskeys} from "./check-passkeys.mjs";
@@ -101,6 +102,7 @@ try {
         run(process.execPath, ["scripts/check-loading.mjs", origin, site]);
         if (site === "landing") {
             landing = origin;
+            await checkArcadeLayout(origin);
             const health = origin + "/api/arcade/engagement/health";
             assert.equal((await fetch(health)).status, 503);
         }

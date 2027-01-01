@@ -1,4 +1,4 @@
-import {LoaderCircle, LogOut} from "lucide-react";
+import {LogOutIcon, SpinnerIcon} from "../brand/icons";
 import {useAccount, useDisconnect} from "wagmi";
 import {chain} from "../lib/config";
 import {shortAddress} from "../lib/dial";
@@ -23,7 +23,7 @@ export function AccountChip() {
                 {shortAddress(address)}
             </span>
             <button type="button" disabled={isPending} aria-label={`${label} ${shortAddress(address)}`} onClick={() => disconnect()}>
-                {isPending ? <LoaderCircle size={15} className="mapae-spinner" /> : <LogOut size={15} />}
+                {isPending ? <SpinnerIcon size={15} className="mapae-spinner" /> : <LogOutIcon size={15} />}
                 <span>{label}</span>
             </button>
         </div>

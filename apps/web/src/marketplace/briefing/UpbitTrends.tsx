@@ -1,4 +1,4 @@
-import {ChartNoAxesColumn} from "lucide-react";
+import {BarsIcon} from "../../brand/icons";
 import {useLocale} from "../../lib/locale";
 import {krwPrice, TradeTime} from "./presentation";
 import {Source} from "./source-link";
@@ -11,7 +11,7 @@ export function TurnoverLeader({leader}: {leader: Trends["turnover"][number]}) {
     return (
         <div className="brief-mood brief-leader">
             <div className="brief-label">
-                <ChartNoAxesColumn size={21} aria-hidden="true" />
+                <BarsIcon size={21} aria-hidden="true" />
                 <strong>{ko ? "24시간 거래대금 1위" : "24h turnover leader"}</strong>
             </div>
             <div className="brief-score">

@@ -1,3 +1,4 @@
+import {ArrowRightIcon} from "../../brand/icons";
 import {useLocale} from "../../lib/locale";
 import {radarWatch, type AlertRequest} from "./radar";
 import {isMapaePeriod, rulePeriod, viewLink, type Watch} from "./watch";
@@ -16,7 +17,7 @@ export function RadarReview({request, draft, existing, pending, saved, save}: Pr
     const next = radarWatch(existing ?? draft, request);
     const settings = (
         <a className="radar-settings" href={viewLink("watch")}>
-            {ko ? "관심 코인 설정 열기" : "Open watchlist settings"} →
+            {ko ? "관심 코인 설정 열기" : "Open watchlist settings"} <ArrowRightIcon size={16} aria-hidden="true" />
         </a>
     );
     if (saved && existing)
@@ -72,7 +73,7 @@ export function RadarReview({request, draft, existing, pending, saved, save}: Pr
                     {added && (ko ? ` · ${coin} 추가` : ` · adds ${coin}`)}
                 </p>
             )}
-            <button className="mk-primary" type="button" disabled={pending} onClick={() => save(next)}>
+            <button className="mapae-action mapae-action-primary" type="button" disabled={pending} onClick={() => save(next)}>
                 {changed
                     ? ko
                         ? `${next.coins.length}종 알림 조건 변경`

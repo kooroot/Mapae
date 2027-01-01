@@ -33,7 +33,6 @@ export function guardianAppearance(seed: Hex): Guardian {
     return {version: 1, seed: seed.slice(2, 18), zodiac: t.zodiac, backdrop: t.backdrop, charm: t.charm, wardrobe: {hat: t.hat, outfit: t.outfit, shoes: t.shoes}};
 }
 export const guardianAsset = (zodiac: Zodiac, size: 256 | 768 = 768) => `/arcade/guardians/${zodiac}-${size}.webp`;
-export const charmAsset = (charm: Exclude<Charm, "none">) => `/arcade/guardians/charm-${charm}.webp`;
 
 export function validGuardian(v: unknown): v is Guardian {
     if (!v || typeof v !== "object" || Array.isArray(v)) return false;
@@ -44,10 +43,6 @@ export function validGuardian(v: unknown): v is Guardian {
 }
 export function projectGuardian(g: Guardian | undefined): Guardian | undefined {
     return g && {version: 1, seed: g.seed, zodiac: g.zodiac, backdrop: g.backdrop, charm: g.charm, ...(g.wardrobe ? {wardrobe: projectWardrobe(g.wardrobe)} : {})};
-}
-/** Public art seed only. Never used to derive a wallet, session key or spending authority. */
-export function guardianSeed(): string {
-    return Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2, "0")).join("");
 }
 function hash(value: string): number {
     let h = 2166136261;

@@ -1,5 +1,14 @@
 import {useEffect, useId, useRef, useState} from 'react';
-import {ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleAlert, Crosshair, LoaderCircle, RefreshCw} from 'lucide-react';
+import {
+    AttentionIcon,
+    ChevronDownIcon,
+    ChevronLeftIcon,
+    ChevronRightIcon,
+    ChevronUpIcon,
+    LocateIcon,
+    RefreshIcon,
+    SpinnerIcon,
+} from '../../brand/icons';
 import {BOARD_ROWS, RANKING_PAGE_ROWS, type RankingBoard} from '@mapae/arcade/ranking';
 import type {Locale} from '../../lib/i18n';
 import {BoardRow, type MarksOf} from './BoardRow';
@@ -42,12 +51,12 @@ export function FullBoard({board, mine, mineBelow, locale, marksOf}: {board: Ran
     };
     return <div className="rank-full">
         <div className="rank-full-actions">
-            <button type="button" className="arc-button arc-button-paper" aria-expanded={open} aria-controls={id} onClick={() => setAt(open ? null : {offset: BOARD_ROWS})}>
-                {open ? <ChevronUp size={18} aria-hidden="true" /> : <ChevronDown size={18} aria-hidden="true" />}
+            <button type="button" className="mapae-action mapae-action-secondary" aria-expanded={open} aria-controls={id} onClick={() => setAt(open ? null : {offset: BOARD_ROWS})}>
+                {open ? <ChevronUpIcon size={18} aria-hidden="true" /> : <ChevronDownIcon size={18} aria-hidden="true" />}
                 {open ? (ko ? '전체 순위 접기' : 'Hide the full board') : ko ? `전체 순위 보기 (참가 ${board.entrants})` : `See the full board (${board.entrants} entrants)`}
             </button>
-            {jump && <button type="button" className="arc-button arc-button-paper is-jump" aria-controls={id} onClick={() => go({around: mine}, 'row')}>
-                <Crosshair size={18} aria-hidden="true" />{ko ? '내 전령 위치로' : 'Go to my guardian'}
+            {jump && <button type="button" className="mapae-action mapae-action-secondary is-jump" aria-controls={id} onClick={() => go({around: mine}, 'row')}>
+                <LocateIcon size={18} aria-hidden="true" />{ko ? '내 전령 위치로' : 'Go to my guardian'}
             </button>}
         </div>
         {open && <section id={id} className="rank-full-page" aria-labelledby={`${id}-title`} aria-busy={page.loading}>
@@ -63,14 +72,14 @@ export function FullBoard({board, mine, mineBelow, locale, marksOf}: {board: Ran
                         ref={row.tokenId === focus ? found : undefined} locale={locale} marksOf={marksOf} />)}
                 </ol>
                 : <p className="rank-full-note" role="status">{ko ? '이 쪽에는 이제 순위가 없어요. 순위표가 새로 시작됐을 수 있어요.' : 'Nothing on this page now; the board may have restarted.'}</p>
-            : page.error ? <div className="rank-error" role="alert"><CircleAlert size={18} aria-hidden="true" /><p>{ko ? '이 쪽을 불러오지 못했어요.' : 'This page could not load.'}</p>
-                <button type="button" className="arc-button arc-button-paper" disabled={page.loading} onClick={page.retry}><RefreshCw size={16} aria-hidden="true" />{ko ? '다시 불러오기' : 'Retry'}</button></div>
-            : <p role="status" className="rank-full-note"><LoaderCircle size={16} className="arc-loading-icon" aria-hidden="true" /> {ko ? '순위를 불러오고 있어요…' : 'Loading places…'}</p>}
+            : page.error ? <div className="rank-error" role="alert"><AttentionIcon size={18} aria-hidden="true" /><p>{ko ? '이 쪽을 불러오지 못했어요.' : 'This page could not load.'}</p>
+                <button type="button" className="mapae-action mapae-action-secondary" disabled={page.loading} onClick={page.retry}><RefreshIcon size={16} aria-hidden="true" />{ko ? '다시 불러오기' : 'Retry'}</button></div>
+            : <p role="status" className="rank-full-note"><SpinnerIcon size={16} className="arc-loading-icon" aria-hidden="true" /> {ko ? '순위를 불러오고 있어요…' : 'Loading places…'}</p>}
             {value && (value.offset > BOARD_ROWS || value.offset + RANKING_PAGE_ROWS < entrants) && <nav className="rank-full-pager" aria-label={ko ? '전체 순위 쪽' : 'Full board pages'}>
-                {value.offset > BOARD_ROWS && <button type="button" className="arc-button arc-button-paper" onClick={() => go({offset: value.offset - RANKING_PAGE_ROWS}, 'heading')}>
-                    <ChevronLeft size={18} aria-hidden="true" /><span className="sr-only">{ko ? '이전 쪽 ' : 'Previous page, '}</span>{range(value.offset - RANKING_PAGE_ROWS)}</button>}
-                {value.offset + RANKING_PAGE_ROWS < entrants && <button type="button" className="arc-button arc-button-paper is-next" onClick={() => go({offset: value.offset + RANKING_PAGE_ROWS}, 'heading')}>
-                    <span className="sr-only">{ko ? '다음 쪽 ' : 'Next page, '}</span>{range(value.offset + RANKING_PAGE_ROWS)}<ChevronRight size={18} aria-hidden="true" /></button>}
+                {value.offset > BOARD_ROWS && <button type="button" className="mapae-action mapae-action-secondary" onClick={() => go({offset: value.offset - RANKING_PAGE_ROWS}, 'heading')}>
+                    <ChevronLeftIcon size={18} aria-hidden="true" /><span className="sr-only">{ko ? '이전 쪽 ' : 'Previous page, '}</span>{range(value.offset - RANKING_PAGE_ROWS)}</button>}
+                {value.offset + RANKING_PAGE_ROWS < entrants && <button type="button" className="mapae-action mapae-action-secondary is-next" onClick={() => go({offset: value.offset + RANKING_PAGE_ROWS}, 'heading')}>
+                    <span className="sr-only">{ko ? '다음 쪽 ' : 'Next page, '}</span>{range(value.offset + RANKING_PAGE_ROWS)}<ChevronRightIcon size={18} aria-hidden="true" /></button>}
             </nav>}
         </section>}
     </div>;

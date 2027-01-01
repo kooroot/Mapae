@@ -15,18 +15,16 @@
 .today-time input {font:550 16px var(--sans);font-variant-numeric:tabular-nums;min-width:105px;max-width:60%;padding:8px 7px;background:var(--brief-panel);color:var(--ink);border-radius:8px;border:1px solid var(--hair-strong)}
 .today-coins summary {justify-content:start;cursor:pointer}
 .today-coins summary span {margin-left:auto;text-align:right;max-width:66%}
-.today-coins summary::after {content:"";display:inline-block;width:6px;height:6px;border:solid currentColor;border-width:0 1.6px 1.6px 0;transform:rotate(45deg);margin:0 3px 4px}
-.today-coins[open] summary::after {transform:rotate(225deg);margin-top:6px}
 .today-coins>div {display:grid;grid-template-columns:repeat(auto-fit,minmax(58px,1fr));gap:5px}
-.today-coins button {background:transparent;color:var(--ink);font:550 13px var(--sans);padding:0 4px;border:1px solid var(--brief-line);min-height:38px;border-radius:6px;cursor:pointer}
+.today-coins button {background:transparent;color:var(--ink);font:550 13px var(--sans);padding:0 4px;border:1px solid var(--brief-line);min-height:var(--ui-touch);border-radius:6px;cursor:pointer}
 .today-coins button[aria-pressed=true] {background:var(--ink);color:var(--brief-panel)}
 .today-coins button:disabled:not([aria-pressed=true]) {opacity:.6;cursor:default}
-.today-delivery .mkt-action {justify-content:center;min-height:44px;width:100%;white-space:normal}
+.today-delivery .mapae-action {justify-content:center;min-height:44px;width:100%;white-space:normal}
 .today-delivery .mk-account {display:grid;gap:14px;margin:0;padding:0 0 14px}
 .today-delivery .mk-buttons {display:grid;gap:6px}
 .today-delivery p.today-disclosure {font-size:13px}
 .today-delivery .brief-zone {display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:14px;font-weight:590;margin:0 0 14px}
-.today-delivery .brief-zone select {background:transparent;color:var(--ink);max-width:68%;min-width:0;font:500 14px var(--sans);border:1px solid var(--hair-strong);border-radius:8px;min-height:41px;padding:0 8px}
+.today-delivery .brief-zone select {background-color:transparent;color:var(--ink);max-width:68%;min-width:0;font:500 14px var(--sans);border:1px solid var(--hair-strong);border-radius:var(--ui-radius);min-height:var(--ui-touch);padding:0 8px}
 .today-delivery h2 {scroll-margin-top:100px}
 .brief-top .today-jump {display:none}
 @container(max-width:800px) {

@@ -1,0 +1,94 @@
+/* A single button language for links, native buttons and Base UI triggers.
+   Colour follows the surface containing the control, including portalled dialogs. */
+:root,
+.nft-panel, .nft-growth, .nft-token, .nft-draw, .arc-result-paper, .arc-cabinet,
+.arc-player-pass, .arc-game-overlay, .arc-arena, .arc-race, .shop-game, .rank-full {
+    --action-fill: var(--ink);
+    --action-label: var(--paper-0);
+    --action-hover: #37332d;
+    --action-line: var(--hair-strong);
+    --action-wash: #201a100b;
+    --action-idle: #eae6dd;
+    --action-muted: #665f54;
+    --ui-focus: var(--red-ink);
+}
+
+.mapae-inverse, .mapae-confirm, .arc-ui-theme {
+    --action-fill: var(--paper-0);
+    --action-label: var(--ink);
+    --action-hover: var(--paper-2);
+    --action-line: #faf7f052;
+    --action-wash: #faf7f011;
+    --action-idle: #322e29;
+    --action-muted: #c7beb2;
+    --ui-focus: #e9c99f;
+}
+
+.mapae-action {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
+    min-height: 48px;
+    padding: 11px 19px;
+    gap: 9px;
+    border: 1px solid transparent;
+    border-radius: var(--ui-radius);
+    font: 600 var(--ui-copy)/1.45 var(--sans);
+    letter-spacing: -.012em;
+    text-decoration: none;
+    text-align: center;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+    touch-action: manipulation;
+    transition: background-color .15s var(--ease), border-color .15s var(--ease), color .15s var(--ease);
+}
+
+.mapae-icon {
+    display: inline-block;
+    vertical-align: -.16em;
+    flex: none;
+}
+
+.mapae-summary {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-height: var(--ui-touch);
+    list-style: none;
+    cursor: pointer;
+}
+.mapae-summary::-webkit-details-marker {display: none}
+details[open] > .mapae-summary > svg:last-child {transform: rotate(180deg)}
+
+.mapae-action.mapae-action-primary {color: var(--action-label); background: var(--action-fill)}
+.mapae-action.mapae-action-secondary {color: var(--action-fill); border-color: var(--action-line); background: transparent}
+.mapae-action-small {min-height: var(--ui-touch); font-size: var(--ui-label); padding: 9px 14px; gap: 7px}
+.mapae-action-primary:not(:disabled, [aria-disabled="true"]):is(:active, :hover) {background: var(--action-hover)}
+.mapae-action-secondary:not(:disabled, [aria-disabled="true"]):is(:active, :hover) {background: var(--action-wash); border-color: currentColor}
+.mapae-action:is(:disabled, [aria-disabled="true"]) {
+    color: var(--action-muted);
+    background: var(--action-idle);
+    border-color: transparent;
+    cursor: not-allowed;
+    opacity: 1;
+}
+
+:is(.mapae-action, .mapae-icon-button):focus-visible {outline: 2px solid var(--ui-focus); outline-offset: 3px}
+
+@media (max-width: 480px) {
+    .mapae-action:not(.mapae-action-small) {padding-inline: 15px}
+}
+@media (prefers-reduced-motion: reduce) {
+    .mapae-action {transition: none}
+}
+
+/* Announce a confirmed outcome once. Pending steps stay still. */
+@media (prefers-reduced-motion: no-preference) {
+    .mapae-success {animation: mapae-reveal .22s ease-out}
+    @keyframes mapae-reveal {
+        from {opacity: .3; transform: translateY(4px)}
+        to {opacity: 1; transform: translateY(0)}
+    }
+}

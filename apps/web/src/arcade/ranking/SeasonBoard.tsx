@@ -1,4 +1,5 @@
-import {CircleAlert, Coffee, LoaderCircle, RefreshCw} from 'lucide-react';
+import {AttentionIcon, CoffeeIcon, RefreshIcon, SpinnerIcon} from '../../brand/icons';
+import {DetailsSummary} from '../../components/DetailsSummary';
 import {guardianName} from '@mapae/arcade/guardians';
 import {RAFFLE_WINNERS, seasonMarks} from '@mapae/arcade/hall';
 import {BOARD_ROWS, type RankingStandings} from '@mapae/arcade/ranking';
@@ -35,24 +36,24 @@ export function SeasonBoard({desk, walletWaiting}: {desk: GuardianDesk; walletWa
                 {remote.value && <BoardChips entrants={remote.value.entrants} closesAt={remote.value.closesAt} period="season" locale={locale} />}
             </div>
             {closed && !sealed && (hall.error && !hall.value
-                ? <div className="rank-error rank-tally-note" role="alert"><CircleAlert size={18} aria-hidden="true" /><p>{ko ? '명예의 전당을 불러오지 못했어요. 잠시 뒤 저절로 다시 읽어 와요.' : 'The hall of fame could not load. It will try again shortly.'}</p></div>
+                ? <div className="rank-error rank-tally-note" role="alert"><AttentionIcon size={18} aria-hidden="true" /><p>{ko ? '명예의 전당을 불러오지 못했어요. 잠시 뒤 저절로 다시 읽어 와요.' : 'The hall of fame could not load. It will try again shortly.'}</p></div>
                 : <p className="rank-team-note rank-tally-note">{tallyNotice(locale)}</p>)}
             {!status.value ? status.error
-                ? <div className="rank-error" role="alert"><CircleAlert size={18} aria-hidden="true" /><p>{ko ? '시즌 정보를 불러오지 못했어요. 잠시 뒤 저절로 다시 읽어 와요.' : 'The season could not load. It will try again shortly.'}</p></div>
+                ? <div className="rank-error" role="alert"><AttentionIcon size={18} aria-hidden="true" /><p>{ko ? '시즌 정보를 불러오지 못했어요. 잠시 뒤 저절로 다시 읽어 와요.' : 'The season could not load. It will try again shortly.'}</p></div>
                 : <Loading ko={ko} />
                 : !active ? <SeasonIntro status={status.value} locale={locale} />
                 : remote.value ? <><Board board={remote.value} mine={new Set(mine)} locale={locale} marksOf={marksOf} />
                     <FullBoard key={period} board={remote.value} mine={mine} mineBelow={placesBelow(desk.ranking.standings)} locale={locale} marksOf={marksOf} />
-                    <details className="rank-season-more"><summary>{ko ? '시즌 규칙과 상품' : 'Season rules and prizes'}</summary><SeasonIntro status={status.value} locale={locale} /></details></>
-                : remote.error ? <div className="rank-error" role="alert"><CircleAlert size={18} aria-hidden="true" /><p>{ko ? '순위표를 불러오지 못했어요. 잠시 뒤 저절로 다시 읽어 와요.' : 'The board could not load. It will try again shortly.'}</p>
-                    <button type="button" className="arc-button arc-button-paper" disabled={remote.loading} onClick={remote.retry}><RefreshCw size={16} aria-hidden="true" />{ko ? '지금 다시 불러오기' : 'Retry now'}</button></div>
+                    <details className="rank-season-more"><DetailsSummary>{ko ? '시즌 규칙과 상품' : 'Season rules and prizes'}</DetailsSummary><SeasonIntro status={status.value} locale={locale} /></details></>
+                : remote.error ? <div className="rank-error" role="alert"><AttentionIcon size={18} aria-hidden="true" /><p>{ko ? '순위표를 불러오지 못했어요. 잠시 뒤 저절로 다시 읽어 와요.' : 'The board could not load. It will try again shortly.'}</p>
+                    <button type="button" className="mapae-action mapae-action-secondary" disabled={remote.loading} onClick={remote.retry}><RefreshIcon size={16} aria-hidden="true" />{ko ? '지금 다시 불러오기' : 'Retry now'}</button></div>
                 : <Loading ko={ko} />}
         </section>
         {sealed && hall.value?.sealed && <HallOfFame desk={desk} hall={hall.value} />}
-        {active && <DeskGate desk={desk} walletWaiting={walletWaiting} need="guardian"><MySeason desk={desk} period={period} closed={closed} sealed={sealed} /></DeskGate>}
+        {active && <DeskGate section="ranking" desk={desk} walletWaiting={walletWaiting} need="guardian"><MySeason desk={desk} period={period} closed={closed} sealed={sealed} /></DeskGate>}
     </>;
 }
-const Loading = ({ko}: {ko: boolean}) => <p role="status" className="rank-empty"><LoaderCircle size={16} className="arc-loading-icon" aria-hidden="true" /> {ko ? '순위표를 불러오고 있어요…' : 'Loading the board…'}</p>;
+const Loading = ({ko}: {ko: boolean}) => <p role="status" className="rank-empty"><SpinnerIcon size={16} className="arc-loading-icon" aria-hidden="true" /> {ko ? '순위표를 불러오고 있어요…' : 'Loading the board…'}</p>;
 /** Whether one of the owner's guardians places below the top rows of the season board; null before the standings load. */
 const placesBelow = (standings: RankingStandings | null) => standings && standings.guardians.some(g => (g.season?.rank ?? 0) > BOARD_ROWS);
 
@@ -74,7 +75,7 @@ export function SeasonIntro({status, locale}: {status: SeasonStatus; locale: Loc
         `Every entrant keeps a permanent Season ${status.id} mark and the top places enter the hall of fame — both open after the season.`,
         'Testnet only — no real money moves. How prizes reach you is announced after the season.',
     ];
-    return <ul className="rank-season-intro">{items.map((item, i) => <li key={item}>{i === 3 ? <Coffee size={16} aria-hidden="true" /> : <span className="rank-season-dot" aria-hidden="true" />}<span>{item}</span></li>)}</ul>;
+    return <ul className="rank-season-intro">{items.map((item, i) => <li key={item}>{i === 3 ? <CoffeeIcon size={16} aria-hidden="true" /> : <span className="rank-season-dot" aria-hidden="true" />}<span>{item}</span></li>)}</ul>;
 }
 
 /** One line per guardian: season points and place with its movement, today's take (while the season runs), days, run and bonus; once closed, its final place. */
@@ -84,8 +85,8 @@ function MySeason({desk, period, closed, sealed}: {desk: GuardianDesk; period: `
         <span className="arc-overline">{ko ? '내 전령의 시즌' : 'My guardians this season'}</span>
         <h2 id="rank-season-mine-title">{ko ? '시즌 점수' : 'Season points'}</h2>
         {!standings ? ranking.error
-            ? <div className="rank-error" role="alert"><CircleAlert size={18} aria-hidden="true" /><p>{ko ? '내 전령의 순위를 불러오지 못했어요. 잠시 뒤 저절로 다시 읽어 와요.' : 'Your guardians’ standings could not load. They will try again shortly.'}</p></div>
-            : <p role="status"><LoaderCircle size={16} className="arc-loading-icon" aria-hidden="true" /> {ko ? '순위를 확인하고 있어요…' : 'Checking standings…'}</p>
+            ? <div className="rank-error" role="alert"><AttentionIcon size={18} aria-hidden="true" /><p>{ko ? '내 전령의 순위를 불러오지 못했어요. 잠시 뒤 저절로 다시 읽어 와요.' : 'Your guardians’ standings could not load. They will try again shortly.'}</p></div>
+            : <p role="status"><SpinnerIcon size={16} className="arc-loading-icon" aria-hidden="true" /> {ko ? '순위를 확인하고 있어요…' : 'Checking standings…'}</p>
             : <ul className="rank-guardians">
                 {revealed.map((token, index) => {
                     const season = standings.guardians.find(g => g.tokenId === token.tokenId)?.season, member = crew[index], marks = desk.marksOf(token.tokenId);

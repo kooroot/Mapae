@@ -1,6 +1,6 @@
 import {useEffect, useRef, useState, type RefObject} from 'react';
 import {Link} from '@tanstack/react-router';
-import {ArrowRight, Check} from 'lucide-react';
+import {ArrowRightIcon, CheckIcon} from '../../brand/icons';
 import {GAME_NAMES, type AgentGoal, type GameId} from '@mapae/arcade';
 import {BrandSelect} from '../../components/BrandSelect';
 import {GiwaAllowance} from '../GiwaAllowance';
@@ -23,10 +23,10 @@ export function OutingsSection({desk, walletWaiting}: {desk: GuardianDesk; walle
     const read = (tokenId: string) => {if (tokenId !== nft.selected && nft.roster?.guardians.some(t => t.tokenId === tokenId)) void nft.select(tokenId);};
     return <div className="nft-arcade">
         <SectionHeading section="outings" desk={desk}><GuardianSwitcher desk={desk} /></SectionHeading>
-        <DeskGate desk={desk} walletWaiting={walletWaiting} need="session">
-            <DeskGate desk={desk} walletWaiting={walletWaiting} need="guardian"><Plan desk={desk} /></DeskGate>
+        <DeskGate section="outings" desk={desk} walletWaiting={walletWaiting} need="session">
+            <DeskGate section="outings" desk={desk} walletWaiting={walletWaiting} need="guardian"><Plan desk={desk} /></DeskGate>
             <OutingBoard giwa={giwa} characters={crew} ko={ko} onRead={read} />
-            {giwa.submission && !member && <section className="nft-panel"><p>{ko ? '전송했던 외출 요청이 남아 있어요. 새 서명 없이 같은 요청을 확인하세요.' : 'An outing submission is pending. Recover the same request without signing again.'}</p><button type="button" className="arc-button" disabled={giwa.busy} onClick={() => void giwa.recoverSubmission()}>{ko ? '외출 요청 복구' : 'Recover outing submission'}</button></section>}
+            {giwa.submission && !member && <section className="nft-panel"><p>{ko ? '전송했던 외출 요청이 남아 있어요. 새 서명 없이 같은 요청을 확인하세요.' : 'An outing submission is pending. Recover the same request without signing again.'}</p><button type="button" className="mapae-action mapae-action-primary" disabled={giwa.busy} onClick={() => void giwa.recoverSubmission()}>{ko ? '외출 요청 복구' : 'Recover outing submission'}</button></section>}
         </DeskGate>
     </div>;
 }
@@ -78,9 +78,9 @@ function RankedToday({desk, locked, allowance}: {desk: GuardianDesk; locked: boo
         <p>{ko ? `놀이마다 하루 처음 ${RANKED_ATTEMPTS}판이 순위에 올라가요.` : `The first ${RANKED_ATTEMPTS} rounds of each game a day go on the boards.`}{standings && ` ${countdown({now, closesAt: standings.closesAt.day, period: 'day', locale, offsetMinutes: offset})}`}</p>
         {standing ? <ul className="rank-games">{RANKED_GAMES.map(game => <li key={game}>
             <RankLine locale={locale} game={game} guardian={standing} leader={standings!.leaders[game]} aptitude={traits ? {value: traits.aptitudes[game], best: traits.aptitudes[game] === best} : undefined} weekly />
-            {(left(game) ?? 0) > 0 && <button type="button" className="arc-text-button" disabled={locked} aria-pressed={op.game === game} onClick={() => aim(game)}>{op.game === game && <Check size={16} aria-hidden="true" />}{ko ? '이 놀이로 준비' : 'Plan this game'}</button>}
+            {(left(game) ?? 0) > 0 && <button type="button" className="arc-text-button" disabled={locked} aria-pressed={op.game === game} onClick={() => aim(game)}>{op.game === game && <CheckIcon size={16} aria-hidden="true" />}{ko ? '이 놀이로 준비' : 'Plan this game'}</button>}
         </li>)}</ul> : <p className="nft-small" role="status">{ranking.error ? (ko ? '순위를 불러오지 못했어요. 외출은 그대로 보낼 수 있어요.' : 'Standings could not load. Outings still work as usual.') : (ko ? '순위를 확인하고 있어요…' : 'Checking standings…')}</p>}
         {hint && <p className="nft-small">{hint}</p>}
-        <Link className="arc-inline-link" {...arcadeSectionLink('ranking', locale)}>{ko ? '랭킹 보기' : 'See the rankings'}<ArrowRight size={17} aria-hidden="true" /></Link>
+        <Link className="arc-inline-link" {...arcadeSectionLink('ranking', locale)}>{ko ? '랭킹 보기' : 'See the rankings'}<ArrowRightIcon size={17} aria-hidden="true" /></Link>
     </section>;
 }

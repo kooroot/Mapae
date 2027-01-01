@@ -1,9 +1,14 @@
+import {ARROW_RIGHT_PATH, CHEVRON_DOWN_PATH, SEARCH_PATH} from "../web/src/brand/navigation-paths";
 import type {DocPage} from "./pages";
 import {escapeHtml} from "./render";
 
 const SITE_URL = "https://docs.mapae.io";
 const LANDING_URL = "https://mapae.io";
 const GITHUB_URL = "https://github.com/kooroot/Mapae";
+
+function glyph(path: string, size: number): string {
+    return `<svg viewBox="0 0 20 20" width="${size}" height="${size}" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>`;
+}
 
 /** `/tech/01-architecture` → `../../` — how many levels a page sits below the root. */
 function relativeRoot(url: string): string {
@@ -78,7 +83,7 @@ export function renderPage(params: {
     const counterpartSource = page.source === "README.md" ? "README.ko.md" : page.source === "README.ko.md" ? "README.md" : page.source.startsWith("tech/en/") ? page.source.replace("tech/en/", "tech/") : page.source.startsWith("tech/") ? page.source.replace("tech/", "tech/en/") : undefined;
     const counterpart = all.find(item => item.source === counterpartSource);
     const localeLink = counterpart ? `<a href="/${counterpart.url}" lang="${counterpart.locale}" hreflang="${counterpart.locale}">${ko ? "English" : "한국어"}</a>` : "";
-    const pageLink = (item: DocPage | undefined, label: string) => item ? `<a href="/${item.url}"><small>${label}</small><strong>${escapeHtml(item.title)}</strong></a>` : "<span></span>";
+    const pageLink = (item: DocPage | undefined, label: string) => item ? `<a href="/${item.url}"><small>${label}${glyph(ARROW_RIGHT_PATH, 17)}</small><strong>${escapeHtml(item.title)}</strong></a>` : "<span></span>";
     const root = relativeRoot(page.url);
     const canonical = `${SITE_URL}/${page.url}`;
     const title = page.url === "" ? "Mapae — 기술 문서" : `${page.title} · Mapae`;
@@ -116,21 +121,23 @@ export function renderPage(params: {
   </nav>
 </header>
 <div class="frame">
-  <details class="docs-nav"><summary>${ko ? "목차 · 문서 검색" : "Contents · Search"}<span aria-hidden="true">＋</span></summary>
+  <details class="docs-nav"><summary>${ko ? "목차 · 문서 검색" : "Contents · Search"}${glyph(CHEVRON_DOWN_PATH, 19)}</summary>
   <nav class="side" aria-label="${ko ? "문서 목차" : "Contents"}">
     <label class="docs-search-label" for="docs-search">${ko ? "문서 검색" : "Search documentation"}</label>
-    <input id="docs-search" type="search" placeholder="${ko ? "오류, 결제, 설정…" : "Errors, payments, settings…"}" autocomplete="off" aria-controls="docs-search-results">
+    <div class="docs-query">${glyph(SEARCH_PATH, 18)}
+      <input id="docs-search" type="search" placeholder="${ko ? "오류, 결제, 설정…" : "Errors, payments, settings…"}" autocomplete="off" aria-controls="docs-search-results">
+    </div>
     <p id="docs-search-status" role="status"></p><ul id="docs-search-results"></ul>
     <div id="docs-contents">${sidebar(all, page)}</div>
   </nav></details>
   <main id="content" class="doc">
 <div class="doc-location">${escapeHtml(page.section ?? (ko ? "시작하기" : "Getting started"))} · ${escapeHtml(page.title)}</div>
 ${body}
-<nav class="doc-pagination" aria-label="${ko ? "앞뒤 문서" : "Previous and next pages"}">${pageLink(previous, ko ? "← 이전" : "← Previous")}${pageLink(next, ko ? "다음 →" : "Next →")}</nav>
+<nav class="doc-pagination" aria-label="${ko ? "앞뒤 문서" : "Previous and next pages"}">${pageLink(previous, ko ? "이전" : "Previous")}${pageLink(next, ko ? "다음" : "Next")}</nav>
   </main>
 </div>
 <footer class="foot">
-  <p>GIWA Sepolia · eip155:91342 · 테스트넷 자산으로만 동작합니다.</p>
+  <p>GIWA Sepolia · eip155:91342 · ${ko ? "테스트넷 자산으로만 동작합니다." : "Testnet assets only."}</p>
 </footer>
 <script type="module" src="${root}assets/navigation.js"></script>
 ${diagramScript}

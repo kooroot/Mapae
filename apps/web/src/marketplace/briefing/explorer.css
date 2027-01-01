@@ -16,9 +16,9 @@
 .explorer-node p {margin-block:9px}
 .explorer-actions {justify-content:flex-start;gap:4px 26px}
 .explorer-actions button {background:none;border:0;padding:0;font:inherit;cursor:pointer}
-.explorer-node>a,.explorer-actions button {display:inline-flex;align-items:center;color:var(--red-ink);gap:7px;min-height:40px;font-weight:560;font-size:14px}
+.explorer-node>a,.explorer-actions button {display:inline-flex;align-items:center;color:var(--red-ink);gap:7px;min-height:var(--ui-touch);font-weight:560;font-size:14px}
 .explorer-live {border-block:1px solid var(--hair);margin:24px 0}
-.explorer-live summary {cursor:pointer;list-style:revert;padding:17px 0;font-weight:570;font-size:15px}
+.explorer-live summary {cursor:pointer;padding:17px 0;font-weight:570;font-size:15px}
 .explorer-flows {grid-template-columns:repeat(2,minmax(0,1fr))}
 .explorer-flows>* {min-width:0}
 @container (max-width:870px){

@@ -102,7 +102,7 @@ export function RadarAlert({data, coin, period: initial, minimum, delayed, close
                                 </>
                             )}
                         </p>
-                        <button className="mk-primary" type="submit" disabled={!valid}>
+                        <button className="mapae-action mapae-action-primary" type="submit" disabled={!valid}>
                             {ko ? "알림 조건 확인" : "Review alert"}
                         </button>
                     </form>

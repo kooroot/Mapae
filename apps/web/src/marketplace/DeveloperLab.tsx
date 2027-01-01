@@ -2,7 +2,7 @@ import {hints} from "./diagnostic-hints";
 import {MOCK_USDC} from "@mapae/shared";
 import {parseMarketplaceManifest, MARKETPLACE_MANIFEST_PATH, type ManifestParseResult} from "@mapae/shared/marketplace";
 import {useQuery} from "@tanstack/react-query";
-import {ArrowUpRight, CheckCircle2, Download, Play, XCircle} from "lucide-react";
+import {ArrowRightIcon, ArrowUpRightIcon, DownloadIcon, FailureIcon, PlayIcon, SuccessIcon} from "../brand/icons";
 import {useState, type ReactNode} from "react";
 import {docsUrl, marketplaceUrl} from "../lib/config";
 import {localizeUrl} from "../lib/i18n";
@@ -45,17 +45,17 @@ function Diagnostic({listing, values}: {listing: Listing; values: Values}) {
     const index = result ? stages.indexOf(result.stage) : -1;
     return (
         <>
-            <button className="mkt-action mkt-action-primary" type="button" disabled={!valid || busy} onClick={() => void run()}>
-                <Play size={16} />
+            <button className="mapae-action mapae-action-primary" type="button" disabled={!valid || busy} onClick={() => void run()}>
+                <PlayIcon size={16} />
                 {busy ? (ko ? "검사 중…" : "Testing…") : ko ? "결제 없이 API 검사" : "Test without paying"}
             </button>
             <div className="mk-lab-results" role="status" aria-busy={busy}>
                 {labels.map((label, i) => (
                     <div key={label}>
                         {i < index || (i === index && result?.ok) ? (
-                            <CheckCircle2 size={17} />
+                            <SuccessIcon size={17} />
                         ) : i === index ? (
-                            <XCircle size={17} className="mk-lab-error" />
+                            <FailureIcon size={17} className="mk-lab-error" />
                         ) : (
                             <span>{i + 1}</span>
                         )}
@@ -130,8 +130,8 @@ function Examples({listing, values}: {listing?: Listing; values: Values}) {
                 <code>{code}</code>
             </pre>
             <div className="mk-buttons">
-                <a className="mkt-action mkt-action-secondary mkt-action-small" href={`/sdk/${file}`} download={file}>
-                    <Download size={15} />
+                <a className="mapae-action mapae-action-secondary mapae-action-small" href={`/sdk/${file}`} download={file}>
+                    <DownloadIcon size={15} />
                     {file}
                 </a>
                 <CopyButton key={code} value={code} locale={locale} label={ko ? "예제 복사" : "Copy example"} />
@@ -143,7 +143,7 @@ function Examples({listing, values}: {listing?: Listing; values: Values}) {
                     target="_blank"
                     rel="noreferrer"
                 >
-                    {ko ? "구매자 결제 링크 미리보기" : "Preview checkout link"} <ArrowUpRight size={15} />
+                    {ko ? "구매자 결제 링크 미리보기" : "Preview checkout link"} <ArrowUpRightIcon size={15} />
                 </a>
             )}
             <p>
@@ -152,7 +152,7 @@ function Examples({listing, values}: {listing?: Listing; values: Values}) {
                     : "Public reads and diagnostics need no wallet. Buyers review current terms and approve payment in the marketplace."}
             </p>
             <a className="mk-doc-link" href={docsUrl + "/operations/seller-guide"} target="_blank" rel="noreferrer">
-                @mapae/seller · {ko ? "TypeScript 판매자 가이드" : "TypeScript seller guide"} <ArrowUpRight size={15} />
+                @mapae/seller · {ko ? "TypeScript 판매자 가이드" : "TypeScript seller guide"} <ArrowUpRightIcon size={15} />
             </a>
         </section>
     );
@@ -241,11 +241,11 @@ function ManifestCheck() {
                 />
             </label>
             <div className="mk-buttons">
-                <button className="mkt-action mkt-action-secondary" type="button" disabled={!raw.trim()} onClick={check}>
+                <button className="mapae-action mapae-action-secondary" type="button" disabled={!raw.trim()} onClick={check}>
                     {ko ? "등록 형식 검사" : "Check format"}
                 </button>
                 <a className="mk-doc-link" href="#sell">
-                    {ko ? "판매자 센터" : "Seller center"} ↗
+                    {ko ? "판매자 센터" : "Seller center"} <ArrowRightIcon size={16} aria-hidden="true" />
                 </a>
             </div>
             {result && (
@@ -289,7 +289,7 @@ export function DeveloperLab() {
             <header className="mk-space-head">
                 <h1>{ko ? "개발자 도구" : "Developer tools"}</h1>
                 <a className="mk-head-link" href={docsUrl} target="_blank" rel="noreferrer">
-                    {ko ? "개발 문서" : "Documentation"}<ArrowUpRight size={15} aria-hidden="true" />
+                    {ko ? "개발 문서" : "Documentation"}<ArrowUpRightIcon size={15} aria-hidden="true" />
                 </a>
             </header>
             <div className="mk-lab-grid">

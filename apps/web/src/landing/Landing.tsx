@@ -1,16 +1,16 @@
 import "../styles/display-fonts.css";
-import "@fontsource/nanum-gothic-coding/400.css";
 import "../styles/landing.css";
 import "../styles/hero.css";
 import "../styles/home.css";
 import {MOCK_USDC} from "@mapae/shared";
-import {useEffect, type ReactNode} from "react";
-import {InterfaceIcon, type InterfaceIconName} from "../brand/marks";
+import {ArrowRightIcon, ArrowUpRightIcon, CheckIcon, CloseIcon, LimitsIcon, PlayIcon} from "../brand/icons";
+import {useEffect} from "react";
 import {Footer, Nav} from "../components/Shell";
 import {Reveal} from "../components/Reveal";
 import {trackEngagement} from "../arcade/engagement/client";
 import {Dial} from "./Dial";
 import {ArcadeInvitation} from "./ArcadeInvitation";
+import {SCENES} from "../brand/scenes";
 import {
     appUrl,
     docsUrl,
@@ -58,7 +58,8 @@ const COPY: Record<
             with3: string;
         };
         mandate: {
-            title: string;
+            titleLine1: string;
+            titleLine2: string;
             body: string;
         };
         flow: {
@@ -95,7 +96,7 @@ const COPY: Record<
             titleLine1: "Accept x402 on GIWA in one line.",
             titleLine2: "Agents pay only within your limits.",
             sub: `Add agent payments with one line of Hono middleware. Try it with ${MOCK_USDC.symbol} on GIWA Sepolia — test tokens, not real money.`,
-            openStudio: "Open Studio",
+            openStudio: "Set a limit",
             sellerGuide: "Seller guide",
         },
         play: {
@@ -119,7 +120,8 @@ const COPY: Record<
             with3: "Revoke the grant at any time",
         },
         mandate: {
-            title: "The owner sets the boundaries. The chain enforces them.",
+            titleLine1: "The owner sets the boundaries.",
+            titleLine2: "The chain enforces them.",
             body: "Choose the asset, recipient, spending limit and expiry for each agent.",
         },
         flow: {
@@ -156,11 +158,11 @@ const COPY: Record<
             titleLine1: "GIWA에서 x402를 한 줄로 받으세요.",
             titleLine2: "에이전트는 정한 한도 안에서만 결제합니다.",
             sub: `Hono 미들웨어 한 줄로 에이전트 결제를 시작하세요. GIWA Sepolia의 ${MOCK_USDC.symbol} 테스트 토큰을 사용합니다.`,
-            openStudio: "Studio 열기",
+            openStudio: "한도 설정하기",
             sellerGuide: "셀러 가이드",
         },
         play: {
-            kicker: "마패 오락실 · 무료",
+            kicker: "마패 아케이드 · 무료",
             title: "지갑 없이 한 판 먼저 해 보세요.",
             body: "경주·흥정·도장찍기를 브라우저에서 바로 즐겨요. 나만의 전령이 갖고 싶어지면 faucet에서 무료 테스트 토큰을 받으세요.",
             play: "무료로 한 판",
@@ -180,7 +182,8 @@ const COPY: Record<
             with3: "언제든 권한을 회수",
         },
         mandate: {
-            title: "소유자가 정하고, 체인이 지킵니다.",
+            titleLine1: "소유자가 정하고,",
+            titleLine2: "체인이 지킵니다.",
             body: "에이전트마다 자산·수취인·한도·유효 기간을 정하세요.",
         },
         flow: {
@@ -219,19 +222,23 @@ const STANDARDS = [
     {name: "ERC-4337", detail: "Smart account"},
 ] as const;
 
+type Scene = (typeof SCENES)[keyof typeof SCENES];
+
 /*
- * Keep step order and icons shared while rendering user-facing labels in each locale.
+ * Keep step order and art shared while rendering user-facing labels in each locale. Each
+ * boundary is one object that says it without the text: a coin and who gets it, a stack
+ * under its limit, an hourglass, a switch turned off.
  */
 const BOUNDARY_SOURCE: Array<{
     index: string;
-    icon: InterfaceIconName;
+    art: Scene;
     meta: string;
     title: Record<Locale, string>;
     body: Record<Locale, string>;
 }> = [
     {
         index: "01",
-        icon: "asset-recipient",
+        art: SCENES.assetRecipient,
         meta: "ASSET · RECIPIENT",
         title: {en: "Asset & recipient", ko: "자산과 상대"},
         body: {
@@ -241,7 +248,7 @@ const BOUNDARY_SOURCE: Array<{
     },
     {
         index: "02",
-        icon: "amount-cadence",
+        art: SCENES.amountCap,
         meta: "AMOUNT · CADENCE",
         title: {en: "Amount & cadence", ko: "금액과 주기"},
         body: {
@@ -251,7 +258,7 @@ const BOUNDARY_SOURCE: Array<{
     },
     {
         index: "03",
-        icon: "start-expiry",
+        art: SCENES.timeWindow,
         meta: "START · EXPIRY",
         title: {en: "Validity window", ko: "유효 기간"},
         body: {
@@ -261,7 +268,7 @@ const BOUNDARY_SOURCE: Array<{
     },
     {
         index: "04",
-        icon: "owner-revoke",
+        art: SCENES.ownerSwitch,
         meta: "OWNER · REVOKE",
         title: {en: "Owner control", ko: "소유자 통제"},
         body: {
@@ -272,36 +279,25 @@ const BOUNDARY_SOURCE: Array<{
 ];
 
 function localizedBoundaries(locale: Locale) {
-    return BOUNDARY_SOURCE.map(({index, icon, meta, title, body}) => ({
+    return BOUNDARY_SOURCE.map(({index, art, meta, title, body}) => ({
         index,
-        icon,
+        art,
         meta,
         title: title[locale],
         body: body[locale],
     }));
 }
 
-const BOUNDARIES: Record<
-    Locale,
-    Array<{
-        index: string;
-        icon: InterfaceIconName;
-        title: string;
-        body: string;
-        meta: string;
-    }>
-> = {
-    en: localizedBoundaries("en"),
-    ko: localizedBoundaries("ko"),
-};
+const BOUNDARIES = {en: localizedBoundaries("en"), ko: localizedBoundaries("ko")};
 
+/* One errand: the agent asks, writes a one-time ticket, passes the gate, is stamped, opens the chest. */
 const FLOW_SOURCE: Array<{
-    icon: InterfaceIconName;
+    art: Scene;
     title: string;
     body: Record<Locale, string>;
 }> = [
     {
-        icon: "request",
+        art: SCENES.request,
         title: "Request",
         body: {
             en: "The agent requests a paid resource and receives the 402 payment terms.",
@@ -309,7 +305,7 @@ const FLOW_SOURCE: Array<{
         },
     },
     {
-        icon: "scope",
+        art: SCENES.ticket,
         title: "Scope",
         body: {
             en: "The agent builds a one-time permission carrying only this payment's amount and recipient.",
@@ -317,7 +313,7 @@ const FLOW_SOURCE: Array<{
         },
     },
     {
-        icon: "enforce",
+        art: SCENES.gate,
         title: "Enforce",
         body: {
             en: "The chain checks that the asset, cap, period, and recipient are within the delegated scope.",
@@ -325,7 +321,7 @@ const FLOW_SOURCE: Array<{
         },
     },
     {
-        icon: "settle",
+        art: SCENES.seal,
         title: "Settle",
         body: {
             en: "Only transactions that pass are settled on GIWA by the relayer.",
@@ -333,7 +329,7 @@ const FLOW_SOURCE: Array<{
         },
     },
     {
-        icon: "proceed",
+        art: SCENES.chest,
         title: "Proceed",
         body: {
             en: "Once the settlement receipt is confirmed, the resource opens to the agent.",
@@ -342,9 +338,9 @@ const FLOW_SOURCE: Array<{
     },
 ];
 
-const FLOW: Record<Locale, Array<{icon: InterfaceIconName; title: string; body: ReactNode}>> = {
-    en: FLOW_SOURCE.map(({icon, title, body}) => ({icon, title, body: body.en})),
-    ko: FLOW_SOURCE.map(({icon, body}, index) => ({icon, title: ["요청", "권한 구성", "범위 검사", "정산", "이용"][index]!, body: body.ko})),
+const FLOW = {
+    en: FLOW_SOURCE.map(({art, title, body}) => ({art, title, body: body.en})),
+    ko: FLOW_SOURCE.map(({art, body}, index) => ({art, title: ["요청", "권한 구성", "범위 검사", "정산", "이용"][index]!, body: body.ko})),
 };
 
 export function Landing() {
@@ -353,7 +349,7 @@ export function Landing() {
     return (
         <>
             <Nav />
-            <main className="home">
+            <main className="home mapae-inverse">
                 <Hero />
                 <PlayFree />
                 <StandardRail />
@@ -384,18 +380,18 @@ function Hero() {
                     </h1>
                     <p>{t.sub}</p>
                     <div className="home-actions">
-                        <a href={localizeUrl(appUrl, locale)} className="home-button home-button-primary">
+                        <a href={localizeUrl(appUrl, locale)} className="mapae-action mapae-action-primary">
+                            <LimitsIcon size={17} aria-hidden="true" />
                             {t.openStudio}
-                            <span aria-hidden="true">↗</span>
                         </a>
                         <a
-                            className="home-button home-button-secondary"
+                            className="mapae-action mapae-action-secondary"
                             href={sellerGuideUrl}
                             target="_blank"
                             rel="noreferrer noopener"
                         >
                             {t.sellerGuide}
-                            <span aria-hidden="true">↗</span>
+                            <ArrowUpRightIcon size={17} aria-hidden="true" />
                         </a>
                     </div>
                 </div>
@@ -420,24 +416,25 @@ function PlayFree() {
     return (
         <section className="home-play" aria-labelledby="home-play-title">
             <div className="home-wrap home-play-grid">
+                <img {...SCENES.arcade} alt="" loading="lazy" decoding="async" />
                 <div className="home-play-copy">
                     <span className="home-kicker">{t.kicker}</span>
                     <h2 id="home-play-title">{t.title}</h2>
                     <p>{t.body}</p>
                 </div>
                 <div className="home-actions home-play-actions">
-                    <a href={localizePath("/arcade", locale)} className="home-button home-button-primary">
+                    <a href={localizePath("/arcade", locale)} className="mapae-action mapae-action-primary">
+                        <PlayIcon size={17} aria-hidden="true" />
                         {t.play}
-                        <span aria-hidden="true">↗</span>
                     </a>
                     <a
-                        className="home-button home-button-secondary"
+                        className="mapae-action mapae-action-secondary"
                         href={localizeUrl(`${faucetUrl}?ref=landing`, locale)}
                         target="_blank"
                         rel="noopener"
                     >
                         {t.faucet}
-                        <span aria-hidden="true">↗</span>
+                        <ArrowUpRightIcon size={17} aria-hidden="true" />
                     </a>
                 </div>
             </div>
@@ -467,11 +464,11 @@ function Authority() {
     const {locale} = useLocale();
     const t = COPY[locale].authority;
     return (
-        <section className="home-section home-authority" id="authority">
+        <section className="home-section" id="authority">
             <div className="home-wrap">
                 <Reveal className="home-section-head">
                     <span className="home-kicker">{locale === "ko" ? "내가 정하는 결제 권한" : "THE CONTROL LAYER"}</span>
-                    <h2 className="home-authority-title">
+                    <h2>
                         <span>{t.titleA}</span>
                         <span>{t.titleB}</span>
                         <strong>{t.titleC}</strong>
@@ -479,24 +476,26 @@ function Authority() {
                 </Reveal>
                 <div className="home-contrast">
                     <Reveal className="home-contrast-panel home-contrast-before">
+                        <img {...SCENES.openWallet} alt="" loading="lazy" decoding="async" />
                         <span className="home-panel-index">{locale === "ko" ? "직접 키를 맡기면" : "WITHOUT MAPAE"}</span>
                         <h3>{t.withoutTitle}</h3>
                         <ul>
-                            <li>{t.without1}</li>
-                            <li>{t.without2}</li>
-                            <li>{t.without3}</li>
+                            <li><CloseIcon size={17} aria-hidden="true" />{t.without1}</li>
+                            <li><CloseIcon size={17} aria-hidden="true" />{t.without2}</li>
+                            <li><CloseIcon size={17} aria-hidden="true" />{t.without3}</li>
                         </ul>
                     </Reveal>
                     <Reveal className="home-contrast-divider" delay={80}>
-                        <span aria-hidden="true">→</span>
+                        <ArrowRightIcon size={22} aria-hidden="true" />
                     </Reveal>
                     <Reveal className="home-contrast-panel home-contrast-after" delay={120}>
+                        <img {...SCENES.insideBounds} alt="" loading="lazy" decoding="async" />
                         <span className="home-panel-index">{locale === "ko" ? "마패로 범위를 정하면" : "WITH MAPAE"}</span>
                         <h3>{t.withTitle}</h3>
                         <ul>
-                            <li>{t.with1}</li>
-                            <li>{t.with2}</li>
-                            <li>{t.with3}</li>
+                            <li><CheckIcon size={17} aria-hidden="true" />{t.with1}</li>
+                            <li><CheckIcon size={17} aria-hidden="true" />{t.with2}</li>
+                            <li><CheckIcon size={17} aria-hidden="true" />{t.with3}</li>
                         </ul>
                     </Reveal>
                 </div>
@@ -509,28 +508,24 @@ function Mandate() {
     const {locale} = useLocale();
     const t = COPY[locale].mandate;
     return (
-        <section className="home-section home-mandate" id="boundaries">
+        <section className="home-section" id="boundaries">
             <div className="home-wrap">
                 <Reveal className="home-section-head home-section-head-split">
                     <div>
                         <span className="home-kicker">{locale === "ko" ? "권한 하나, 네 가지 경계" : "ONE MANDATE · FOUR BOUNDARIES"}</span>
-                        <h2>{t.title}</h2>
+                        <h2>
+                            {t.titleLine1}
+                            <strong>{t.titleLine2}</strong>
+                        </h2>
                     </div>
                     <p>{t.body}</p>
                 </Reveal>
 
                 <div className="home-boundary-grid">
                     <div className="home-boundary-core" aria-hidden="true">
-                        <span className="home-core-orbit home-core-orbit-a" />
-                        <span className="home-core-orbit home-core-orbit-b" />
-                        <span className="home-core-seal">
-                            <img
-                                src="/brand/emblem.png"
-                                alt=""
-                                width={439}
-                                height={512}
-                            />
-                        </span>
+                        <span className="home-core-orbit" />
+                        <span className="home-core-orbit home-core-orbit-outer" />
+                        <img {...SCENES.pass} alt="" loading="lazy" decoding="async" />
                         <small>{locale === "ko" ? "소유자가 승인한 권한" : "OWNER-SIGNED AUTHORITY"}</small>
                     </div>
                     <ol className="home-boundary-list">
@@ -538,13 +533,7 @@ function Mandate() {
                             <Reveal as="li" key={boundary.title} delay={index * 70}>
                                 <article className="home-boundary-card">
                                     <span className="home-boundary-index">{boundary.index}</span>
-                                    <span className="home-boundary-symbol" aria-hidden="true">
-                                        <InterfaceIcon
-                                            name={boundary.icon}
-                                            size={28}
-                                            className="home-boundary-icon"
-                                        />
-                                    </span>
+                                    <img {...boundary.art} alt="" loading="lazy" decoding="async" />
                                     <div>
                                         {locale === "en" && <span className="home-boundary-meta">{boundary.meta}</span>}
                                         <h3>{boundary.title}</h3>
@@ -579,13 +568,7 @@ function PaymentFlow() {
                             <article className="home-flow-step">
                                 <div className="home-flow-marker">
                                     <span>{String(index + 1).padStart(2, "0")}</span>
-                                    <i className="home-flow-symbol" aria-hidden="true">
-                                        <InterfaceIcon
-                                            name={step.icon}
-                                            size={26}
-                                            className="home-flow-icon"
-                                        />
-                                    </i>
+                                    <img {...step.art} alt="" loading="lazy" decoding="async" />
                                 </div>
                                 <h3>{step.title}</h3>
                                 <p>{step.body}</p>
@@ -612,22 +595,26 @@ function Security() {
                     </h2>
                     <p>{t.body}</p>
                     <a href={locale === "ko" ? `${docsUrl}/readme.ko` : docsUrl} target="_blank" rel="noreferrer noopener">
-                        {t.docsLink} <span aria-hidden="true">↗</span>
+                        {t.docsLink}&nbsp;
+                        <ArrowUpRightIcon size={17} aria-hidden="true" />
                     </a>
                 </Reveal>
-                <div className="home-refusal-list">
-                    {refusalsFor(locale).map((refusal, index) => (
-                        <Reveal key={refusal.revert} delay={index * 90}>
-                            <article className="home-refusal">
-                                <span>{String(index + 1).padStart(2, "0")}</span>
-                                <div>
-                                    <h3>{refusal.attempt}</h3>
-                                    <code>{refusal.revert}</code>
-                                </div>
-                                <strong>{locale === "ko" ? "거절" : "REFUSED"}</strong>
-                            </article>
-                        </Reveal>
-                    ))}
+                <div className="home-refusal-side">
+                    <img {...SCENES.refused} alt="" loading="lazy" decoding="async" />
+                    <div className="home-refusal-list">
+                        {refusalsFor(locale).map((refusal, index) => (
+                            <Reveal key={refusal.revert} delay={index * 90}>
+                                <article className="home-refusal">
+                                    <span>{String(index + 1).padStart(2, "0")}</span>
+                                    <div>
+                                        <h3>{refusal.attempt}</h3>
+                                        <code>{refusal.revert}</code>
+                                    </div>
+                                    <strong>{locale === "ko" ? "거절" : "REFUSED"}</strong>
+                                </article>
+                            </Reveal>
+                        ))}
+                    </div>
                 </div>
             </div>
         </section>
@@ -638,7 +625,7 @@ function Evidence() {
     const {locale} = useLocale();
     const t = COPY[locale].evidence;
     return (
-        <section className="home-section home-evidence" id="evidence">
+        <section className="home-section" id="evidence">
             <div className="home-wrap">
                 <Reveal className="home-section-head home-section-head-split">
                     <div>
@@ -666,7 +653,7 @@ function Evidence() {
                                 <span>GIWA SEPOLIA</span>
                                 <strong>
                                     {short(settlement.hash)}
-                                    <i aria-hidden="true">↗</i>
+                                    <ArrowUpRightIcon size={17} aria-hidden="true" />
                                 </strong>
                             </a>
                         </Reveal>
@@ -686,7 +673,6 @@ function FinalCall() {
     const t = COPY[locale].finalCall;
     return (
         <section className="home-final">
-            <div className="home-final-glow" aria-hidden="true" />
             <div className="home-wrap">
                 <Reveal>
                     <span className="home-kicker">{t.kicker}</span>
@@ -696,16 +682,18 @@ function FinalCall() {
                     </h2>
                     <p>{t.body}</p>
                     <div className="home-actions home-final-actions">
-                        <a href={localizeUrl(appUrl, locale)} className="home-button home-button-primary">
-                            {t.openStudio} <span aria-hidden="true">↗</span>
+                        <a href={localizeUrl(appUrl, locale)} className="mapae-action mapae-action-primary">
+                            {t.openStudio}
+                            <ArrowRightIcon size={17} aria-hidden="true" />
                         </a>
                         <a
-                            className="home-button home-button-secondary"
+                            className="mapae-action mapae-action-secondary"
                             href={locale === "ko" ? `${docsUrl}/readme.ko` : docsUrl}
                             target="_blank"
                             rel="noreferrer noopener"
                         >
-                            {t.techDocs} <span aria-hidden="true">↗</span>
+                            {t.techDocs}
+                            <ArrowUpRightIcon size={17} aria-hidden="true" />
                         </a>
                     </div>
                 </Reveal>

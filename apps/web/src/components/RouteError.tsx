@@ -1,3 +1,4 @@
+import {DetailsSummary} from "./DetailsSummary";
 import type {ErrorComponentProps} from "@tanstack/react-router";
 import type {Locale} from "../lib/i18n";
 import {useLocale} from "../lib/locale";
@@ -44,7 +45,7 @@ export function RouteError({error}: ErrorComponentProps) {
             <div className="wrap">
                 <h1>{t.title}</h1>
                 <p>{t.body}</p>
-                {message ? <details><summary>{t.detail}</summary><code className="route-error-detail">{message}</code></details> : null}
+                {message ? <details><DetailsSummary>{t.detail}</DetailsSummary><code className="route-error-detail">{message}</code></details> : null}
                 <button type="button" className="route-error-action" onClick={() => window.location.reload()}>
                     <span>{t.retry}</span>
                 </button>

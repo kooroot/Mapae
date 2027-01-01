@@ -1,4 +1,12 @@
-import {ArrowUpRight, ChevronDown, CircleAlert, LoaderCircle, Plus, RefreshCw} from "lucide-react";
+import {
+    AddIcon,
+    ArrowRightIcon,
+    ArrowUpRightIcon,
+    AttentionIcon,
+    RefreshIcon,
+    SpinnerIcon,
+} from "../brand/icons";
+import {DetailsSummary} from "../components/DetailsSummary";
 import {useCallback, useEffect, useState, type FormEvent, type ReactNode} from "react";
 import type {Address} from "viem";
 import {SellerInsights} from "./SellerInsights";
@@ -48,6 +56,7 @@ export function Sell() {
     return (
         <div className="mkt-sell">
             <Account
+                illustration="stall"
                 guestIntro={
                     <div>
                         <h2 className="mkt-panel-title">{ko ? "내 상점 관리" : "Manage your shops"}</h2>
@@ -65,7 +74,7 @@ export function Sell() {
                             <h2>{ko ? "내 서버의 API 연결" : "Connect your own API"}</h2>
                             <p>{ko ? "서버에 공개한 mapae.json에서 유료 API 목록을 가져옵니다. 요청과 결제는 판매자 서버가 직접 처리합니다." :
                                 "Import paid endpoints from your server’s mapae.json. Your server handles requests and payments directly."}</p>
-                            <a className="mk-head-link" href="#developers">{ko ? "등록 파일 검사" : "Check your manifest"}<ArrowUpRight size={15} aria-hidden="true" /></a>
+                            <a className="mk-head-link" href="#developers">{ko ? "등록 파일 검사" : "Check your manifest"}<ArrowRightIcon size={15} aria-hidden="true" /></a>
                         </section>
                     </div>
                 }
@@ -107,7 +116,7 @@ function SellerHome({owner, wallet, refresh}: {owner: Address; wallet: boolean; 
 }
 
 function ErrorLine({code, locale}: {code: MarketPageError; locale: Locale}) {
-    return <p className="mkt-error" role="alert"><CircleAlert size={16} aria-hidden="true" />{ERROR_COPY[code][locale]}</p>;
+    return <p className="mkt-error" role="alert"><AttentionIcon size={16} aria-hidden="true" />{ERROR_COPY[code][locale]}</p>;
 }
 
 /** The standing of a shop or an item, in its own words. `listed` is the quiet one; the others are set apart. */
@@ -136,12 +145,12 @@ export function Dashboard({mine, owner, act, imported, onImported}: {mine: Mine;
                     : (
                         <div className="mkt-register">
                             <details name="registration">
-                                <summary>{t.newShop}<ChevronDown size={17} aria-hidden="true" /></summary>
+                                <DetailsSummary>{t.newShop}</DetailsSummary>
                                 {mine.settings.review === "on" && <p className="mkt-quiet">{t.review}</p>}
                                 <ShopForm initial={{slug: "", name: "", payTo: owner}} isNew submit={t.create} onSave={(shop) => act((o) => createShop(o, shop))} />
                             </details>
                             <details name="registration">
-                                <summary>{t.server.title}<ChevronDown size={17} aria-hidden="true" /></summary>
+                                <DetailsSummary>{t.server.title}</DetailsSummary>
                                 {mine.settings.review === "on" && <p className="mkt-quiet">{t.review}</p>}
                                 <ServerGuide owner={owner} locale={locale} />
                                 <ServerForm act={act} taken={mine.shops.map((shop) => shop.slug)} onImported={onImported} />
@@ -188,8 +197,8 @@ function ShopForm({initial, isNew, submit, onSave, onCancel}: {
             <Field label={t.payTo} hint={t.payToHint}><input type="text" className="mkt-mono" value={draft.payTo} autoComplete="off" autoCapitalize="none" spellCheck={false} onChange={(e) => setDraft({...draft, payTo: e.target.value})} /></Field>
             {error && <ErrorLine code={error} locale={locale} />}
             <div className="mkt-form-actions">
-                <button type="submit" className="mkt-action mkt-action-primary" disabled={busy}>{busy ? t.saving : submit}</button>
-                {onCancel && <button type="button" className="mkt-action mkt-action-secondary" disabled={busy} onClick={onCancel}>{t.cancel}</button>}
+                <button type="submit" className="mapae-action mapae-action-primary" disabled={busy}>{busy ? t.saving : submit}</button>
+                {onCancel && <button type="button" className="mapae-action mapae-action-secondary" disabled={busy} onClick={onCancel}>{t.cancel}</button>}
             </div>
         </form>
     );
@@ -235,7 +244,7 @@ function ServerForm({act, taken, onImported}: {act: Act; taken: readonly string[
             <Field label={t.server.origin} hint={t.server.originHint}><input type="url" className="mkt-mono" inputMode="url" value={draft.origin} maxLength={300} autoComplete="off" autoCapitalize="none" spellCheck={false} placeholder="https://" onChange={(e) => setDraft({...draft, origin: e.target.value})} /></Field>
             {error && <ErrorLine code={newServerRefusal(error)} locale={locale} />}
             <div className="mkt-form-actions">
-                <button type="submit" className="mkt-action mkt-action-primary" disabled={busy}>{busy && <LoaderCircle size={17} className="mapae-spinner" aria-hidden="true" />}{busy ? t.server.connecting : t.server.connect}</button>
+                <button type="submit" className="mapae-action mapae-action-primary" disabled={busy}>{busy && <SpinnerIcon size={17} className="mapae-spinner" aria-hidden="true" />}{busy ? t.server.connecting : t.server.connect}</button>
             </div>
         </form>
     );
@@ -258,8 +267,8 @@ export function ServerCard({shop, act, imported, onImported}: {shop: ExternalSho
                 </div>
                 {shop.status !== "suspended" && (
                     <div className="mkt-owned-actions">
-                        <button type="button" className="mkt-action mkt-action-secondary mkt-action-small" disabled={busy} onClick={refresh}>
-                            {busy ? <LoaderCircle size={15} className="mapae-spinner" aria-hidden="true" /> : <RefreshCw size={15} aria-hidden="true" />}{busy ? s.server.connecting : s.server.refresh}
+                        <button type="button" className="mapae-action mapae-action-secondary mapae-action-small" disabled={busy} onClick={refresh}>
+                            {busy ? <SpinnerIcon size={15} className="mapae-spinner" aria-hidden="true" /> : <RefreshIcon size={15} aria-hidden="true" />}{busy ? s.server.connecting : s.server.refresh}
                         </button>
                     </div>
                 )}
@@ -296,8 +305,8 @@ function ShopCard({shop, itemLimit, act}: {shop: HostedShop & {items: Item[]}; i
                     <p className="mkt-owned-meta"><code>/s/{shop.slug}</code><span>{t.payTo} <code>{shortAddress(shop.payTo)}</code></span></p>
                 </div>
                 <div className="mkt-owned-actions">
-                    {shop.status === "listed" && <a className="mkt-text-link" href={`${SHOP_ORIGIN}/s/${shop.slug}`} target="_blank" rel="noopener noreferrer">{t.viewShop}<ArrowUpRight size={14} aria-hidden="true" /></a>}
-                    {!locked && !editing && <button type="button" className="mkt-action mkt-action-secondary mkt-action-small" onClick={() => setEditing(true)}>{t.editShop}</button>}
+                    {shop.status === "listed" && <a className="mkt-text-link" href={`${SHOP_ORIGIN}/s/${shop.slug}`} target="_blank" rel="noopener noreferrer">{t.viewShop}<ArrowUpRightIcon size={14} aria-hidden="true" /></a>}
+                    {!locked && !editing && <button type="button" className="mapae-action mapae-action-secondary mapae-action-small" onClick={() => setEditing(true)}>{t.editShop}</button>}
                 </div>
             </div>
             {t.statusNote[shop.status] && <p className="mkt-status-note" data-state={shop.status}>{t.statusNote[shop.status]}</p>}
@@ -314,7 +323,7 @@ function ShopCard({shop, itemLimit, act}: {shop: HostedShop & {items: Item[]}; i
                     onSave={async ({key, ...item}) => {await act((o) => saveItem(o, shop.slug, key, item)); setAdding(false);}} />
                 : shop.items.length >= itemLimit
                     ? <p className="mkt-quiet">{t.itemLimit}</p>
-                    : <button type="button" className="mkt-action mkt-action-secondary mkt-action-small" onClick={() => setAdding(true)}><Plus size={15} aria-hidden="true" />{t.addItem}</button>)}
+                    : <button type="button" className="mapae-action mapae-action-secondary mapae-action-small" onClick={() => setAdding(true)}><AddIcon size={15} aria-hidden="true" />{t.addItem}</button>)}
             <p className="mkt-delivery">{t.delivery}</p>
         </section>
     );
@@ -342,8 +351,8 @@ function ItemRow({slug, item, locked, act}: {slug: string; item: Item; locked: b
             {item.state === "suspended" && <p className="mkt-status-note" data-state="suspended">{s.suspendedItem}</p>}
             {!frozen && (
                 <div className="mkt-form-actions">
-                    <button type="button" className="mkt-action mkt-action-secondary mkt-action-small" disabled={busy} onClick={() => setEditing(true)}>{s.editItem}</button>
-                    <button type="button" className="mkt-action mkt-action-secondary mkt-action-small" disabled={busy}
+                    <button type="button" className="mapae-action mapae-action-secondary mapae-action-small" disabled={busy} onClick={() => setEditing(true)}>{s.editItem}</button>
+                    <button type="button" className="mapae-action mapae-action-secondary mapae-action-small" disabled={busy}
                         onClick={() => void run(() => save({name: item.name, description: item.description, price: item.price, listed: !listed}))}>{listed ? s.delist : s.relist}</button>
                 </div>
             )}
@@ -371,8 +380,8 @@ function ItemForm({initial, isNew, onSave, onCancel}: {initial: ItemValues; isNe
             <label className="mkt-check"><input type="checkbox" checked={draft.listed} onChange={(e) => setDraft({...draft, listed: e.target.checked})} /><span>{t.listed}</span></label>
             {error && <ErrorLine code={error} locale={locale} />}
             <div className="mkt-form-actions">
-                <button type="submit" className="mkt-action mkt-action-primary" disabled={busy}>{busy ? t.saving : t.save}</button>
-                <button type="button" className="mkt-action mkt-action-secondary" disabled={busy} onClick={onCancel}>{t.cancel}</button>
+                <button type="submit" className="mapae-action mapae-action-primary" disabled={busy}>{busy ? t.saving : t.save}</button>
+                <button type="button" className="mapae-action mapae-action-secondary" disabled={busy} onClick={onCancel}>{t.cancel}</button>
             </div>
         </form>
     );

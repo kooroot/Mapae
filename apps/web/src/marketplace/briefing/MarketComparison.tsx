@@ -1,5 +1,5 @@
 import {venueNames as names} from "@mapae/shared/briefing";
-import {ChevronDown} from "lucide-react";
+import {DetailsSummary} from "../../components/DetailsSummary";
 import {useLocale} from "../../lib/locale";
 import type {Comparison} from "./comparison";
 import {Change} from "./presentation";
@@ -146,7 +146,7 @@ function Details({data, ko}: {data: Comparison; ko: boolean}) {
     const usd = sources.filter((v) => v !== "binance" && v !== "hyperliquid");
     return (
         <details>
-            <summary>
+            <DetailsSummary>
                 <span>
                     {sources.length > 1 ? (
                         <>
@@ -158,10 +158,9 @@ function Details({data, ko}: {data: Comparison; ko: boolean}) {
                     ) : (
                         "Source and method"
                     )}
-                    <ChevronDown size={15} aria-hidden="true" />
                 </span>
                 {data.checked && <Stamp at={data.checked} compact time />}
-            </summary>
+            </DetailsSummary>
             {changes.length > 0 && (
                 <table className="brief-venue-table" aria-label={ko ? "출처별 24시간 등락률" : "24h returns by source"}>
                     <thead>

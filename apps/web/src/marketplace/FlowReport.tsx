@@ -1,3 +1,5 @@
+import {ArrowUpRightIcon} from "../brand/icons";
+import {DetailsSummary} from "../components/DetailsSummary";
 import {MOCK_USDC} from "@mapae/shared";
 import {zeroAddress, type Address} from "viem";
 import {explorerAddressUrl, explorerTxUrl} from "../lib/config";
@@ -10,7 +12,7 @@ function AccountLink({address}: {address: Address}) {
     const ko = useLocale().locale === "ko";
     return (
         <a href={explorerAddressUrl(address)} title={address} target="_blank" rel="noreferrer">
-            {address === zeroAddress ? (ko ? "발행·소각" : "Mint / burn") : shortAddress(address)} ↗
+            {address === zeroAddress ? (ko ? "발행·소각" : "Mint / burn") : shortAddress(address)} <ArrowUpRightIcon size={15} aria-hidden="true" />
         </a>
     );
 }
@@ -38,7 +40,7 @@ function Activity({intervals}: Pick<Flows, "intervals">) {
                 ))}
             </svg>
             <details>
-                <summary>{ko ? "구간별 수치 보기" : "Show interval values"}</summary>
+                <DetailsSummary>{ko ? "구간별 수치 보기" : "Show interval values"}</DetailsSummary>
                 {intervals.map(({start, received, sent}) => (
                     <div key={start} className="mk-flow-row">
                         <code>#{start}</code>
@@ -92,7 +94,7 @@ export function FlowReport({data}: {data: Flows}) {
                             : `${count} ${count===1?"transfer":"transfers"} · ${parties} ${parties===1?"counterparty":"counterparties"} · Largest transfer `}
                         <a href={explorerTxUrl(largest.hash)} target="_blank" rel="noreferrer">
                             {largest.received ? "+" : "−"}
-                            {largest.amount} {MOCK_USDC.symbol} ↗
+                            {largest.amount} {MOCK_USDC.symbol} <ArrowUpRightIcon size={15} aria-hidden="true" />
                         </a>
                     </p>
                     <Activity intervals={data.intervals} />
@@ -120,7 +122,7 @@ export function FlowReport({data}: {data: Flows}) {
                                 {amount}
                             </span>
                             <a href={explorerTxUrl(hash)} title={hash} target="_blank" rel="noreferrer">
-                                #{block} ↗
+                                #{block} <ArrowUpRightIcon size={15} aria-hidden="true" />
                             </a>
                         </div>
                     ))}

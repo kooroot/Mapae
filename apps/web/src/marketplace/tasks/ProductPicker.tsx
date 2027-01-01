@@ -1,4 +1,4 @@
-import {Plus} from "lucide-react";
+import {AddIcon} from "../../brand/icons";
 import {useState} from "react";
 import {MOCK_USDC} from "@mapae/shared";
 import {useLocale} from "../../lib/locale";
@@ -58,7 +58,7 @@ export function ProductPicker({products, add}: {products: Product[]; add: (produ
                         <span className="mk-pick-price">
                             {item.price} {MOCK_USDC.symbol}
                         </span>
-                        <Plus size={18} aria-hidden="true" />
+                        <AddIcon size={18} aria-hidden="true" />
                     </button>
                 );
             })}

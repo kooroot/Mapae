@@ -6,23 +6,26 @@ import {
     toMapaeOwnerSmartAccount,
     type PermissionArtifact,
 } from "@mapae/delegation/signing";
-import {MOCK_USDC, redactUrls} from "@mapae/shared";
+import {MOCK_USDC} from "@mapae/shared";
+import {SCENES} from "../brand/scenes";
+import {requestMessage} from "./display";
 import {getAddress, isAddress, type Address} from "viem";
 import {
-    ArrowRight,
-    BadgeCheck,
-    Bot,
-    Check,
-    CircleAlert,
-    Coins,
-    FileKey2,
-    KeyRound,
-    Link2,
-    LockKeyhole,
-    ShieldCheck,
-    UserRoundCheck,
-    Wallet,
-} from "lucide-react";
+    AgentIcon,
+    ArrowRightIcon,
+    AttentionIcon,
+    CheckIcon,
+    CoinsIcon,
+    KeyIcon,
+    LinkIcon,
+    PermissionIcon,
+    PrivateLockIcon,
+    ShieldCheckIcon,
+    VerifiedSealIcon,
+    VerifiedUserIcon,
+    WalletIcon,
+} from "../brand/icons";
+import {DetailsSummary} from "../components/DetailsSummary";
 import {useEffect, useMemo, useRef, useState, type FormEvent} from "react";
 import {useAccount, useSwitchChain, useWalletClient} from "wagmi";
 import {bootstrapAvailability, chain} from "../lib/config";
@@ -120,10 +123,10 @@ const COPY: Record<
     }
 > = {
     en: {
-        headTitleLead: "Before the agent can spend, ",
-        headTitleStrong: "set the boundaries.",
+        headTitleLead: "Set a spending limit ",
+        headTitleStrong: "for your agent.",
         headIntro:
-            "Set a spending limit and recipient, then approve the permission in your wallet.",
+            "Choose who can get paid, then approve in your wallet.",
         s1Title: "Which agent are you delegating to?",
         s1Desc:
             "Enter the agent’s address or create a new agent key.",
@@ -205,10 +208,10 @@ const COPY: Record<
             `The permission was signed, but the signature could not be verified against the payer account. ${reason} The signed permission is kept under ‘My agents’ — open it and revoke it from its ‘Revoke’ tab if you do not mean to keep it.`,
     },
     ko: {
-        headTitleLead: "에이전트가 쓸 수 있는 ",
-        headTitleStrong: "경계를 먼저 정하세요.",
+        headTitleLead: "에이전트의 ",
+        headTitleStrong: "결제 한도를 정하세요.",
         headIntro:
-            "지출 한도와 수취인을 정하고 지갑에서 승인하세요.",
+            "받는 주소와 기간을 정한 뒤, 내 지갑으로 승인합니다.",
         s1Title: "어떤 에이전트에게 맡길까요?",
         s1Desc: "에이전트 주소를 입력하거나 새 키를 만드세요.",
         agentNameLabel: "에이전트 이름",
@@ -370,7 +373,7 @@ export function GrantOnboarding({
     // one fired before the first has re-rendered `busy` into the button.
     const signing = useRef(false);
     const {address, chainId, isConnected} = useAccount();
-    const {switchChain, isPending: switching} = useSwitchChain();
+    const {switchChain, error: switchError, isPending: switching} = useSwitchChain();
     const {data: walletClient} = useWalletClient({chainId: chain.id});
     const [accountReadiness, setAccountReadiness] = useState<AccountReadiness>({
         kind: "idle",
@@ -571,7 +574,7 @@ export function GrantOnboarding({
         <div className="studio-create-page studio-wizard">
             <header className="studio-create-head">
                 <div>
-                    <span className="studio-kicker">{locale === "ko" ? "결제 권한 만들기" : "CREATE AUTHORITY"}</span>
+                    <span className="studio-kicker">{locale === "ko" ? "결제 권한 만들기" : "NEW PERMISSION"}</span>
                     <h1>
                         {t.headTitleLead}
                         <strong>{t.headTitleStrong}</strong>
@@ -580,16 +583,24 @@ export function GrantOnboarding({
                 </div>
             </header>
 
-            <ol className="studio-steps" aria-label={ko ? "권한 만들기 단계" : "Create permission steps"}>{steps.map((label, index) => <li key={label} aria-current={activeStep === index ? "step" : undefined} data-done={activeStep > index}><span>{activeStep > index ? <Check size={14} aria-hidden="true" /> : index + 1}</span>{label}</li>)}</ol>
+            <ol className="studio-steps" aria-label={ko ? "권한 만들기 단계" : "Create permission steps"}>{steps.map((label, index) => <li key={label} aria-current={activeStep === index ? "step" : undefined} data-done={activeStep > index}><span>{activeStep > index ? <CheckIcon size={14} aria-hidden="true" /> : index + 1}</span>{label}</li>)}</ol>
             {/* Visually hidden: the current stepper item already names the step. It stays as
                 the focus target so a step change is announced. */}
             <h2 className="studio-step-heading sr-only" ref={stepHeading} tabIndex={-1}>{steps[activeStep]}</h2>
             <div className="studio-create-layout">
                 <form className="studio-grant-form" onSubmit={event => {if (activeStep < 3) {event.preventDefault(); nextStep();} else void signGrant(event);}}>
-                    {activeStep === 0 && <div className="studio-connect-intro"><Wallet size={36} /><h3>{!isConnected ? ko ? "결제를 맡길 지갑부터 연결하세요" : "Start with your wallet" : wrongChain ? ko ? "GIWA 네트워크로 바꿔 주세요" : "Switch to the GIWA network" : ko ? "지갑이 연결됐어요" : "Your wallet is connected"}</h3><p>{ko ? "연결만으로 결제 권한이 생기지 않아요. 마지막 단계에서 범위를 확인하고 서명합니다." : "Connecting grants no spending authority. You review and sign the limits in the last step."}</p><WalletStep address={address} chainId={chainId} switching={switching} busy={busy} onSwitch={() => switchChain({chainId: chain.id})} /></div>}
+                    {activeStep === 0 && <div className="studio-connect-intro">
+                        <div>
+                            <h3>{!isConnected ? ko ? "소유자 지갑 연결" : "Connect your wallet" : wrongChain ? ko ? "GIWA 네트워크로 바꿔 주세요" : "Switch to the GIWA network" : ko ? "지갑을 연결했습니다" : "Wallet connected"}</h3>
+                            <p>{ko ? "지금은 지갑 주소만 확인합니다. 결제 권한은 마지막 단계에서 서명해야 생깁니다." : "This step only checks your address. Spending requires your signature in the final step."}</p>
+                            <WalletStep address={address} chainId={chainId} switching={switching} busy={busy} onSwitch={() => switchChain({chainId: chain.id})} />
+                            {switchError && wrongChain && !switching && <p role="status">{requestMessage(switchError, locale, t.faultFallback)}</p>}
+                        </div>
+                        <img {...SCENES.openWallet} alt="" />
+                    </div>}
                     {activeStep === 1 && <div className="studio-form-section">
                         <FormSectionHead
-                            icon={Bot}
+                            icon={AgentIcon}
                             title={t.s1Title}
                             description={t.s1Desc}
                         />
@@ -609,11 +620,11 @@ export function GrantOnboarding({
                                 />
                             </Field>
                             <div className="studio-agent-choice">
-                                <button type="button" className="mapae-action mapae-action-secondary" disabled={busy} onClick={createAgentKey}><KeyRound size={18} />{generatedKey ? ko ? "새 키로 다시 만들기" : "Generate a new key" : ko ? "새 에이전트 만들기" : "Create an agent"}</button>
+                                <button type="button" className="mapae-action mapae-action-secondary" disabled={busy} onClick={createAgentKey}><KeyIcon size={18} />{generatedKey ? ko ? "새 키로 다시 만들기" : "Generate a new key" : ko ? "새 에이전트 만들기" : "Create an agent"}</button>
                                 {generatedKey && <p className="studio-keygen-note" role="status">{t.keygenNote}</p>}
                                 {draft.delegate && <p className="studio-agent-address">{ko ? "에이전트 주소" : "Agent address"} <code>{short(draft.delegate)}</code></p>}
                                 {sameAgent && <p className="studio-keygen-note" role="status" data-note="same-agent">{t.sameAgentNote}</p>}
-                                <details className="studio-advanced" open={agent ? true : undefined}><summary>{ko ? "기존 에이전트 주소 사용" : "Use an existing agent address"}</summary>
+                                <details className="studio-advanced" open={agent ? true : undefined}><DetailsSummary>{ko ? "기존 에이전트 주소 사용" : "Use an existing agent address"}</DetailsSummary>
                                     <Field label={t.delegateLabel} htmlFor="grant-delegate" error={fieldError(validation, attempted, "delegate")}><input id="grant-delegate" value={draft.delegate} spellCheck={false} autoComplete="off" placeholder="0x…" disabled={busy} onChange={event => update("delegate", event.target.value)} /></Field>
                                 </details>
                                 {attempted && !isAddress(draft.delegate.trim()) && <p role="alert">{ko ? "새 에이전트를 만들거나 유효한 주소를 입력하세요." : "Create an agent or enter a valid address."}</p>}
@@ -623,7 +634,7 @@ export function GrantOnboarding({
 
                     {activeStep === 2 && <><div className="studio-form-section">
                         <FormSectionHead
-                            icon={Coins}
+                            icon={CoinsIcon}
                             title={t.s2Title}
                             description={t.s2Desc}
                         />
@@ -660,14 +671,14 @@ export function GrantOnboarding({
 
                     <div className="studio-form-section">
                         <FormSectionHead
-                            icon={UserRoundCheck}
+                            icon={VerifiedUserIcon}
                             title={t.s3Title}
                             description={t.s3Desc}
                         />
                         <div className="studio-segmented" aria-label={t.recipientScopeAria}>
                             <button
                                 type="button"
-                                data-active={draft.recipientMode === "fixed"}
+                                aria-pressed={draft.recipientMode === "fixed"}
                                 disabled={busy}
                                 onClick={() => update("recipientMode", "fixed")}
                             >
@@ -675,7 +686,7 @@ export function GrantOnboarding({
                             </button>
                             <button
                                 type="button"
-                                data-active={draft.recipientMode === "any"}
+                                aria-pressed={draft.recipientMode === "any"}
                                 disabled={busy}
                                 onClick={() => update("recipientMode", "any")}
                             >
@@ -703,7 +714,7 @@ export function GrantOnboarding({
                                 </Field>
                             ) : (
                                 <div className="studio-any-recipient">
-                                    <CircleAlert size={17} />
+                                    <AttentionIcon size={17} />
                                     <span>{t.anyRecipientWarning}</span>
                                 </div>
                             )}
@@ -735,18 +746,18 @@ export function GrantOnboarding({
 
                     {progress.kind === "error" ? (
                         <div className="studio-sign-error" role="alert">
-                            <CircleAlert size={17} />
+                            <AttentionIcon size={17} />
                             <span>{progress.reason}</span>
                         </div>
                     ) : null}
 
                     {activeStep === 3 && <p className="studio-privacy">
-                        <LockKeyhole size={15} />
+                        <PrivateLockIcon size={15} />
                         {t.privacyNote}
                     </p>}
                     {(activeStep > 0 || (isConnected && !wrongChain)) && <div className="studio-step-actions">
                         {activeStep > 0 && <button type="button" className="mapae-action mapae-action-secondary" disabled={busy} onClick={() => {setAttempted(false); setStep(activeStep - 1);}}>{ko ? "이전" : "Back"}</button>}
-                        {activeStep < 3 && <button type="button" className="mapae-action mapae-action-primary" disabled={!isConnected || wrongChain || busy} onClick={nextStep}>{activeStep === 2 ? ko ? "승인할 내용 확인" : "Review permission" : ko ? "다음" : "Continue"}<ArrowRight size={18} /></button>}
+                        {activeStep < 3 && <button type="button" className="mapae-action mapae-action-primary" disabled={!isConnected || wrongChain || busy} onClick={nextStep}>{activeStep === 2 ? ko ? "승인할 내용 확인" : "Review permission" : ko ? "다음" : "Continue"}<ArrowRightIcon size={18} /></button>}
                         {activeStep === 3 && <button type="submit" className="mapae-action mapae-action-primary" disabled={!formReady}>
                         {progress.kind === "signing"
                             ? t.submitSigning
@@ -759,7 +770,7 @@ export function GrantOnboarding({
                                   : wrongChain
                                     ? t.submitSwitchChain
                                     : t.submitCreate}
-                        {progress.kind === "idle" ? <ArrowRight size={18} /> : null}
+                        {progress.kind === "idle" ? <ArrowRightIcon size={18} /> : null}
                     </button>}
                     </div>}
                 </form>
@@ -781,7 +792,7 @@ function WalletStep({address, chainId, switching, busy, onSwitch}: {
     return (
         <div className="studio-wallet-block" data-tone="warning">
             <button type="button" className="mapae-action mapae-action-primary" disabled={switching || busy} onClick={onSwitch}>
-                <CircleAlert size={18} />
+                <AttentionIcon size={18} />
                 {switching ? t.walletSwitching : t.walletSwitch}
             </button>
             <small>{t.walletNoSignHere}</small>
@@ -794,7 +805,7 @@ function FormSectionHead({
     title,
     description,
 }: {
-    icon: typeof Bot;
+    icon: typeof AgentIcon;
     title: string;
     description: string;
 }) {
@@ -843,7 +854,7 @@ function AccountGate({
     if (state.kind === "idle") {
         return (
             <div className="studio-account-gate">
-                <Wallet size={18} />
+                <WalletIcon size={18} />
                 <div>
                     <strong>{t.gateIdleTitle}</strong>
                     <p>{t.gateIdleBody}</p>
@@ -869,7 +880,7 @@ function AccountGate({
         if (sponsor.kind === "configured") {
             return (
                 <div className="studio-account-gate" data-tone="ready">
-                    <BadgeCheck size={18} />
+                    <VerifiedSealIcon size={18} />
                     <div>
                         <strong>{t.gateSponsoredTitle}</strong>
                         <p>{t.gateSponsoredBody(short(state.smartAccount))}</p>
@@ -879,7 +890,7 @@ function AccountGate({
         }
         return (
             <div className="studio-account-gate" data-tone="warning">
-                <CircleAlert size={18} />
+                <AttentionIcon size={18} />
                 <div>
                     <strong>{t.gateMissingTitle}</strong>
                     <p>{t.gateMissingBody(short(state.smartAccount))}</p>
@@ -890,7 +901,7 @@ function AccountGate({
     if (state.kind === "error") {
         return (
             <div className="studio-account-gate" data-tone="warning">
-                <CircleAlert size={18} />
+                <AttentionIcon size={18} />
                 <div>
                     <strong>{t.gateErrorTitle}</strong>
                     <p>{state.reason}</p>
@@ -900,7 +911,7 @@ function AccountGate({
     }
     return (
         <div className="studio-account-gate" data-tone="ready">
-            <BadgeCheck size={18} />
+            <VerifiedSealIcon size={18} />
             <div>
                 <strong>{t.gateReadyTitle}</strong>
                 <p>{t.gateReadyBody(short(state.smartAccount))}</p>
@@ -929,7 +940,7 @@ function GrantPreview({
         <aside className="studio-grant-preview">
             <div className="studio-preview-orbit" aria-hidden="true">
                 <span />
-                <ShieldCheck size={35} />
+                <ShieldCheckIcon size={35} />
             </div>
             <span className="studio-kicker">{locale === "ko" ? "승인할 내용" : "SIGNING PREVIEW"}</span>
             <h2>{draft.agentName.trim() || t.previewFallbackName}</h2>
@@ -960,8 +971,14 @@ function GrantPreview({
                     <dd>{durationLabel(Number(draft.expirySeconds), locale)}</dd>
                 </div>
             </dl>
+            {draft.recipientMode === "any" && (
+                <div className="studio-any-recipient">
+                    <AttentionIcon size={18} aria-hidden="true" />
+                    <span>{t.anyRecipientWarning}</span>
+                </div>
+            )}
             <div className="studio-preview-check">
-                {validation.kind === "ok" ? <Check size={16} /> : <Link2 size={16} />}
+                {validation.kind === "ok" ? <CheckIcon size={16} /> : <LinkIcon size={16} />}
                 <span>
                     {validation.kind === "ok" ? t.previewReady : t.previewIncomplete}
                 </span>
@@ -987,13 +1004,13 @@ function ManualPermissionImport({
 
     return (
         <details className="studio-manual-import">
-            <summary>
+            <DetailsSummary>
                 <span>
-                    <FileKey2 size={17} />
+                    <PermissionIcon size={17} />
                     {t.importSummary}
                 </span>
                 <small>{t.importBadge}</small>
-            </summary>
+            </DetailsSummary>
             <form
                 onSubmit={(event) => {
                     event.preventDefault();
@@ -1080,16 +1097,6 @@ function unitLabel(
     return `${count} ${count === 1 ? noun : `${noun}s`}`;
 }
 
-/**
- * The one message an error is allowed to become on screen.
- *
- * `redactUrls` is not optional here. viem embeds the whole transport URL in every error it
- * raises, a private GIWA endpoint carries its API key in the URL *path*, and this string is
- * rendered straight into the DOM. `bun run check:logging` only inspects `console.*`, so a
- * response body or a JSX expression is a sink no gate would catch — which is exactly the
- * edge CLAUDE.md flags as "still on you".
- */
 function faultLine(error: unknown, locale: Locale): string {
-    if (error instanceof Error && error.message) return redactUrls(error.message);
-    return COPY[locale].faultFallback;
+    return requestMessage(error, locale, COPY[locale].faultFallback);
 }

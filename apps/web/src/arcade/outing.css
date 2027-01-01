@@ -14,7 +14,7 @@
 .arc-section-title { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:16px; margin-bottom:22px; }
 .arc-section-title h2 { margin:8px 0; font-size:clamp(22px,3vw,30px); }
 .arc-section-title p,.arc-section-title>small { margin:0; color:#baa98f; font-size:13px; line-height:1.7; }
-.arc-section-title .arc-overline { display:flex; gap:7px; align-items:center; color:#ddb980; font-size:11px; letter-spacing:.1em; }
+.arc-section-title .arc-overline { display:flex; gap:7px; align-items:center; color:#ddb980; font-size:12px; letter-spacing:.1em; }
 .arc-outing-list { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; }
 .arc-outing { min-width:0; padding:22px; border:1px solid #ba965048; border-radius:18px; background:linear-gradient(135deg,#392c2180,#161310d9); }
 .arc-outing[data-status="complete"] { border-color:#91ac734f; }
@@ -24,7 +24,7 @@
 .arc-outing-friend>div { flex:1; min-width:80px; }
 .arc-outing-friend strong { display:block; word-break:keep-all; overflow-wrap:anywhere; font-size:16px; }
 .arc-outing-friend>div>span { display:block; margin-top:5px; color:#bfb097; font-size:12px; }
-.arc-outing-status { display:flex; align-items:center; gap:4px; font-size:11px; color:#dfc695; }
+.arc-outing-status { display:flex; align-items:center; gap:4px; font-size:12px; color:#dfc695; }
 .arc-outing-progress { margin-top:22px; }
 .arc-outing-progress>span { display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap; color:#bbab94; font-size:12px; }
 .arc-outing-progress b { color:#ebd4af; font-weight:500; }
@@ -32,7 +32,7 @@
 .arc-outing-progress progress::-webkit-progress-bar { background:#62513c55; }
 .arc-outing-progress progress::-webkit-progress-value { background:#d5aa63; border-radius:6px; }
 .arc-outing-progress progress::-moz-progress-bar { background:#d5aa63; }
-.arc-outing-progress small { color:#b6a68b; font-size:11px; }
+.arc-outing-progress small { color:#b6a68b; font-size:12px; }
 .arc-outing-attention { font-size:13px; line-height:1.65; color:#e9bf83; }
 .arc-outing-actions { display:flex; gap:8px 18px; flex-wrap:wrap; align-items:center; margin-top:16px; }
 .arc-outing-actions button,.arc-section-title>button { min-height:44px; display:inline-flex; gap:6px; align-items:center; }

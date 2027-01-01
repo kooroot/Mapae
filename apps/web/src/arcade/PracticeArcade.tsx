@@ -9,9 +9,11 @@ import "./practice.css";
 import {BrandSelect} from "../components/BrandSelect";
 import {PlaySettings} from "./PlaySettings";
 import {useEffect, useRef, useState, type ReactNode} from "react";
-import {ArrowLeft, ArrowRight, Volume2, VolumeX} from "lucide-react";
+import {ArrowLeftIcon, ArrowRightIcon, ArrowUpRightIcon, MuteIcon, SoundIcon} from "../brand/icons";
 import {LocaleSwitch, useLocale} from "../lib/locale";
-import {localizePath, type Locale} from "../lib/i18n";
+import {landingUrl} from "../lib/config";
+import {localizeUrl, type Locale} from "../lib/i18n";
+import {arcadeSectionPath} from "./sections";
 import {ArcadeBrand} from "./ArcadeBrand";
 import {GuardianAvatar} from "./GuardianAvatar";
 import {Goblin, GameArt} from "./Characters";
@@ -30,9 +32,9 @@ import "./arcade.css";
 
 const COPY = {
     en: {
-        home: "Back to Mapae", demo: "HUMAN PRACTICE · FREE", soundOn: "Sound on", soundOff: "Sound off",
-        settings: "Play settings", reducedMotion: "Reduce motion", heading: "A little break. A little mischief.",
-        intro: "Pick a game. This time, you make the calls.", choose: "HUMAN PRACTICE", game: "Dokkaebi Stamp",
+        home: "Mapae Arcade home", demo: "HUMAN PRACTICE · FREE", soundOn: "Sound on", soundOff: "Sound off",
+        settings: "Play settings", reducedMotion: "Reduce motion", heading: "Practice games",
+        intro: "Choose a game to play yourself.", game: "Dokkaebi Stamp",
         gameSub: "Goblins get the stamp. Couriers get a pass.", sixty: "60 SEC", tap: "TAP TO PLAY", play: "Start practice",
         oneTicket: "Practice is always free. No tokens or allowance are spent.",
         how: "THE ENTIRE RULEBOOK", hit: "Stamp a goblin", hitSub: "+100 points · combos multiply", skip: "Let the courier pass", skipSub: "Wrong stamp: −100 · combo resets",
@@ -54,12 +56,12 @@ const COPY = {
         loading: "Opening the arcade…",
     },
     ko: {
-        home: "마패로 돌아가기", demo: "직접 연습 · 무료", soundOn: "소리 켬", soundOff: "소리 끔",
-        settings: "플레이 설정", reducedMotion: "움직임 줄이기", heading: "잠깐, 한 판 하고 갈까요?",
-        intro: "이번에는 내가 직접! 연습할 놀이를 골라요.", choose: "직접 연습하기", game: "도깨비 도장찍기",
+        home: "Mapae Arcade 홈", demo: "직접 연습 · 무료", soundOn: "소리 켬", soundOff: "소리 끔",
+        settings: "플레이 설정", reducedMotion: "움직임 줄이기", heading: "연습 게임",
+        intro: "직접 플레이할 게임을 고르세요.", game: "도깨비 도장찍기",
         gameSub: "도깨비는 콕! 마패 배달부는 통과!", sixty: "60초 한 판", tap: "톡 누르면 끝", play: "연습 시작하기",
         oneTicket: "직접 연습은 무료예요. 테스트 토큰과 용돈을 사용하지 않아요.",
-        how: "설명은 이게 전부!", hit: "도깨비는 찍어요", hitSub: "+100점 · 콤보를 쌓으면 배수 UP", skip: "배달부는 보내줘요", skipSub: "잘못 찍으면 −100점 · 콤보 초기화",
+        how: "도장 찍는 법", hit: "도깨비는 찍어요", hitSub: "+100점 · 5연속마다 배수 상승", skip: "배달부는 보내줘요", skipSub: "잘못 찍으면 −100점 · 연속 도장 초기화",
         player: "나의 전령", edit: "꾸미기", newPlayer: "같이 놀러 갈 작은 동료.", personality: "성향은 캐릭터 설정이에요. 게임 능력치는 모두 같아요.",
 
 
@@ -68,14 +70,14 @@ const COPY = {
         red: "주홍", jade: "비취", ink: "먹색", curious: "호기심쟁이", bold: "돌격대장", calm: "느긋한 친구",
         cancel: "돌아가기", save: "꾸미기 저장", nameHelp: "1–12자", controls: "창문을 톡 누르거나, 키보드 숫자 1–9로 찍어요.",
         result: "오늘의 오락 영수증", finished: "잘 놀았다, 우리 전령.", early: "짧고 굵게 놀았어요.", record: "최고 기록 경신!",
-        maxCombo: "최대 콤보", stamped: "퇴치한 도깨비", errors: "잘못 찍은 배달부", missed: "놓친 도깨비", spent: "이번 판 사용",
+        maxCombo: "최대 연속 도장", stamped: "퇴치한 도깨비", errors: "잘못 찍은 배달부", missed: "놓친 도깨비", spent: "이번 판 사용",
         free: "무료 연습", human: "사람이 직접 플레이 · 자동 플레이 없음",
-        retry: "한 번 더 연습하기", lobby: "오락실로 돌아가기",
+        retry: "한 번 더 연습하기", lobby: "아케이드로 돌아가기",
 
         duplicate: "이미 입장권을 사용한 판이에요.",
         soundError: "이 브라우저에서 소리를 켤 수 없어요. 소리 없이도 플레이할 수 있어요.",
-        ruleMiss: "8연속이면 피버 충전! 바로 쓰거나 황금 행렬을 기다려요. 갑옷은 두 번, 대장은 방어가 열릴 때 한 번씩, 세 번 찍으면 퇴치해요.",
-        loading: "오락실 문 여는 중…",
+        ruleMiss: "8연속이면 출두 충전! 바로 쓰거나 황금 행렬을 기다려요. 갑옷은 두 번, 대장은 방어가 열릴 때 한 번씩, 세 번 찍으면 퇴치해요.",
+        loading: "아케이드 문 여는 중…",
     },
 } satisfies Record<Locale, Record<string, string>>;
 type Screen = "lobby" | "play" | "result";
@@ -216,11 +218,11 @@ export function PracticeArcade({onBack, store, character, initialGame, initialRe
         if (!ok) setNotice(t.soundError);
     }
     return (
-        <main className="arcade arc-practice">
-            <header className="arc-header"><button className="arc-back" onClick={requestBack} aria-label={t.lobby}><ArrowLeft size={18} /></button>
-                <a className="arc-wordmark" href={localizePath("/", locale)} aria-label={t.home}><ArcadeBrand /></a>
+        <main className="arcade arc-practice mapae-inverse">
+            <header className="arc-header"><button className="arc-back" onClick={requestBack} aria-label={t.lobby}><ArrowLeftIcon size={18} /></button>
+                <a className="arc-wordmark" href={arcadeSectionPath("lobby", locale)} aria-label={t.home}><ArcadeBrand /></a>
                 <div className="arc-header-actions">
-                    <button className="arc-sound" aria-label={demo.sound ? t.soundOn : t.soundOff} aria-pressed={demo.sound} onClick={() => void toggleSound()}>{demo.sound ? <Volume2 size={18} /> : <VolumeX size={18} />}<span>{demo.sound ? t.soundOn : t.soundOff}</span></button>
+                    <button className="arc-sound" aria-label={demo.sound ? t.soundOn : t.soundOff} aria-pressed={demo.sound} onClick={() => void toggleSound()}>{demo.sound ? <SoundIcon size={18} /> : <MuteIcon size={18} />}<span>{demo.sound ? t.soundOn : t.soundOff}</span></button>
                     <PlaySettings onOpenChange={setSettingsOpen} ko={locale === "ko"} reducedMotion={demo.reducedMotion} onReducedMotionChange={reducedMotion => update(v => ({...v, reducedMotion}))} />
                     {screen !== "play" && <LocaleSwitch />}
                 </div>
@@ -233,20 +235,24 @@ export function PracticeArcade({onBack, store, character, initialGame, initialRe
                     <div className="practice-game-picker" role="group" aria-label={ko ? "연습할 게임" : "Practice game"}>{(["stamp", "race", "shop"] as const).map(game => <button key={game} aria-pressed={selectedGame === game} onClick={() => setSelectedGame(game)}><GameArt game={game} /><span>{GAME_NAMES[locale][game]}</span><small>{games[game].tag}</small></button>)}</div>
                     <div className="arc-lobby-grid">
                         <div className="arc-machines">
-                            <div className="arc-section-label"><span>01 — {t.choose}</span></div>
                             <section className="arc-cabinet">
-                                <div className="arc-cabinet-marquee"><span className="arc-bulbs" aria-hidden="true">● ● ●</span><span>{GAME_NAMES[locale][selectedGame]}</span><span className="arc-bulbs" aria-hidden="true">● ● ●</span></div>
-                                <div className="arc-cabinet-screen">
-                                    <div className="arc-game-tags"><span>{gameCopy.tag}</span><span>{gameCopy.control}</span></div>
-                                    <h2>{GAME_NAMES[locale][selectedGame]}</h2><p>{gameCopy.sub}</p>
-                                    <GameArt game={selectedGame} className="arc-practice-cover" />
-
+                                <GameArt game={selectedGame} className="arc-practice-cover" />
+                                <div className="arc-practice-game">
+                                    <div className="arc-game-tags">{gameCopy.tag} · {gameCopy.control}</div>
+                                    <h2>{GAME_NAMES[locale][selectedGame]}</h2>
+                                    <p>{gameCopy.sub}</p>
+                                    <div className="arc-control-deck">
+                                        <button className="mapae-action mapae-action-primary" disabled={!ready} onClick={() => begin()}>
+                                            {!ready ? t.loading : t.play}<ArrowRightIcon size={18} aria-hidden="true" />
+                                        </button>
+                                        {selectedGame === "stamp" && (
+                                            <button className="mapae-action mapae-action-secondary practice-drill-button" disabled={!ready} onClick={() => beginDrill()}>
+                                                {ko ? "대장만 10초 연습" : "Practice the chief · 10 seconds"}
+                                            </button>
+                                        )}
+                                    </div>
+                                    <p className="arc-cabinet-caption">{t.oneTicket}</p>
                                 </div>
-                                <div className="arc-control-deck"><div className="arc-joystick" aria-hidden="true"><i /><b /></div><button className="arc-button" disabled={!ready} onClick={() => {
-                                    begin();
-                                }}>{!ready ? t.loading : t.play}<ArrowRight size={19} /></button><div className="arc-arcade-buttons" aria-hidden="true"><i /><i /></div></div>
-                                <p className="arc-cabinet-caption">{t.oneTicket}</p>
-                                {selectedGame === "stamp" && <button className="arc-button arc-button-paper practice-drill-button" disabled={!ready} onClick={() => beginDrill()}>{ko ? "대장만 10초 연습" : "Practice the chief · 10 seconds"}<ArrowRight size={19} /></button>}
                             </section>
                             {selectedGame === "stamp" && <div className="arc-instructions"><span className="arc-overline">{t.how}</span><div className="arc-rule-pair"><div><Goblin /><span><b>{t.hit}</b><small>{t.hitSub}</small></span></div><div><GuardianAvatar appearance={character.appearance} color={character.color} /><span><b>{t.skip}</b><small>{t.skipSub}</small></span></div></div><GameGuide game="stamp" locale={locale} /><p>{t.ruleMiss}</p></div>}
 
@@ -270,7 +276,7 @@ export function PracticeArcade({onBack, store, character, initialGame, initialRe
                     return manual.game === "race" ? <RaceGame key={manual.id} {...props} /> : <ShopGame key={manual.id} {...props} initialConfig={shopConfig} memory={shopMemory} />;
                 })()}
                 </GameViewport>
-                {screen === "result" && manual && <><AgentReceipt ref={ritual} activity={manual} locale={locale} best={practiceBest(demo, manual.characterId, manual.game)} record={record} /><div className="practice-turn-actions"><button className="arc-button" onClick={() => begin(update(v => selectCharacter(v, manual.characterId)), gameSeed(manual), manual.outcome?.replay?.shop, manual.outcome?.replay?.shopMemory, manual.outcome?.replay?.aptitudes)}>{ko ? "같은 조건으로 다시 도전" : "Retry the same scenario"}<ArrowRight size={19} /></button><button className="arc-button arc-button-paper" onClick={() => begin(update(v => selectCharacter(v, manual.characterId)))}>{ko ? "새로운 판 연습" : "Practice a new scenario"}</button><button className="arc-text-button" onClick={lobby}>{ko ? "다른 게임 연습" : "Practice another game"}</button></div></>}
+                {screen === "result" && manual && <><AgentReceipt ref={ritual} activity={manual} locale={locale} best={practiceBest(demo, manual.characterId, manual.game)} record={record} /><div className="practice-turn-actions"><button className="mapae-action mapae-action-primary" onClick={() => begin(update(v => selectCharacter(v, manual.characterId)), gameSeed(manual), manual.outcome?.replay?.shop, manual.outcome?.replay?.shopMemory, manual.outcome?.replay?.aptitudes)}>{ko ? "같은 조건으로 다시 도전" : "Retry the same scenario"}<ArrowRightIcon size={19} /></button><button className="mapae-action mapae-action-secondary" onClick={() => begin(update(v => selectCharacter(v, manual.characterId)))}>{ko ? "새로운 판 연습" : "Practice a new scenario"}</button><button className="arc-text-button" onClick={lobby}>{ko ? "다른 게임 연습" : "Practice another game"}</button></div></>}
                 {screen === "result" && result && <section ref={ritual} className="arc-result-layout"><div className="arc-result-paper" data-ritual="paper">
                     <div className="arc-section-label"><span>{t.result}</span><span>NO. {demo.runs.length.toString().padStart(3, "0")}</span></div>
                     <div className="arc-result-character"><GuardianAvatar appearance={result.appearance} color={result.color} /><span>{result.name}<small>{t.human}</small></span><span className="arc-result-seal" data-ritual="seal">{locale === "ko" ? early ? "수고" : "완주" : "GG!"}</span></div>
@@ -280,18 +286,18 @@ export function PracticeArcade({onBack, store, character, initialGame, initialRe
                     {finishedGame && <><TurningPoints highlights={stampHighlights(finishedGame)} locale={locale} /><StampChallenges game={finishedGame} locale={locale} early={early} result /><StampCoach game={finishedGame} locale={locale} early={early} /></>}
                     <dl className="arc-receipt-lines"><div><dt>{t.spent}</dt><dd>{t.free}</dd></div><div><dt>{t.best}</dt><dd>{practiceBest(demo, result.characterId, "stamp").toLocaleString()} {t.points}</dd></div></dl>
                     <p className="arc-receipt-disclaimer">{t.demo}</p>
-                </div><div className="arc-result-actions"><button className="arc-button" onClick={() => begin(update(v => selectCharacter(v, result.characterId)), gameSeed(result), undefined, undefined, result.aptitudes)}>{ko ? "같은 조건으로 다시 도전" : "Retry the same scenario"}<ArrowRight size={19} /></button><button className="arc-button arc-button-paper" onClick={() => begin(update(v => selectCharacter(v, result.characterId)))}>{ko ? "새로운 판 연습" : "Practice a new scenario"}</button><button className="arc-text-button" onClick={lobby}>{ko ? "다른 게임 연습" : "Practice another game"}</button><button className="arc-text-button" onClick={() => beginDrill()}>{ko ? "대장만 10초 연습" : "Practice the chief · 10 seconds"}</button><ResultImage run={result} best={practiceBest(demo, result.characterId, "stamp")} locale={locale} /></div></section>}
+                </div><div className="arc-result-actions"><button className="mapae-action mapae-action-primary" onClick={() => begin(update(v => selectCharacter(v, result.characterId)), gameSeed(result), undefined, undefined, result.aptitudes)}>{ko ? "같은 조건으로 다시 도전" : "Retry the same scenario"}<ArrowRightIcon size={19} /></button><button className="mapae-action mapae-action-secondary" onClick={() => begin(update(v => selectCharacter(v, result.characterId)))}>{ko ? "새로운 판 연습" : "Practice a new scenario"}</button><button className="arc-text-button" onClick={lobby}>{ko ? "다른 게임 연습" : "Practice another game"}</button><button className="arc-text-button" onClick={() => beginDrill()}>{ko ? "대장만 10초 연습" : "Practice the chief · 10 seconds"}</button><ResultImage run={result} best={practiceBest(demo, result.characterId, "stamp")} locale={locale} /></div></section>}
                 {screen === "result" && finishedGame?.practice === "boss" && <section ref={ritual} className="practice-drill-result">
                     <span className="arc-overline">{ko ? "대장 구간 연습 · 10초" : "CHIEF PRACTICE · 10 SECONDS"}</span>
                     <h1 data-ritual="focus" tabIndex={-1}>{ko ? "열리는 순간을 익혀 봐요" : "Find your moment"}</h1>
                     <div className="arc-result-stats" data-ritual="stats"><div><span>{ko ? "성공한 타격" : "Successful stamps"}</span><b>{finishedGame.bossHits} / 3</b></div><div><span>{ko ? "정통 타격" : "Perfect stamps"}</span><b>{finishedGame.perfectHits} / 3</b></div></div>
                     <StampCoach game={finishedGame} locale={locale} early={early} />
                     <p>{ko ? "짧은 연습이에요. 용돈·입장권을 쓰지 않고 최고 기록에도 포함되지 않아요." : "A short drill. No allowance, ticket or personal-best record."}</p>
-                    <div className="practice-turn-actions"><button className="arc-button" onClick={() => beginDrill(drillSeed!)}>{ko ? "대장 다시 연습" : "Retry chief drill"}<ArrowRight size={19} /></button><button className="arc-button arc-button-paper" onClick={() => begin()}>{ko ? "60초 한 판 시작" : "Start a full 60-second round"}</button><button className="arc-text-button" onClick={lobby}>{ko ? "놀이 고르기" : "Choose a game"}</button></div>
+                    <div className="practice-turn-actions"><button className="mapae-action mapae-action-primary" onClick={() => beginDrill(drillSeed!)}>{ko ? "대장 다시 연습" : "Retry chief drill"}<ArrowRightIcon size={19} /></button><button className="mapae-action mapae-action-secondary" onClick={() => begin()}>{ko ? "60초 한 판 시작" : "Start a full 60-second round"}</button><button className="arc-text-button" onClick={lobby}>{ko ? "놀이 고르기" : "Choose a game"}</button></div>
                 </section>}
                 <ConfirmDialog open={exitOpen} onOpenChange={setExitOpen} title={ko ? "연습을 마칠까요?" : "Leave practice?"} confirm={ko ? "연습 마치기" : "Leave practice"} cancel={ko ? "계속하기" : "Keep playing"} onConfirm={leave}><p>{ko ? "이번 연습은 중단으로 남고 점수는 저장되지 않아요. 사용되는 토큰은 없어요." : "This practice stays unfinished without a score. No tokens are spent."}</p></ConfirmDialog>
                 {(screen === 'lobby' || screen === 'result') && resultAction?.(selectedGame)}
-                {screen !== "play" && <footer className="arc-footer"><p>{t.demo}</p><a href={localizePath("/", locale)}>MAPAE.IO ↗</a></footer>}
+                {screen !== "play" && <footer className="arc-footer"><p>{t.demo}</p><a href={localizeUrl(landingUrl, locale)}>MAPAE.IO <ArrowUpRightIcon size={15} aria-hidden="true" /></a></footer>}
             </div>
         </main>
     );

@@ -1,6 +1,15 @@
 import {useEffect, useState} from 'react';
 import {useLocation} from '@tanstack/react-router';
-import {CalendarDays, CircleAlert, Compass, Flag, LoaderCircle, RefreshCw, Users} from 'lucide-react';
+import {
+    AttentionIcon,
+    CalendarIcon,
+    CompassIcon,
+    FlagIcon,
+    PeopleIcon,
+    RefreshIcon,
+    SpinnerIcon,
+} from '../../brand/icons';
+import {DetailsSummary} from '../../components/DetailsSummary';
 import {GAME_NAMES, type GameId} from '@mapae/arcade';
 import {guardianName} from '@mapae/arcade/guardians';
 import {
@@ -48,13 +57,13 @@ export function RankingSection({desk, walletWaiting, onSendOuting}: {desk: Guard
         <SectionHeading section="ranking" desk={desk} />
         <div className="rank-tabs" role="group" aria-label={ko ? '순위표 고르기' : 'Choose a board'}>
             {BOARDS.map(id => <button key={id} type="button" aria-pressed={board === id} onClick={() => setBoard(id)}>
-                {id === 'season' ? <Flag size={20} aria-hidden="true" /> : id === 'team' ? <Users size={20} aria-hidden="true" /> : id === 'devotion' ? <CalendarDays size={20} aria-hidden="true" /> : <GameThumb game={id} />}
+                {id === 'season' ? <FlagIcon size={20} aria-hidden="true" /> : id === 'team' ? <PeopleIcon size={20} aria-hidden="true" /> : id === 'devotion' ? <CalendarIcon size={20} aria-hidden="true" /> : <GameThumb game={id} />}
                 <span>{id === 'season' ? SEASON_NAME[locale] : id === 'team' ? TEAM_NAME[locale] : id === 'devotion' ? DEVOTION_NAME[locale] : GAME_NAMES[locale][id]}</span>
             </button>)}
         </div>
         {board === 'season' ? <SeasonBoard desk={desk} walletWaiting={walletWaiting} /> : board === 'team' ? <TeamBoard desk={desk} walletWaiting={walletWaiting} /> : <>
             <GameBoard key={board} desk={desk} board={board} />
-            <DeskGate desk={desk} walletWaiting={walletWaiting} need="guardian"><MyGuardians desk={desk} onSendOuting={onSendOuting} /></DeskGate>
+            <DeskGate section="ranking" desk={desk} walletWaiting={walletWaiting} need="guardian"><MyGuardians desk={desk} onSendOuting={onSendOuting} /></DeskGate>
         </>}
         <Rules locale={locale} />
     </div>;
@@ -76,9 +85,9 @@ function GameBoard({desk, board}: {desk: GuardianDesk; board: GameBoardId}) {
         </div>}
         {remote.value ? <><Board board={remote.value} mine={new Set(mine)} locale={locale} />
             <FullBoard key={boardPeriod} board={remote.value} mine={mine} mineBelow={placesBelow(desk.ranking.standings, board, period)} locale={locale} /></>
-            : remote.error ? <div className="rank-error" role="alert"><CircleAlert size={18} aria-hidden="true" /><p>{ko ? '순위표를 불러오지 못했어요. 잠시 뒤 저절로 다시 읽어 와요.' : 'The board could not load. It will try again shortly.'}</p>
-                <button type="button" className="arc-button arc-button-paper" disabled={remote.loading} onClick={remote.retry}><RefreshCw size={16} aria-hidden="true" />{ko ? '지금 다시 불러오기' : 'Retry now'}</button></div>
-            : <p role="status" className="rank-empty"><LoaderCircle size={16} className="arc-loading-icon" aria-hidden="true" /> {ko ? '순위표를 불러오고 있어요…' : 'Loading the board…'}</p>}
+            : remote.error ? <div className="rank-error" role="alert"><AttentionIcon size={18} aria-hidden="true" /><p>{ko ? '순위표를 불러오지 못했어요. 잠시 뒤 저절로 다시 읽어 와요.' : 'The board could not load. It will try again shortly.'}</p>
+                <button type="button" className="mapae-action mapae-action-secondary" disabled={remote.loading} onClick={remote.retry}><RefreshIcon size={16} aria-hidden="true" />{ko ? '지금 다시 불러오기' : 'Retry now'}</button></div>
+            : <p role="status" className="rank-empty"><SpinnerIcon size={16} className="arc-loading-icon" aria-hidden="true" /> {ko ? '순위표를 불러오고 있어요…' : 'Loading the board…'}</p>}
     </section>;
 }
 
@@ -95,8 +104,8 @@ function MyGuardians({desk, onSendOuting}: {desk: GuardianDesk; onSendOuting: (g
         <span className="arc-overline">{ko ? '오늘의 랭크 도전' : 'Today’s ranked rounds'}</span>
         <h2 id="rank-mine-title">{ko ? '내 전령의 자리' : 'Where my guardians stand'}</h2>
         {!standings ? ranking.error
-            ? <div className="rank-error" role="alert"><CircleAlert size={18} aria-hidden="true" /><p>{ko ? '내 전령의 순위를 불러오지 못했어요. 잠시 뒤 저절로 다시 읽어 와요.' : 'Your guardians’ standings could not load. They will try again shortly.'}</p></div>
-            : <p role="status"><LoaderCircle size={16} className="arc-loading-icon" aria-hidden="true" /> {ko ? '순위를 확인하고 있어요…' : 'Checking standings…'}</p>
+            ? <div className="rank-error" role="alert"><AttentionIcon size={18} aria-hidden="true" /><p>{ko ? '내 전령의 순위를 불러오지 못했어요. 잠시 뒤 저절로 다시 읽어 와요.' : 'Your guardians’ standings could not load. They will try again shortly.'}</p></div>
+            : <p role="status"><SpinnerIcon size={16} className="arc-loading-icon" aria-hidden="true" /> {ko ? '순위를 확인하고 있어요…' : 'Checking standings…'}</p>
             : <ul className="rank-guardians">
                 {revealed.map((token, index) => {
                     const standing = standings.guardians.find(g => g.tokenId === token.tokenId);
@@ -111,7 +120,7 @@ function MyGuardians({desk, onSendOuting}: {desk: GuardianDesk; onSendOuting: (g
                             {RANKED_GAMES.map(game => {
                                 const left = RANKED_ATTEMPTS - standing.games[game].attemptsUsed, today = standing.games[game].today;
                                 return <li key={game}><RankLine locale={locale} game={game} guardian={standing} leader={standings.leaders[game]} weekly />
-                                    {left > 0 && <button type="button" className="arc-text-button" disabled={busy} onClick={() => onSendOuting(game, token.tokenId)}><Compass size={16} aria-hidden="true" />{ko ? '랭크 도전 보내기' : 'Send a ranked round'}</button>}
+                                    {left > 0 && <button type="button" className="arc-text-button" disabled={busy} onClick={() => onSendOuting(game, token.tokenId)}><CompassIcon size={16} aria-hidden="true" />{ko ? '랭크 도전 보내기' : 'Send a ranked round'}</button>}
                                     {today && today.rank > BOARD_ROWS && <Nearby rows={today.nearby} self={token.tokenId} locale={locale} />}
                                     {today && <ShareActions target={{kind: 'run', tokenId: token.tokenId, game, day: standings.day}} standing={today} locale={locale} />}
                                 </li>;
@@ -162,5 +171,5 @@ function Rules({locale}: {locale: Locale}) {
         'Zodiac teams add every teammate’s season points and race by total; the weekly view adds daily-board points with no attendance bonus.',
         'Free play and practice scores never count; only verified outing results reach the boards. Test tokens only.',
     ];
-    return <details className="rank-rules"><summary>{ko ? '랭킹 규칙' : 'How rankings work'}</summary><ul>{items.map(item => <li key={item}>{item}</li>)}</ul></details>;
+    return <details className="rank-rules"><DetailsSummary>{ko ? '랭킹 규칙' : 'How rankings work'}</DetailsSummary><ul>{items.map(item => <li key={item}>{item}</li>)}</ul></details>;
 }

@@ -1,4 +1,4 @@
-import {ChevronDown} from "lucide-react";
+import {DetailsSummary} from "../../components/DetailsSummary";
 import {useState} from "react";
 import {MOCK_USDC} from "@mapae/shared";
 import {useLocale} from "../../lib/locale";
@@ -101,7 +101,7 @@ export function TaskSchedule({value, change, limit}: {value: Schedule; change: (
                 onToggle={(e) => expand(e.currentTarget.open)}
                 onInvalid={() => expand(true)}
             >
-                <summary>
+                <DetailsSummary>
                     <span>{ko ? "실행 조건" : "Run conditions"}</span>
                     <small>
                         {custom
@@ -110,8 +110,7 @@ export function TaskSchedule({value, change, limit}: {value: Schedule; change: (
                               ? "최소 잔액과 네트워크 혼잡도"
                               : "Balance and network usage"}
                     </small>
-                    <ChevronDown size={17} aria-hidden="true" />
-                </summary>
+                </DetailsSummary>
                 <div className="mk-input-pair">
                     <label>
                         {ko ? "남겨둘 최소 잔액" : "Balance to keep"} · {MOCK_USDC.symbol}

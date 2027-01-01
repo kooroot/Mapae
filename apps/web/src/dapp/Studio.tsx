@@ -9,31 +9,32 @@ import {
 } from "@mapae/delegation/delegation-status";
 import {fromTokenAmount, MOCK_USDC} from "@mapae/shared";
 import {
-    Activity,
-    ArrowLeft,
-    ArrowUpRight,
-    CircleGauge,
-    Clock3,
-    Droplets,
-    FileKey2,
-    Fingerprint,
-    KeyRound,
-    LockKeyhole,
-    RefreshCw,
-    RotateCcwKey,
-    ShieldCheck,
-    ShieldOff,
-    Sparkles,
-    TimerReset,
-    WalletCards,
-    type LucideIcon,
-} from "lucide-react";
-import {useEffect, useMemo, useState} from "react";
+    ActivityIcon,
+    ArrowLeftIcon,
+    ArrowUpRightIcon,
+    ClockIcon,
+    ConfirmedIcon,
+    FaucetIcon,
+    FingerprintIcon,
+    KeyIcon,
+    LimitIcon,
+    PaymentCardsIcon,
+    PermissionIcon,
+    PrivateLockIcon,
+    ReceiptIcon,
+    RefreshIcon,
+    RestartTimerIcon,
+    RestoreKeyIcon,
+    RevokeIcon,
+    ShieldCheckIcon,
+    type MapaeIcon,
+} from "../brand/icons";
+import {useEffect, useMemo, useRef, useState} from "react";
 import {PassEmblem, Wordmark} from "../brand/marks";
 import {AccountChip} from "./AccountChip";
 import {AgentCenter} from "./AgentCenter";
 import {currentBudget} from "../lib/agent-portfolio";
-import {AgentGrantList} from "./AgentGrantList";
+import {formatTimestamp} from "./display";
 import {GrantOnboarding, type ExistingAgent, type GrantPlacement} from "./GrantOnboarding";
 import {Web3Providers} from "./Web3Providers";
 import {
@@ -83,10 +84,10 @@ type ReceiptWindow = {
 const RECEIPT_LOOKBACK_BLOCKS = 50_000n;
 
 /** Locale-independent section chrome; the kickers are English in both locales. */
-const SECTION_META: Record<DetailSection, {eyebrow: string; icon: LucideIcon}> = {
-    overview: {eyebrow: "LIVE AUTHORITY", icon: CircleGauge},
-    activity: {eyebrow: "ONCHAIN ACTIVITY", icon: Activity},
-    security: {eyebrow: "OWNER CONTROL", icon: ShieldCheck},
+const SECTION_META: Record<DetailSection, {eyebrow: string; icon: MapaeIcon}> = {
+    overview: {eyebrow: "LIVE AUTHORITY", icon: LimitIcon},
+    activity: {eyebrow: "ONCHAIN ACTIVITY", icon: ActivityIcon},
+    security: {eyebrow: "OWNER CONTROL", icon: ShieldCheckIcon},
 };
 
 const COPY: Record<
@@ -237,10 +238,10 @@ const COPY: Record<
         expiredHeading: "This permission has expired.",
         ownerOnlyHeading: "Only the owner can end this permission.",
         killSwitchBody:
-            "A single EIP-712 signature from the owner wallet disables this delegation on chain. The sponsor covers the EntryPoint deposit at revocation time, so the owner wallet needs no GIWA ETH.",
+            "Sign with the owner wallet to request revocation. Once confirmed on chain, this permission can no longer be used to pay.",
         capCheckTitle: "Cap enforcement",
         capCheckBody:
-            "The amount and period are checked by ERC20PeriodTransferEnforcer, not by a backend.",
+            "The contract checks the amount and period at each payment.",
         ownerCheckTitle: "Owner verification",
         ownerCheckBody: "The revocation signer must match the smart account's actual owner.",
         inputCheckTitle: "Input handling",
@@ -253,12 +254,12 @@ const COPY: Record<
         revocationAbsentBody: "No revocation endpoint is configured.",
         stepOwnerTitle: "Owner wallet check",
         stepOwnerBody: "The connected wallet is checked against the smart account owner first.",
-        stepSignTitle: "UserOperation signature",
+        stepSignTitle: "Sign with your wallet",
         stepSignBody:
-            "The owner signs an EIP-712 message carrying the current nonce and the GIWA chain ID.",
-        stepSubmitTitle: "EntryPoint submission · sponsored",
+            "Check the GIWA network and the permission, then sign the revocation.",
+        stepSubmitTitle: "Confirm revocation",
         stepSubmitBody:
-            "The sponsor tops up the deposit, the relayer submits, and DelegationManager disables the delegation.",
+            "Wait for the status to change to Revoked. Previous payments remain in your history.",
         pillRevoked: "Revoked",
         pillExpired: "Expired",
         pillNotStarted: "Not started",
@@ -266,7 +267,7 @@ const COPY: Record<
         loading: "Reading permission state from GIWA",
         readFaultHeading: "Could not read chain state.",
         retry: "Try again",
-        statusReadError: "Check the public GIWA RPC response and try again.",
+        statusReadError: "Check the GIWA connection and try again.",
         receiptsReadError:
             "Could not read settlement events. Check the read window or the RPC status.",
     },
@@ -317,9 +318,9 @@ const COPY: Record<
         chainTime: "체인 시각 기준",
         delegationDepth: "위임 깊이",
         depthValue: (links) => `${links}단`,
-        depthIndirect: "중간 링크가 더 좁을 수 있음",
+        depthIndirect: "중간 위임의 한도가 더 낮을 수 있음",
         depthDirect: "직접 위임",
-        engravingTitle: "체인이 읽은 각인",
+        engravingTitle: "체인에 기록된 조건",
         fullHistory: "전체 이력",
         since: (timestamp) => `${timestamp} 이후`,
         lastBlocks: (blocks) => `최근 ${blocks} 블록`,
@@ -335,27 +336,27 @@ const COPY: Record<
         expiredHeading: "이 권한은 만료되었습니다.",
         ownerOnlyHeading: "소유자만 권한을 끝낼 수 있습니다.",
         killSwitchBody:
-            "소유자 지갑의 EIP-712 서명 한 번으로 이 위임을 온체인에서 비활성화합니다. EntryPoint 예치금은 회수 시점에 스폰서가 대납하므로, 소유자 지갑에 GIWA ETH가 없어도 됩니다.",
-        capCheckTitle: "한도 강제",
+            "소유자 지갑으로 서명하면 체인에 회수 요청을 보냅니다. 처리가 끝나면 이 권한으로 더 이상 결제할 수 없습니다.",
+        capCheckTitle: "결제 한도",
         capCheckBody:
-            "금액과 주기는 backend가 아니라 ERC20PeriodTransferEnforcer가 검사합니다.",
+            "체인에서 결제할 때마다 금액과 기간이 승인한 범위 안에 있는지 확인합니다.",
         ownerCheckTitle: "소유자 검증",
-        ownerCheckBody: "회수 서명자는 smart account의 실제 owner와 일치해야 합니다.",
-        inputCheckTitle: "입력 보존",
+        ownerCheckBody: "이 결제 계정을 소유한 지갑만 권한을 회수할 수 있습니다.",
+        inputCheckTitle: "권한 코드 보관",
         inputCheckBody:
-            "권한 코드는 이 브라우저에 보관합니다 — 아직 정산하지 않은 권한이 새로고침으로 사라지지 않도록. 서버로 보내지 않고 URL에도 기록하지 않습니다. 에이전트 세션 키는 아예 저장하지 않습니다.",
+            "권한 코드는 이 브라우저에 보관합니다. 서버나 URL에 남기지 않습니다. 새 에이전트 키는 탭을 닫으면 사라집니다.",
         revocationPathTitle: "회수 경로",
         revocationSponsoredBody:
-            "회수 예치금은 스폰서가 대납합니다. 서명 권한은 소유자 지갑에만 있습니다.",
+            "스폰서가 회수에 필요한 예치금을 대신 냅니다. 소유자 지갑의 서명은 필요합니다.",
         revocationLocalBody: "이 로컬 환경에는 회수 제출기가 구성되어 있습니다.",
-        revocationAbsentBody: "회수 엔드포인트가 설정되지 않았습니다.",
+        revocationAbsentBody: "이 환경에서는 회수 요청을 보낼 수 없습니다.",
         stepOwnerTitle: "소유자 지갑 확인",
-        stepOwnerBody: "연결 지갑과 smart account owner를 먼저 대조합니다.",
-        stepSignTitle: "UserOperation 서명",
-        stepSignBody: "현재 nonce와 GIWA chain ID를 넣은 EIP-712 메시지를 서명합니다.",
-        stepSubmitTitle: "EntryPoint 제출 · 대납",
+        stepOwnerBody: "연결한 지갑이 결제 계정의 소유자인지 확인합니다.",
+        stepSignTitle: "지갑에서 서명",
+        stepSignBody: "GIWA 네트워크와 회수할 권한을 확인하고 지갑에서 서명합니다.",
+        stepSubmitTitle: "회수 결과 확인",
         stepSubmitBody:
-            "스폰서가 예치금을 채우고 릴레이어가 제출하면 DelegationManager가 해당 위임을 비활성화합니다.",
+            "제출 후 상태가 ‘회수됨’으로 바뀌었는지 확인하세요. 이전 결제 내역은 그대로 남습니다.",
         pillRevoked: "회수됨",
         pillExpired: "만료됨",
         pillNotStarted: "미개시",
@@ -363,7 +364,7 @@ const COPY: Record<
         loading: "GIWA에서 권한 상태를 읽고 있습니다",
         readFaultHeading: "체인 상태를 읽지 못했습니다.",
         retry: "다시 시도",
-        statusReadError: "공개 GIWA RPC 응답을 확인하고 다시 시도해 주세요.",
+        statusReadError: "GIWA에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.",
         receiptsReadError:
             "정산 이벤트를 읽지 못했습니다. 조회 범위 또는 RPC 상태를 확인해 주세요.",
     },
@@ -386,8 +387,16 @@ function StudioBody() {
     const [newGrantAgent, setNewGrantAgent] = useState<ExistingAgent>();
     const library = useGrantLibrary();
     const [refreshKey, setRefreshKey] = useState(0);
-    const [recovering, setRecovering] = useState(false);
+    const [created, setCreated] = useState<"key" | "code">();
+    const [recovery, setRecovery] = useState<"reading" | "failed" | number>();
+    const recoveryRun = useRef(0);
     const {address: owner} = useAccount();
+
+    useEffect(() => {
+        setRecovery(undefined);
+        setCreated(undefined);
+        return () => {recoveryRun.current++;};
+    }, [owner]);
 
     const loadedState = useMemo(() => parsePermissionContext(loadedRaw), [loadedRaw]);
     const permission = loadedState.kind === "ok" ? loadedState : undefined;
@@ -413,6 +422,7 @@ function StudioBody() {
     }, [receipts, locale]);
 
     function openGrant(grant: SessionGrant) {
+        setCreated(undefined);
         setLoadedRaw(grant.artifact.permissionContext);
         setSection("overview");
     }
@@ -437,8 +447,9 @@ function StudioBody() {
      * Recovered entries carry no agent key, because the chain never held one.
      */
     async function recoverFromChain() {
-        if (!owner) return;
-        setRecovering(true);
+        if (!owner || !library.hydrated || recovery === "reading") return;
+        const run = ++recoveryRun.current;
+        setRecovery("reading");
         try {
             const head = await publicClient.getBlockNumber();
             const recovered = await recoverGrantsFromChain({
@@ -449,12 +460,18 @@ function StudioBody() {
             // Only genuinely new contexts are added. `add` replaces on a context match, so
             // adding blindly would rename a grant the owner already named to "Recovered
             // agent" — recovery must not overwrite what it was meant to rescue.
+            if (run !== recoveryRun.current) return;
             const known = new Set(library.grants.map((item) => item.artifact.permissionContext));
+            let added = 0;
             for (const grant of recovered) {
-                if (!known.has(grant.artifact.permissionContext)) library.add(grant);
+                if (known.has(grant.artifact.permissionContext)) continue;
+                known.add(grant.artifact.permissionContext);
+                library.add(grant);
+                added++;
             }
-        } finally {
-            setRecovering(false);
+            setRecovery(added);
+        } catch {
+            if (run === recoveryRun.current) setRecovery("failed");
         }
     }
 
@@ -472,6 +489,7 @@ function StudioBody() {
     }
 
     function changeSection(next: StudioSection) {
+        setCreated(undefined);
         if (next === "create") setNewGrantAgent(undefined);
         setSection(next);
     }
@@ -494,7 +512,7 @@ function StudioBody() {
     const sectionCopy = STUDIO_SECTIONS[locale][detailSection];
 
     return (
-        <div className="studio-shell">
+        <div className="studio-shell mapae-inverse">
             <StudioSidebar
                 section={section}
                 activeGrant={
@@ -538,12 +556,15 @@ function StudioBody() {
                         agent={newGrantAgent}
                         onGranted={(grant, placement) => {
                             addGrant(grant, placement);
-                            if (placement === "placed") trackEngagement({event: "studio_granted", locale});
+                            if (placement === "placed") {
+                                setCreated(grant.agentKey ? "key" : "code");
+                                trackEngagement({event: "studio_granted", locale});
+                            }
                         }}
                         onImported={importPermission}
                     />
                 ) : section === "agents" || !permission ? (
-                    <AgentGrantList
+                    <AgentCenter key={owner} owner={owner} confirmed={confirmed}
                         grants={library.hydrated ? library.grants : undefined}
                         selectedContext={loadedRaw}
                         onSelect={openGrant}
@@ -551,16 +572,28 @@ function StudioBody() {
                         onCreateForAgent={createForAgent}
                         onForget={forgetGrant}
                         onRecover={recoverFromChain}
-                        recovering={recovering}
-                    >
-                        {library.hydrated && <AgentCenter key={owner} owner={owner} grants={library.grants} confirmed={confirmed}
-                            onSelect={openGrant} onRevoked={hash => {
-                                setConfirmed(previous => new Set(previous).add(hash));
-                                trackEngagement({event: "studio_revoked", locale});
-                            }}/>}
-                    </AgentGrantList>
+                        recovery={recovery}
+                        onRevoked={hash => {
+                            setConfirmed(previous => new Set(previous).add(hash));
+                            trackEngagement({event: "studio_revoked", locale});
+                        }}
+                    />
                 ) : (
                     <div className="studio-workspace">
+                        {created && section === "overview" && (
+                            <div className="studio-created mapae-success">
+                                <ConfirmedIcon size={22} aria-hidden="true" />
+                                <div role="status">
+                                    <strong>{locale === "ko" ? "결제 권한을 만들었습니다." : "Permission created."}</strong>
+                                    <p>{created === "key"
+                                        ? locale === "ko" ? "탭을 닫기 전에 내 에이전트에서 새 키와 권한 코드를 안전하게 보관하세요." : "Save the new key and permission code in My agents before closing this tab."
+                                        : locale === "ko" ? "내 에이전트에서 권한 코드를 복사해 연결하세요." : "Copy the permission code from My agents to connect your agent."}</p>
+                                </div>
+                                <button type="button" className="mapae-action mapae-action-secondary mapae-action-small" onClick={() => changeSection("agents")}>
+                                    {locale === "ko" ? "내 에이전트" : "My agents"}
+                                </button>
+                            </div>
+                        )}
                         {/* The sidebar's grant sub-nav does not fit the phone tab bar, so the
                             three detail screens get their own row at the top of the page. */}
                         <nav className="studio-segmented studio-detail-tabs" aria-label={t.grantNavAria}>
@@ -570,7 +603,7 @@ function StudioBody() {
                                     key={key}
                                     data-active={section === key}
                                     aria-current={section === key ? "page" : undefined}
-                                    onClick={() => setSection(key)}
+                                    onClick={() => changeSection(key)}
                                 >
                                     {STUDIO_SECTIONS[locale][key].label}
                                 </button>
@@ -578,7 +611,7 @@ function StudioBody() {
                         </nav>
                         <header className="studio-page-head">
                             <div>
-                                <span className="studio-kicker">{locale === "ko" ? section === "overview" ? "사용 가능한 권한" : section === "activity" ? "결제 내역" : "소유자 관리" : meta.eyebrow}</span>
+                                <span className="studio-kicker">{locale === "ko" ? section === "overview" ? "결제 권한" : section === "activity" ? "결제 내역" : "소유자 관리" : meta.eyebrow}</span>
                                 <h1>{sectionCopy.title}</h1>
                                 <p>{sectionCopy.description}</p>
                             </div>
@@ -590,7 +623,7 @@ function StudioBody() {
                                     title={t.refreshAria}
                                     onClick={() => setRefreshKey((value) => value + 1)}
                                 >
-                                    <RefreshCw size={17} />
+                                    <RefreshIcon size={17} />
                                 </button>
                                 <button
                                     type="button"
@@ -665,7 +698,7 @@ function StudioSidebar({
                     data-active={section === "create"}
                     onClick={() => onSectionChange("create")}
                 >
-                    <FileKey2 size={18} />
+                    <PermissionIcon size={18} />
                     <span>{t.createGrant}</span>
                 </button>
                 <button
@@ -673,11 +706,11 @@ function StudioSidebar({
                     data-active={section === "agents"}
                     onClick={() => onSectionChange("agents")}
                 >
-                    <WalletCards size={18} />
+                    <PaymentCardsIcon size={18} />
                     <span>{t.myAgents}</span>
                 </button>
                 <a href={localizeUrl(marketplaceUrl, locale)} target="_blank" rel="noopener noreferrer">
-                    <ArrowUpRight size={18} aria-hidden="true" />
+                    <ArrowUpRightIcon size={18} aria-hidden="true" />
                     <span>{t.market}</span>
                 </a>
             </nav>
@@ -716,11 +749,11 @@ function StudioSidebar({
 
             <div className="studio-sidebar-foot">
                 <a href={localizeUrl(landingUrl, locale)}>
-                    <ArrowLeft size={15} />
+                    <ArrowLeftIcon size={15} />
                     <span>{t.aboutMapae}</span>
                 </a>
                 <a href={locale === "ko" ? `${docsUrl}/readme.ko` : docsUrl} target="_blank" rel="noreferrer noopener">
-                    <ArrowUpRight size={15} />
+                    <ArrowUpRightIcon size={15} />
                     <span>{t.techDocs}</span>
                 </a>
                 <p>{t.footCaption}</p>
@@ -861,13 +894,13 @@ function Overview({
                         </>
                     ) : (
                         <div className="studio-no-cap">
-                            <CircleGauge size={30} />
+                            <LimitIcon size={30} />
                             <p>{t.noCapCaveat}</p>
                         </div>
                     )}
                     <div className="studio-topup">
                         <a className="mapae-action mapae-action-secondary" href={localizeUrl(faucetUrl, locale)} target="_blank" rel="noreferrer noopener">
-                            <Droplets size={14} />
+                            <FaucetIcon size={14} />
                             {t.faucetAction}
                         </a>
                         <p className="studio-amount-note">{t.faucetHint}</p>
@@ -884,14 +917,14 @@ function Overview({
 
             <section className="studio-metric-grid" aria-label={t.metricsAria}>
                 <Metric
-                    icon={WalletCards}
+                    icon={PaymentCardsIcon}
                     label={t.payerAccount}
                     value={short(status.delegator)}
                     detail={t.payerAccountDetail}
                     href={explorerAddressUrl(status.delegator)}
                 />
                 <Metric
-                    icon={Clock3}
+                    icon={ClockIcon}
                     label={t.period}
                     value={
                         status.limit
@@ -905,7 +938,7 @@ function Overview({
                     }
                 />
                 <Metric
-                    icon={TimerReset}
+                    icon={RestartTimerIcon}
                     label={t.expiry}
                     value={
                         status.validity?.notAfter
@@ -915,7 +948,7 @@ function Overview({
                     detail={status.expired ? t.alreadyExpired : t.chainTime}
                 />
                 <Metric
-                    icon={KeyRound}
+                    icon={KeyIcon}
                     label={t.delegationDepth}
                     value={t.depthValue(permission.links)}
                     detail={permission.links > 1 ? t.depthIndirect : t.depthDirect}
@@ -934,7 +967,7 @@ function Overview({
                         rel="noreferrer noopener"
                     >
                         Explorer
-                        <ArrowUpRight size={15} />
+                        <ArrowUpRightIcon size={15} />
                     </a>
                 </header>
                 <dl className="studio-detail-list">
@@ -963,7 +996,7 @@ function Metric({
     detail,
     href,
 }: {
-    icon: LucideIcon;
+    icon: MapaeIcon;
     label: string;
     value: string;
     detail: string;
@@ -977,7 +1010,7 @@ function Metric({
             <span>{label}</span>
             <strong>{value}</strong>
             <small>{detail}</small>
-            {href ? <ArrowUpRight className="studio-metric-arrow" size={15} /> : null}
+            {href ? <ArrowUpRightIcon className="studio-metric-arrow" size={15} /> : null}
         </>
     );
 
@@ -1039,7 +1072,7 @@ function ActivityView({receipts}: {receipts: ReadState<ReceiptWindow>}) {
                 </header>
                 {rows.length === 0 ? (
                     <div className="studio-empty-activity">
-                        <Activity size={26} />
+                        <ActivityIcon size={26} />
                         <h3>{t.emptyWindowTitle}</h3>
                         <p>{t.emptyWindowNote(String(fromBlock))}</p>
                     </div>
@@ -1056,7 +1089,7 @@ function ActivityView({receipts}: {receipts: ReadState<ReceiptWindow>}) {
                                     rel="noreferrer noopener"
                                 >
                                     <i aria-hidden="true">
-                                        <Sparkles size={17} />
+                                        <ReceiptIcon size={17} aria-hidden="true" />
                                     </i>
                                     <div>
                                         <strong>
@@ -1073,7 +1106,7 @@ function ActivityView({receipts}: {receipts: ReadState<ReceiptWindow>}) {
                                         </span>
                                     </div>
                                     <code>{short(receipt.transactionHash)}</code>
-                                    <ArrowUpRight size={17} />
+                                    <ArrowUpRightIcon size={17} />
                                 </a>
                             ))}
                     </div>
@@ -1102,7 +1135,7 @@ function SecurityView({
         <div className="studio-security-view">
             <section className="studio-revoke-card" data-halted={halted}>
                 <div className="studio-revoke-icon" aria-hidden="true">
-                    {halted ? <ShieldOff size={28} /> : <RotateCcwKey size={28} />}
+                    {halted ? <RevokeIcon size={28} /> : <RestoreKeyIcon size={28} />}
                 </div>
                 <div>
                     <span className="studio-kicker">{locale === "ko" ? "권한 회수" : "OWNER KILL SWITCH"}</span>
@@ -1129,32 +1162,32 @@ function SecurityView({
 
             <section className="studio-security-grid">
                 <SecurityCheck
-                    icon={ShieldCheck}
+                    icon={ShieldCheckIcon}
                     title={t.capCheckTitle}
-                    state="ONCHAIN"
+                    state={locale === "ko" ? "체인에서 확인" : "On chain"}
                     body={t.capCheckBody}
                 />
                 <SecurityCheck
-                    icon={Fingerprint}
+                    icon={FingerprintIcon}
                     title={t.ownerCheckTitle}
-                    state="ERC-1271"
+                    state={locale === "ko" ? "지갑 서명" : "Owner signature"}
                     body={t.ownerCheckBody}
                 />
                 <SecurityCheck
-                    icon={LockKeyhole}
+                    icon={PrivateLockIcon}
                     title={t.inputCheckTitle}
-                    state="THIS BROWSER"
+                    state={locale === "ko" ? "이 브라우저" : "This browser"}
                     body={t.inputCheckBody}
                 />
                 <SecurityCheck
-                    icon={RotateCcwKey}
+                    icon={RestoreKeyIcon}
                     title={t.revocationPathTitle}
                     state={
                         sponsored.kind === "configured"
-                            ? "SPONSORED"
+                            ? locale === "ko" ? "비용 대납" : "Sponsored"
                             : submitter.kind === "configured"
-                              ? "LOCAL READY"
-                              : "NOT CONFIGURED"
+                              ? locale === "ko" ? "로컬 연결" : "Local"
+                              : locale === "ko" ? "연결 안 됨" : "Not connected"
                     }
                     body={
                         sponsored.kind === "configured"
@@ -1208,7 +1241,7 @@ function SecurityCheck({
     state,
     body,
 }: {
-    icon: LucideIcon;
+    icon: MapaeIcon;
     title: string;
     state: string;
     body: string;
@@ -1259,7 +1292,7 @@ function ReadFault({reason, onRetry}: {reason: string; onRetry?: () => void}) {
     const t = COPY[locale];
     return (
         <div className="studio-read-fault" role="alert">
-            <ShieldOff size={25} />
+            <RevokeIcon size={25} />
             <div>
                 <h2>{t.readFaultHeading}</h2>
                 <p>{reason}</p>
@@ -1394,16 +1427,4 @@ function formatDuration(seconds: bigint, locale: Locale): string {
         en: `${String(seconds)} ${seconds === 1n ? "second" : "seconds"}`,
         ko: `${String(seconds)}초`,
     });
-}
-
-function formatTimestamp(seconds: bigint, locale: Locale): string {
-    if (seconds <= 0n || seconds > 8_640_000_000_000n) return "—";
-    return new Intl.DateTimeFormat(locale === "ko" ? "ko-KR" : "en-US", {
-        month: "short",
-        day: "numeric",
-        hour: "2-digit",
-        minute: "2-digit",
-        hour12: false,
-        timeZone: "UTC",
-    }).format(new Date(Number(seconds) * 1000));
 }

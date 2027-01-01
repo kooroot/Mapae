@@ -143,7 +143,7 @@ button.brief-trend-head{cursor:pointer;touch-action:manipulation}
 @container(max-width:410px){
     .brief-trends{--rank-key:32px;--rank-gap:6px}
     :is(.brief-rankings,.brief-periods){font-size:clamp(12px,3.8cqw,14px)}
-    .brief-rankings thead span{font-size:11px}
+    .brief-rankings thead span{font-size:12px}
     .brief .brief-price-line{font-size:12px;gap:5px}
     .brief .brief-rankings td>:is(a,button){grid-template-columns:minmax(0,1fr)}
     .brief-rankings td>:is(a,button) svg{display:none}
@@ -151,14 +151,14 @@ button.brief-trend-head{cursor:pointer;touch-action:manipulation}
 }
 @container(max-width:310px){
     .brief-trend-title strong{font-size:16px}
-    :is(.brief-rankings,.brief-periods) thead th,.brief-rankings tbody th{font-size:11px}
-    .brief .brief-price-line{font-size:11px}
+    :is(.brief-rankings,.brief-periods) thead th,.brief-rankings tbody th{font-size:12px}
+    .brief .brief-price-line{font-size:12px}
 }
 @container(max-width:270px){
     .brief-trends{--rank-key:28px;--rank-gap:4px}
     .brief .brief-rankings td>:is(a,button){gap:1px}
     .brief-rankings td>:is(a,button)>span:nth-child(2){white-space:normal;overflow-wrap:anywhere}
-    :is(.brief-rankings,.brief-periods),.brief-breadth{font-size:11px}
+    :is(.brief-rankings,.brief-periods),.brief-breadth{font-size:12px}
     .brief-trend-action{font-size:12px}
 }
 
@@ -169,7 +169,7 @@ button.brief-trend-head{cursor:pointer;touch-action:manipulation}
 .brief .brief-rank-pair a {min-height:34px;white-space:nowrap}
 .brief .brief-rank-pair a[target] {gap:3px}
 .brief .brief-rank-pair a[target] svg {color:var(--brief-text)}
-.brief .brief-label .brief-follow {margin:-5px 0 -5px auto}
+.brief .brief-label .brief-follow {width:44px;min-height:44px;margin:-6px -6px -6px auto}
 @container (max-width:760px) {
     .brief .brief-rank-pair {flex-direction:column;align-items:stretch;justify-content:center;gap:0;padding:3px 0}
     .brief .brief-rank-pair a {justify-content:end;min-height:31px;gap:3px}

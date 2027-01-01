@@ -5,7 +5,8 @@ import {ERROR_COPY, FAUCET_COPY, formatAmount, formatWait, MISSION_COPY, TESTNET
 
 describe("faucet copy", () => {
     test("amounts read as short decimals in each kind's units", () => {
-        expect(formatAmount("1000000000", "musdc")).toBe("1000");
+        expect(formatAmount("1000000000", "musdc")).toBe("1,000");
+        expect(formatAmount("1234567500000", "musdc")).toBe("1,234,567.5");
         expect(formatAmount(1_500_000n, "musdc")).toBe("1.5");
         expect(formatAmount("5000000000000000", "eth")).toBe("0.005");
         expect(formatAmount(0n, "eth")).toBe("0");
@@ -17,6 +18,13 @@ describe("faucet copy", () => {
         expect(formatWait((6 * 1440 + 2 * 60 + 5) * 60_000, "ko")).toBe("6일 2시간");
         expect(formatWait(1_000, "en")).toBe("1 min");
         expect(formatWait(-5_000, "ko")).toBe("1분");
+    });
+
+    test("a claim window reads as a frequency", () => {
+        expect(FAUCET_COPY.ko.cadence(1)).toBe("하루에 한 번");
+        expect(FAUCET_COPY.ko.cadence(7)).toBe("7일에 한 번");
+        expect(FAUCET_COPY.en.cadence(1)).toBe("Once a day");
+        expect(FAUCET_COPY.en.cadence(7)).toBe("Once every 7 days");
     });
 
     test("every error the page can hold has a sentence in both languages", () => {

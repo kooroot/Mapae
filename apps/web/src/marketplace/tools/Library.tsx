@@ -1,4 +1,13 @@
-import {ArrowLeft, ArrowRight, ChevronDown, Clock3, Pause, Play, RefreshCw, Trash2} from "lucide-react";
+import {
+    ArrowLeftIcon,
+    ArrowRightIcon,
+    ChevronDownIcon,
+    ClockIcon,
+    DeleteIcon,
+    PauseIcon,
+    PlayIcon,
+    RefreshIcon,
+} from "../../brand/icons";
 import {useCallback, useEffect, useRef, useState} from "react";
 import type {Address} from "viem";
 import {control, list, read, start} from "./client";
@@ -88,7 +97,7 @@ export function Agents({owner, ko, edit}: Props) {
         return <Editor ko={ko} agent={active} owner={owner} tool={active.plan.tool} />;
     const retry = (
         <button
-            className="kit-btn"
+            className="mapae-action mapae-action-secondary"
             type="button"
             disabled={!!busy}
             onClick={() => {
@@ -96,7 +105,7 @@ export function Agents({owner, ko, edit}: Props) {
                 void run("refresh", () => refresh());
             }}
         >
-            <RefreshCw size={15} className={busy === "refresh" ? "mapae-spinner" : ""} />
+            <RefreshIcon size={15} className={busy === "refresh" ? "mapae-spinner" : ""} />
             {ko ? "새로고침" : "Refresh"}
         </button>
     );
@@ -149,15 +158,15 @@ export function Agents({owner, ko, edit}: Props) {
                     </div>
                     {!data.agents.length ? (
                         <div className="kit-empty">
-                            <Clock3 size={30} />
+                            <ClockIcon size={30} />
                             <h2>{ko ? "아직 저장한 에이전트가 없습니다" : "No saved agents yet"}</h2>
                             <p>
                                 {ko
                                     ? "자주 쓰는 도구를 에이전트로 저장하면 실행 기록을 비교할 수 있습니다."
                                     : "Choose a tool and save it to collect your reports here."}
                             </p>
-                            <a className="kit-btn kit-primary" href="#tools">
-                                {ko ? "도구 고르기" : "Choose a tool"} <ArrowRight size={15} />
+                            <a className="mapae-action mapae-action-primary" href="#tools">
+                                {ko ? "도구 고르기" : "Choose a tool"} <ArrowRightIcon size={15} />
                             </a>
                         </div>
                     ) : (
@@ -172,7 +181,7 @@ export function Agents({owner, ko, edit}: Props) {
                                                 </a>
                                             </h2>
                                             <span className="kit-muted">
-                                                <Clock3 size={14} /> {cadence(a, ko)}
+                                                <ClockIcon size={14} /> {cadence(a, ko)}
                                             </span>
                                         </div>
                                         <Path recipe={a.plan} ko={ko} />
@@ -181,10 +190,10 @@ export function Agents({owner, ko, edit}: Props) {
                                             <button
                                                 type="button"
                                                 disabled={!!busy}
-                                                className="kit-btn kit-primary"
+                                                className="mapae-action mapae-action-primary"
                                                 onClick={() => act(a, "start")}
                                             >
-                                                <Play size={14} />
+                                                <PlayIcon size={14} />
                                                 {busy === a.id
                                                     ? ko
                                                         ? "처리 중…"
@@ -193,17 +202,17 @@ export function Agents({owner, ko, edit}: Props) {
                                                       ? "실행하고 기록"
                                                       : "Run and record"}
                                             </button>
-                                            <a className="kit-btn" href={"#tools/edit/" + a.id}>
+                                            <a className="mapae-action mapae-action-secondary" href={"#tools/edit/" + a.id}>
                                                 {ko ? "수정" : "Edit"}
                                             </a>
                                             {a.schedule.cadence !== "manual" && (
                                                 <button
-                                                    className="kit-btn"
+                                                    className="mapae-action mapae-action-secondary"
                                                     disabled={!!busy}
                                                     type="button"
                                                     onClick={() => act(a, a.paused ? "resume" : "pause")}
                                                 >
-                                                    {a.paused ? <Play size={14} /> : <Pause size={14} />}
+                                                    {a.paused ? <PlayIcon size={14} /> : <PauseIcon size={14} />}
                                                     {a.paused ? (ko ? "예약 재개" : "Resume") : ko ? "예약 정지" : "Pause"}
                                                 </button>
                                             )}
@@ -213,7 +222,7 @@ export function Agents({owner, ko, edit}: Props) {
                                                 disabled={!!busy}
                                                 onClick={() => ask(a.id)}
                                             >
-                                                <Trash2 size={14} />
+                                                <DeleteIcon size={14} />
                                                 {ko ? "삭제" : "Delete"}
                                             </button>
                                         </div>
@@ -224,12 +233,12 @@ export function Agents({owner, ko, edit}: Props) {
                                                         ? "에이전트, 예약과 실행 기록을 모두 삭제할까요?"
                                                         : "Delete this agent, schedule and all run history?"}
                                                 </span>
-                                                <button type="button" className="kit-btn" onClick={() => ask("")}>
+                                                <button type="button" className="mapae-action mapae-action-secondary" onClick={() => ask("")}>
                                                     {ko ? "취소" : "Cancel"}
                                                 </button>
                                                 <button
                                                     type="button"
-                                                    className="kit-btn kit-danger"
+                                                    className="mapae-action kit-danger"
                                                     onClick={() => act(a, "delete")}
                                                 >
                                                     {ko ? "모두 삭제" : "Delete permanently"}
@@ -275,7 +284,7 @@ export function Agents({owner, ko, edit}: Props) {
                                                     : "Done"}
                                         </span>
                                         <time>{when(r.at, ko)}</time>
-                                        <ChevronDown size={16} />
+                                        <ChevronDownIcon size={16} />
                                     </button>
                                     {detail(String(r.id))}
                                 </div>
@@ -283,11 +292,11 @@ export function Agents({owner, ko, edit}: Props) {
                             {data.more && (
                                 <button
                                     type="button"
-                                    className="kit-btn"
+                                    className="mapae-action mapae-action-secondary"
                                     disabled={!!busy}
                                     onClick={() => void run("more", () => refresh(data.runs.at(-1)?.id))}
                                 >
-                                    <ArrowLeft size={14} />
+                                    <ArrowLeftIcon size={14} />
                                     {ko ? "이전 기록 더 보기" : "More history"}
                                 </button>
                             )}

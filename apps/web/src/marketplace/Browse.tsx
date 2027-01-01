@@ -1,5 +1,6 @@
 import {useInfiniteQuery, useQuery} from "@tanstack/react-query";
-import {ArrowUpRight, Check, ChevronDown, Copy} from "lucide-react";
+import {ArrowRightIcon, ArrowUpRightIcon, CheckIcon, CopyIcon} from "../brand/icons";
+import {DetailsSummary} from "../components/DetailsSummary";
 import {useState} from "react";
 import {appUrl, docsUrl, faucetUrl} from "../lib/config";
 import {localizeUrl, type Locale} from "../lib/i18n";
@@ -35,7 +36,7 @@ export function Browse({select}: Selection) {
             {shops.isError && <p className="mkt-error" role="alert">{ERROR_COPY[errorCode(shops.error)][locale]}</p>}
             {shops.isSuccess && rows.length === 0 && <p className="mkt-quiet">{t.browse.empty}</p>}
             <div className="mkt-shops">{rows.map((shop) => <ShopRow key={shop.slug} shop={shop} select={select} />)}</div>
-            {shops.hasNextPage && <button type="button" className="mkt-action mkt-action-secondary" disabled={shops.isFetchingNextPage} onClick={() => void shops.fetchNextPage()}>{t.browse.more}</button>}
+            {shops.hasNextPage && <button type="button" className="mapae-action mapae-action-secondary" disabled={shops.isFetchingNextPage} onClick={() => void shops.fetchNextPage()}>{t.browse.more}</button>}
         </section>
     );
 }
@@ -48,12 +49,11 @@ function ShopRow({shop, select}: {shop: ListedShop} & Selection) {
     const shelf = useQuery({queryKey: ["market-shelf", shop.slug], queryFn: () => readShelf(shop.slug), enabled: open, staleTime: 30_000, retry: 1});
     return (
         <details className="mkt-shop" onToggle={(event) => setOpen(event.currentTarget.open)}>
-            <summary>
+            <DetailsSummary>
                 <span className="mkt-shop-name"><strong>{shop.name}</strong>{shop.official && <em className="mkt-badge mkt-badge-official">{t.browse.official}</em>}{shop.kind === "external" && <em className="mkt-badge mkt-badge-external">{t.browse.external}</em>}</span>
                 <code>/s/{shop.slug}</code>
                 <span className="mkt-shop-meta">{t.browse.items(shop.items)}</span>
-                <ChevronDown size={18} aria-hidden="true" />
-            </summary>
+            </DetailsSummary>
             {open && shelf.isPending && <p className="mkt-quiet">{t.browse.shelfLoading}</p>}
             {shelf.isError && <p className="mkt-error" role="alert">{ERROR_COPY[errorCode(shelf.error)][locale]}</p>}
             {shelf.data && <ShelfList shelf={shelf.data} locale={locale} select={item => select({shop, item})} />}
@@ -75,11 +75,11 @@ export function ShelfList({shelf, locale, select}: {shelf: Shelf; locale: Locale
                     <li key={item.key} className="mkt-item">
                         <div className="mkt-item-head"><strong>{item.name}</strong><span className="mkt-price">{t.price(item.price)}</span></div>
                         {item.description && <p className="mkt-item-description">{item.description}</p>}
-                        {parseListingPrice(item.price) !== null && <button type="button" className="mkt-action mkt-action-primary mkt-action-small mk-buy" onClick={() => select(item)}>
-                            {t.browse.review}<ArrowUpRight size={15} aria-hidden="true" />
+                        {parseListingPrice(item.price) !== null && <button type="button" className="mapae-action mapae-action-primary mapae-action-small mk-buy" onClick={() => select(item)}>
+                            {t.browse.review}<ArrowRightIcon size={15} aria-hidden="true" />
                         </button>}
                         <details className="mkt-agent-path">
-                            <summary>{t.browse.say}<ChevronDown size={15} aria-hidden="true" /></summary>
+                            <DetailsSummary>{t.browse.say}</DetailsSummary>
                             <p className="mkt-prompt">{t.browse.prompt(path)}</p>
                             <div className="mkt-path"><span>{item.url ? t.browse.url : t.browse.path}</span><code>{path}</code><CopyButton value={path} label={item.url ? t.browse.copyUrl : t.browse.copy} locale={locale} /></div>
                         </details>
@@ -95,10 +95,10 @@ export function CopyButton({value, label, locale}: {value: string; label: string
     const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
     return (
         <>
-            <button type="button" className="mkt-action mkt-action-secondary mkt-action-small" onClick={async () => {
+            <button type="button" className="mapae-action mapae-action-secondary mapae-action-small" onClick={async () => {
                 try {await navigator.clipboard.writeText(value); setState("copied");} catch {setState("failed");}
             }}>
-                {state === "copied" ? <Check size={15} aria-hidden="true" /> : <Copy size={15} aria-hidden="true" />}{state === "copied" ? t.copied : label}
+                {state === "copied" ? <CheckIcon size={15} aria-hidden="true" /> : <CopyIcon size={15} aria-hidden="true" />}{state === "copied" ? t.copied : label}
             </button>
             {state === "failed" && <small className="mkt-copy-failed" role="status">{t.copyFailed}</small>}
         </>
@@ -110,13 +110,13 @@ export function HowToBuy({locale}: {locale: Locale}) {
     const t = MARKET_COPY[locale].howTo;
     return (
         <details className="mkt-howto">
-            <summary>{t.title}<ChevronDown size={16} aria-hidden="true" /></summary>
+            <DetailsSummary>{t.title}</DetailsSummary>
             <ol>{t.steps.map((step) => <li key={step}>{step}</li>)}</ol>
             <p>{t.note}</p>
             <div className="mkt-links">
-                <a href={localizeUrl(appUrl, locale)}>{t.studio}<ArrowUpRight size={15} aria-hidden="true" /></a>
-                <a href={localizeUrl(faucetUrl, locale)}>{t.faucet}<ArrowUpRight size={15} aria-hidden="true" /></a>
-                <a href={docsUrl} target="_blank" rel="noopener noreferrer">{t.docs}<ArrowUpRight size={15} aria-hidden="true" /></a>
+                <a href={localizeUrl(appUrl, locale)}>{t.studio}<ArrowUpRightIcon size={15} aria-hidden="true" /></a>
+                <a href={localizeUrl(faucetUrl, locale)}>{t.faucet}<ArrowUpRightIcon size={15} aria-hidden="true" /></a>
+                <a href={docsUrl} target="_blank" rel="noopener noreferrer">{t.docs}<ArrowUpRightIcon size={15} aria-hidden="true" /></a>
             </div>
         </details>
     );

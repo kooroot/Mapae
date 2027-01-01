@@ -1,7 +1,8 @@
 import {MOCK_USDC} from "@mapae/shared";
 import {formatListingPrice} from "@mapae/shared/marketplace";
 import {useQuery} from "@tanstack/react-query";
-import {ArrowUpRight, RefreshCw} from "lucide-react";
+import {ArrowRightIcon, ArrowUpRightIcon, RefreshIcon} from "../../brand/icons";
+import {DetailsSummary} from "../../components/DetailsSummary";
 import {useState} from "react";
 import {isHash, type Address, type Hex} from "viem";
 import {explorerTxUrl} from "../../lib/config";
@@ -50,7 +51,7 @@ function Lookup({owner, refresh}: {owner: Address; refresh: () => void}) {
                 if (!e.currentTarget.open) setFound(undefined);
             }}
         >
-            <summary>{ko ? "트랜잭션 해시로 주문 찾기" : "Find by transaction hash"}</summary>
+            <DetailsSummary>{ko ? "트랜잭션 해시로 주문 찾기" : "Find by transaction hash"}</DetailsSummary>
             <form
                 onSubmit={(e) => {
                     e.preventDefault();
@@ -72,7 +73,7 @@ function Lookup({owner, refresh}: {owner: Address; refresh: () => void}) {
                         setFailure("");
                     }}
                 />
-                <button className="mkt-action mkt-action-secondary" disabled={busy || !isHash(value)} type="submit">
+                <button className="mapae-action mapae-action-secondary" disabled={busy || !isHash(value)} type="submit">
                     {busy ? (ko ? "확인 중…" : "Checking…") : ko ? "주문 찾기" : "Find order"}
                 </button>
             </form>
@@ -135,7 +136,7 @@ function History({owner}: {owner: Address}) {
                         : "Settled purchases and scheduled orders. Only you can open your results."}
                 </p>
                 <button className="mk-refresh" type="button" disabled={query.isFetching} onClick={() => void query.refetch()}>
-                    <RefreshCw size={15} />
+                    <RefreshIcon size={15} />
                     {ko ? "새로고침" : "Refresh"}
                 </button>
             </div>
@@ -147,7 +148,7 @@ function History({owner}: {owner: Address}) {
                             : "Some submitted orders still need settlement verification."}
                     </span>
                     <button
-                        className="mkt-action mkt-action-secondary mkt-action-small"
+                        className="mapae-action mapae-action-secondary mapae-action-small"
                         type="button"
                         disabled={checking || query.isFetching}
                         onClick={() => void reconcile()}
@@ -191,7 +192,7 @@ function History({owner}: {owner: Address}) {
                                         })}
                                     </span>
                                     <a className="mkt-text-button" target="_blank" rel="noopener noreferrer" href={explorerTxUrl(row.tx)}>
-                                        {ko ? "트랜잭션" : "Transaction"} <ArrowUpRight size={14} />
+                                        {ko ? "트랜잭션" : "Transaction"} <ArrowUpRightIcon size={14} />
                                     </a>
                                 </div>
                                 {row.progress !== "open" && (
@@ -222,13 +223,13 @@ function History({owner}: {owner: Address}) {
                 ))}
             {(page > 0 || query.data?.more) && (
                 <div className="mk-buttons">
-                    <button type="button" className="mkt-action mkt-action-secondary" disabled={!page} onClick={() => setPage(page - 1)}>
+                    <button type="button" className="mapae-action mapae-action-secondary" disabled={!page} onClick={() => setPage(page - 1)}>
                         {ko ? "이전" : "Previous"}
                     </button>
                     <span>{page + 1}</span>
                     <button
                         type="button"
-                        className="mkt-action mkt-action-secondary"
+                        className="mapae-action mapae-action-secondary"
                         disabled={!query.data?.more}
                         onClick={() => setPage(page + 1)}
                     >
@@ -248,16 +249,18 @@ export function OrdersPage() {
                 <h1>{ko ? "내 주문" : "My orders"}</h1>
                 <a className="mk-head-link" href="#tasks">
                     {ko ? "작업 관리" : "Manage tasks"}
-                    <ArrowUpRight size={15} />
+                    <ArrowRightIcon size={15} aria-hidden="true" />
                 </a>
             </header>
             <Account
+                illustration="ticket"
                 guestIntro={
-                    <p>
-                        {ko
-                            ? "구매에 사용한 계정으로 로그인하면 결과를 다시 확인할 수 있습니다."
-                            : "Sign in with the account you used to purchase."}
-                    </p>
+                    <div>
+                        <h2 className="mkt-panel-title">{ko ? "주문 내역과 결제 결과" : "Receipts and order results"}</h2>
+                        <p className="mkt-quiet">{ko
+                            ? "구매에 쓴 계정으로 로그인하세요. 결제가 끝난 주문은 다시 결제하지 않고 저장된 결과를 확인할 수 있습니다."
+                            : "Sign in with the account you used to buy. Open saved results for paid orders without paying again."}</p>
+                    </div>
                 }
             >
                 {(account) => <History key={account.owner} owner={account.owner} />}

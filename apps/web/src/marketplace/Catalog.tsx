@@ -1,9 +1,18 @@
 import {useQueries} from "@tanstack/react-query";
 import {useHydrated} from "@tanstack/react-router";
-import {ArrowRight, BadgeCheck, ChevronDown, Search, X} from "lucide-react";
+import {
+    ArrowRightIcon,
+    ArrowUpRightIcon,
+    ChevronDownIcon,
+    CloseIcon,
+    SearchIcon,
+    VerifiedSealIcon,
+} from "../brand/icons";
 import {useState} from "react";
 import {toTokenAmount} from "@mapae/shared";
 import {useLocale} from "../lib/locale";
+import {faucetUrl} from "../lib/config";
+import {localizeUrl} from "../lib/i18n";
 import {useDirectory} from "./Browse";
 import {readShelf} from "./client";
 import {shelfProducts, type Product} from "./agent";
@@ -111,7 +120,12 @@ export function Catalog({data, choose, select}: {data: CatalogData; choose: (ser
     const [sort, setSort] = useState(0);
     const query = text.trim().normalize("NFKC").toLowerCase();
     const includeShops = filter !== "official" && filter !== "free";
-    const rows: Entry[] = [...OFFICIAL.map(free => ({free})), ...data.products.map(product => ({product})), ...FREE.map(free => ({free}))];
+    const agents = OFFICIAL.map(free => ({free}));
+    const products = data.products.map(product => ({product}));
+    // Keep the first row stable while shops load. Put the first shop row within reach.
+    const rows: Entry[] = [
+        ...agents.slice(0, 3), ...products.slice(0, 3), ...agents.slice(3), ...products.slice(3), ...FREE.map(free => ({free})),
+    ];
     const visible = rows.filter(row => {
         const key = "free" in row ? (official(row.free) ? "official" : "free") : row.product.shop.kind;
         if (filter !== "all" && filter !== key) return false;
@@ -125,18 +139,26 @@ export function Catalog({data, choose, select}: {data: CatalogData; choose: (ser
             <div className="mk-heading">
                 <h2 id="service-title">{t.title}</h2>
                 <div className="mk-tools">
-                    <div className="mk-search"><Search size={17} aria-hidden="true" /><input type="text" disabled={!hydrated} aria-label={t.search} placeholder={t.search} value={text} onChange={e => setText(e.target.value)} />
-                        {text && <button type="button" aria-label={t.reset} onClick={() => setText("")}><X size={16} /></button>}
+                    <div className="mk-search"><SearchIcon size={17} aria-hidden="true" /><input type="text" disabled={!hydrated} aria-label={t.search} placeholder={t.search} value={text} onChange={e => setText(e.target.value)} />
+                        {text && <button type="button" aria-label={t.reset} onClick={() => setText("")}><CloseIcon size={16} /></button>}
                     </div>
                     <div className="mk-sort"><select disabled={!hydrated} aria-label={t.sort} value={sort} onChange={e => setSort(Number(e.target.value))}>
                         {t.order.map((label,i) => <option key={label} value={i}>{label}</option>)}
-                    </select><ChevronDown size={15} aria-hidden="true" /></div>
+                    </select><ChevronDownIcon size={15} aria-hidden="true" /></div>
                 </div>
             </div>
-            <div className="mk-subnav mk-filter" role="group" aria-label={t.filter}>
-                {FILTERS.map(name => <button key={name} type="button" disabled={!hydrated} aria-pressed={name === filter} onClick={() => setFilter(name)}>{t.filters[name]}</button>)}
+            <div className="mk-category-row">
+                <div className="mk-subnav mk-filter" role="group" aria-label={t.filter}>
+                    {FILTERS.map(name => <button key={name} type="button" disabled={!hydrated} aria-pressed={name === filter} onClick={() => setFilter(name)}>{t.filters[name]}</button>)}
+                </div>
+                <div className="mk-token-guide">
+                    <span>{locale === "ko" ? "상품을 고르고 테스트 토큰으로 결제하세요." : "Choose a product and pay with test tokens."}</span>
+                    <a href={localizeUrl(faucetUrl, locale) + "#tab=musdc"} target="_blank" rel="noopener noreferrer">
+                        {locale === "ko" ? "테스트 토큰 받기" : "Get test tokens"} <ArrowUpRightIcon size={15} aria-hidden="true" />
+                    </a>
+                </div>
             </div>
-            <div className="mk-grid">
+            <div className="mk-grid" aria-busy={includeShops && data.loading}>
                 {visible.map(row => {
                     const product = "product" in row ? row.product : null;
                     const {name, description} = "free" in row ? services[row.free] : row.product.item;
@@ -148,17 +170,17 @@ export function Catalog({data, choose, select}: {data: CatalogData; choose: (ser
                         </span>
                         <span className="mk-product-info">
                             {"free" in row && official(row.free) && <span className="mk-provider">
-                                MAPAE <BadgeCheck size={15} aria-label={t.official} />
+                                MAPAE <VerifiedSealIcon size={15} aria-label={t.official} />
                                 {locale === "ko" && <bdi>· {SERVICES.en[row.free].name}</bdi>}
                             </span>}
                             {product && <span className="mk-provider">
                                 <bdi>{product.shop.name}</bdi>
-                                {product.shop.official && <BadgeCheck size={15} aria-label={t.official} />}
+                                {product.shop.official && <VerifiedSealIcon size={15} aria-label={t.official} />}
                                 {product.shop.kind === "external" && <em>API</em>}
                             </span>}
                             <strong dir="auto">{name}</strong>
                             {description && <span className="mk-description" dir="auto">{description}</span>}
-                            <span className="mk-price"><span>{product ? MARKET_COPY[locale].price(product.item.price) : t.free}</span><ArrowRight size={19} aria-hidden="true" /></span>
+                            <span className="mk-price"><span>{product ? MARKET_COPY[locale].price(product.item.price) : t.free}</span><ArrowRightIcon size={19} aria-hidden="true" /></span>
                         </span>
                     </button>;
                 })}
@@ -173,7 +195,7 @@ export function Catalog({data, choose, select}: {data: CatalogData; choose: (ser
                     </button>
                 </div>
             )}
-            {includeShops && data.more && <button className="mkt-action mkt-action-secondary mk-more" type="button" disabled={data.loading} onClick={data.loadMore}>{t.more}</button>}
+            {includeShops && data.more && <button className="mapae-action mapae-action-secondary mk-more" type="button" disabled={data.loading} onClick={data.loadMore}>{t.more}</button>}
         </section>
     );
 }

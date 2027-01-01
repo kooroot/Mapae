@@ -1,4 +1,5 @@
-import {Bell, CalendarClock, Check, Plus, X} from "lucide-react";
+import {AddIcon, BellIcon, CheckIcon, CloseIcon, ScheduleIcon} from "../../brand/icons";
+import {DetailsSummary} from "../../components/DetailsSummary";
 import {ZoneSelect} from "./ZoneSelect";
 import {useRef, useState, type ReactNode} from "react";
 import {useLocale} from "../../lib/locale";
@@ -91,7 +92,7 @@ export function WatchEditor({data, initial, pending, next, save, preview, childr
                             disabled={pending}
                             aria-label={ko ? coin + " 선택 해제" : "Remove " + coin}
                         >
-                            {coin} <X aria-hidden="true" size={14} />
+                            {coin} <CloseIcon aria-hidden="true" size={14} />
                         </button>
                     ))}
                     {!watch.coins.length && (
@@ -111,7 +112,7 @@ export function WatchEditor({data, initial, pending, next, save, preview, childr
                 {index !== undefined && !native && (
                     <button
                         type="button"
-                        className="mkt-action mkt-action-secondary"
+                        className="mapae-action mapae-action-secondary"
                         disabled={pending}
                         onClick={() => update({period: rulePeriod(watch.period) === "hour" ? "mapae1h" : "mapae24h"})}
                     >
@@ -154,7 +155,7 @@ export function WatchEditor({data, initial, pending, next, save, preview, childr
                                 onClick={() => pick(coin)}
                             >
                                 <strong>
-                                    {selected ? <Check aria-hidden="true" size={15} /> : <Plus aria-hidden="true" size={15} />}
+                                    {selected ? <CheckIcon aria-hidden="true" size={15} /> : <AddIcon aria-hidden="true" size={15} />}
                                     {coin}
                                 </strong>
                                 <QuoteCells quote={quote ?? null} rate={rate} />
@@ -182,7 +183,7 @@ export function WatchEditor({data, initial, pending, next, save, preview, childr
             <div className="brief-config">
                 <div className="brief-rule">
                     <label className="brief-toggle">
-                        <Bell size={18} />
+                        <BellIcon size={18} />
                         {ko ? "급등락 알림" : "Price alerts"}
                         <input
                             type="checkbox"
@@ -264,7 +265,7 @@ export function WatchEditor({data, initial, pending, next, save, preview, childr
                 </div>
                 <div className="brief-rule">
                     <label className="brief-toggle">
-                        <CalendarClock size={18} />
+                        <ScheduleIcon size={18} />
                         {ko ? "매일 브리핑" : "Daily briefing"}
                         <input
                             type="checkbox"
@@ -314,7 +315,7 @@ export function WatchEditor({data, initial, pending, next, save, preview, childr
                             </div>
                             {data && valid && (
                                 <details className="brief-preview">
-                                    <summary>{ko ? "현재 자료로 미리 보기" : "Preview with current data"}</summary>
+                                    <DetailsSummary>{ko ? "현재 자료로 미리 보기" : "Preview with current data"}</DetailsSummary>
                                     <Daily report={dailyReport(watch, data, Date.now())} />
                                 </details>
                             )}
@@ -323,7 +324,7 @@ export function WatchEditor({data, initial, pending, next, save, preview, childr
                 </div>
                 {save && (
                     <>
-                        <button className="mkt-action mkt-action-primary" type="submit" disabled={pending || !valid}>
+                        <button className="mapae-action mapae-action-primary" type="submit" disabled={pending || !valid}>
                             {ko ? "관심 코인과 알림 저장" : "Save watchlist and alerts"}
                         </button>
                         {next && (

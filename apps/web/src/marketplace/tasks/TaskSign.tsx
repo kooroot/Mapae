@@ -1,5 +1,5 @@
 import {MOCK_USDC} from "@mapae/shared";
-import {LoaderCircle, ShieldCheck} from "lucide-react";
+import {ArrowUpRightIcon, ShieldCheckIcon, SpinnerIcon} from "../../brand/icons";
 import {useEffect, useRef, useState} from "react";
 import {useQuery} from "@tanstack/react-query";
 import {useAccount, useConfig} from "wagmi";
@@ -120,7 +120,7 @@ export function TaskSign({
                 <p className="mk-warning">
                     {insufficient ? t.errors.funds : t.errors.network}{" "}
                     <a href={faucet} target="_blank" rel="noopener noreferrer">
-                        {t.fund} ↗
+                        {t.fund} <ArrowUpRightIcon size={15} aria-hidden="true" />
                     </a>
                     <button type="button" className="mk-retry" onClick={() => void funds.refetch()}>
                         {t.retry}
@@ -139,19 +139,19 @@ export function TaskSign({
                 </p>
             )}
             <button
-                className="mkt-action mkt-action-primary"
+                className="mapae-action mapae-action-primary"
                 type="button"
                 disabled={!!phase || !accepted || !scheduler.isSuccess || !funds.data || funds.isError || (insufficient && plan.start <= Date.now())}
                 onClick={() => void sign()}
             >
                 {phase ? (
                     <>
-                        <LoaderCircle size={16} className="mapae-spinner" />
+                        <SpinnerIcon size={16} className="mapae-spinner" />
                         {t.phases[phase]} ({index + 1}/{plan.items.length})
                     </>
                 ) : (
                     <>
-                        <ShieldCheck size={17} />
+                        <ShieldCheckIcon size={17} />
                         {ko ? "지갑으로 작업 승인" : "Authorize with wallet"}
                     </>
                 )}

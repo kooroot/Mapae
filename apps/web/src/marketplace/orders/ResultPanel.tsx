@@ -1,5 +1,6 @@
 import {useQuery, useQueryClient} from "@tanstack/react-query";
-import {Download, RefreshCw} from "lucide-react";
+import {DownloadIcon, RefreshIcon} from "../../brand/icons";
+import {DetailsSummary} from "../../components/DetailsSummary";
 import {useState} from "react";
 import type {Address, Hex} from "viem";
 import {useLocale} from "../../lib/locale";
@@ -49,7 +50,7 @@ function Content({order}: {order: CheckedOrder}) {
             )}
             {code ? (
                 <details>
-                    <summary>{ko ? "상세 내역" : "Details"}</summary>
+                    <DetailsSummary>{ko ? "상세 내역" : "Details"}</DetailsSummary>
                     <pre dir="auto">{result.text}</pre>
                 </details>
             ) : (
@@ -59,10 +60,10 @@ function Content({order}: {order: CheckedOrder}) {
                 <CopyButton value={result.text} label={ko ? "결과 복사" : "Copy result"} locale={locale} />
                 <button
                     type="button"
-                    className="mkt-action mkt-action-secondary mkt-action-small"
+                    className="mapae-action mapae-action-secondary mapae-action-small"
                     onClick={() => saveText(result.text!, tx)}
                 >
-                    <Download size={14} aria-hidden="true" />
+                    <DownloadIcon size={14} aria-hidden="true" />
                     {ko ? "파일 저장" : "Save file"}
                 </button>
             </div>
@@ -118,7 +119,7 @@ export function ResultPanel({owner, tx}: {owner: Address; tx: Hex}) {
                 void query.refetch();
             }}
         >
-            <RefreshCw size={14} aria-hidden="true" />
+            <RefreshIcon size={14} aria-hidden="true" />
             {ko ? "다시 확인" : "Refresh"}
         </button>
     );
@@ -191,7 +192,7 @@ export function ResultPanel({owner, tx}: {owner: Address; tx: Hex}) {
                         <div className="mk-order-actions">
                             {order.result && order.kind !== "unknown" && (
                                 <button
-                                    className="mkt-action mkt-action-primary"
+                                    className="mapae-action mapae-action-primary"
                                     type="button"
                                     disabled={wait}
                                     onClick={() => void change("receive")}
@@ -202,7 +203,7 @@ export function ResultPanel({owner, tx}: {owner: Address; tx: Hex}) {
                             {external && !waiting && order.check !== "untimed" && (
                                 <button
                                     type="button"
-                                    className={"mkt-action " + (order.result ? "mkt-action-secondary" : "mkt-action-primary")}
+                                    className={"mapae-action " + (order.result ? "mapae-action-secondary" : "mapae-action-primary")}
                                     disabled={wait}
                                     onClick={() => void change("request")}
                                 >
@@ -212,7 +213,7 @@ export function ResultPanel({owner, tx}: {owner: Address; tx: Hex}) {
                             {!external && order.check !== "ticket" && (
                                 <button
                                     type="button"
-                                    className="mkt-action mkt-action-primary"
+                                    className="mapae-action mapae-action-primary"
                                     disabled={wait}
                                     onClick={() => void change("restore")}
                                 >
@@ -228,7 +229,7 @@ export function ResultPanel({owner, tx}: {owner: Address; tx: Hex}) {
                     )}
                     {order.history.length > 0 && (
                         <details className="mk-order-history">
-                            <summary>{ko ? "처리 이력 · 최근 12건까지" : "Recent activity · up to 12 entries"}</summary>
+                            <DetailsSummary>{ko ? "처리 이력 · 최근 12건까지" : "Recent activity · up to 12 entries"}</DetailsSummary>
                             <ol>
                                 {order.history.map((e) => (
                                     <li key={e.revision}>
@@ -262,7 +263,7 @@ export function OrderToggle({owner, tx}: {owner: Address; tx: Hex}) {
     const [open, setOpen] = useState(false);
     return (
         <details className="mk-delivery" onToggle={(e) => setOpen(e.currentTarget.open)}>
-            <summary>{ko ? "결과 확인 및 복구" : "Check or recover result"}</summary>
+            <DetailsSummary>{ko ? "결과 확인 및 복구" : "Check or recover result"}</DetailsSummary>
             {open && <ResultPanel key={tx} owner={owner} tx={tx} />}
         </details>
     );

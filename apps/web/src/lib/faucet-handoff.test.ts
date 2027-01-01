@@ -1,3 +1,4 @@
+import {rememberedKeyArcade, rememberKeyArcade} from "./faucet-origin-store";
 import {afterEach, describe, expect, test} from "bun:test";
 import {Database} from "bun:sqlite";
 import {readFileSync} from "node:fs";
@@ -159,13 +160,36 @@ describe("a walletless Arcade visitor at the faucet", () => {
         expect(new URL(arcadeConnectUrl("ko", "eth", "https://mapae.io")).pathname).toBe("/ko/arcade");
     });
 
+    test("a disconnect or reload still leads back to the Arcade origin that holds the key, and to nowhere else", () => {
+        const kept = new Map<string, string>(), before = Object.getOwnPropertyDescriptor(globalThis, "sessionStorage");
+        Object.defineProperty(globalThis, "sessionStorage", {configurable: true, value: {getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => {kept.set(k, v);}}});
+        try {
+            expect(rememberedKeyArcade()).toBeUndefined();
+            rememberKeyArcade("https://app.mapae.io");
+            rememberKeyArcade(undefined);
+            expect(rememberedKeyArcade()).toBe("https://app.mapae.io");
+            for (const invalid of ["https://evil.example", "https://marketplace.mapae.io", "https://app.mapae.io/#signature=fixture"]) {
+                rememberKeyArcade(invalid);
+                expect([...kept.values()]).toEqual(["app"]);
+            }
+            rememberKeyArcade("https://mapae.io");
+            expect([...kept.values()]).toEqual(["landing"]);
+            expect(rememberedKeyArcade()).toBe("https://mapae.io");
+            kept.set("mapae-faucet-key-arcade", "https://evil.example");
+            expect(rememberedKeyArcade()).toBeUndefined();
+        } finally {if (before) Object.defineProperty(globalThis, "sessionStorage", before); else Reflect.deleteProperty(globalThis, "sessionStorage");}
+        // Storage can be blocked outright; the chooser then leads to the main Arcade.
+        expect(rememberedKeyArcade()).toBeUndefined();
+    });
+
     test("every new sentence exists in Korean and English", () => {
         const ko = FAUCET_HANDOFF_COPY.ko, en = FAUCET_HANDOFF_COPY.en;
         expect(Object.keys(ko).sort()).toEqual(Object.keys(en).sort());
-        for (const k of Object.keys(ko) as (keyof typeof ko)[]) {
-            const a = typeof ko[k] === "function" ? (ko[k] as (s: string) => string)("0x12…34") : ko[k] as string;
-            const b = typeof en[k] === "function" ? (en[k] as (s: string) => string)("0x12…34") : en[k] as string;
-            expect(a.length).toBeGreaterThan(0); expect(b.length).toBeGreaterThan(0); expect(a).not.toBe(b);
+        const sentences = (copy: typeof ko) => Object.entries({...copy, ...copy.arcadeKeyEntry, arcadeKeyEntry: undefined})
+            .flatMap(([key, value]) => value === undefined ? [] : [[key, typeof value === "function" ? value("0x12…34") : value] as const]);
+        const english = new Map(sentences(en));
+        for (const [key, text] of sentences(ko)) {
+            expect(text.length).toBeGreaterThan(0); expect(english.get(key)?.length).toBeGreaterThan(0); expect(english.get(key)).not.toBe(text);
         }
     });
 });

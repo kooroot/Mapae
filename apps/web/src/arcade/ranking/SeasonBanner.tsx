@@ -1,5 +1,5 @@
 import {Link} from '@tanstack/react-router';
-import {ChevronRight, Flag} from 'lucide-react';
+import {ChevronRightIcon, FlagIcon} from '../../brand/icons';
 import type {GuardianDesk} from '../nft/useGuardianDesk';
 import {arcadeSectionLink} from '../sections';
 import {bestSeasonStanding, seasonBannerCopy} from './format';
@@ -14,6 +14,6 @@ export function SeasonBanner({desk}: {desk: GuardianDesk}) {
     if (!status.value) return null;
     const phase = status.value.phase, mine = phase === 'open' || (phase === 'closed' && sealed) ? bestSeasonStanding(desk.ranking.standings, desk.revealed.map(t => t.tokenId)) : null;
     return <Link className="arc-season-banner" {...arcadeSectionLink('ranking', locale, sealed ? 'hall' : 'season')} data-phase={phase}>
-        <Flag size={16} aria-hidden="true" /><span>{seasonBannerCopy(status.value, mine, locale, sealed)}</span><ChevronRight size={16} aria-hidden="true" />
+        <FlagIcon size={16} aria-hidden="true" /><span>{seasonBannerCopy(status.value, mine, locale, sealed)}</span><ChevronRightIcon size={16} aria-hidden="true" />
     </Link>;
 }

@@ -24,7 +24,7 @@
 .giwa-week-plot rect {fill:var(--hair-strong)}
 .giwa-week-plot rect:nth-child(n+8) {fill:var(--ink-2)}
 .giwa-week-plot rect:last-child {fill:var(--red-ink)}
-.giwa-week-legend {display:flex;justify-content:space-around;gap:2%;margin:7px 0 13px;font-size:12px}
+.giwa-week-legend {display:flex;justify-content:space-around;gap:2%;margin:7px 0 13px;font-size:13px}
 .giwa-week .giwa-week-note,.giwa-week .giwa-week-definition {font:450 13px/1.55 var(--sans);color:var(--brief-text);overflow-wrap:anywhere;word-break:keep-all;text-wrap:pretty}
 .giwa-week .giwa-week-note {margin:0 0 7px}
 .giwa-week .giwa-week-definition {margin:5px 0 12px;max-width:68ch}
@@ -32,7 +32,7 @@
 .giwa-week .giwa-week-detail {margin:9px 0;font-size:13px}
 .giwa-week-footer {padding-bottom:14px;border-bottom:1px solid var(--hair)}
 .giwa-week-footer details {flex:1;min-width:0}
-.giwa-week-footer summary,.brief-delivered summary {cursor:pointer;min-height:32px;padding:5px 0;font-weight:570;color:var(--ink)}
+.giwa-week-footer summary,.brief-delivered summary {padding:5px 0;font-weight:570;color:var(--ink)}
 .giwa-week-footer details[open] {flex-basis:100%}
 .giwa-week-footer table {width:100%;text-align:left;margin:8px 0;border-collapse:collapse}
 .giwa-week-footer :is(th,td) {font-weight:500;padding:5px 0;border-bottom:1px solid var(--hair)}
@@ -43,11 +43,11 @@
     .giwa-week-stats button {padding:8px 10px;border-color:var(--hair)}
     .giwa-week-stats button[aria-pressed=true] {border-color:var(--red-ink)}
     .giwa-week-stats strong {font-size:clamp(17px,5.6cqw,23px)}
-    .giwa-week-stats span,.giwa-week-head span {font-size:12px}
+    .giwa-week-stats span,.giwa-week-head span {font-size:13px}
 }
 @container(max-width:370px) {
     .giwa-week-stats button {padding:7px 6px}
-    .giwa-week-summary {font-size:12px;column-gap:8px}
+    .giwa-week-summary {font-size:13px;column-gap:8px}
     .giwa-week-summary b {display:block;margin:0}
     .giwa-week-footer details {flex-basis:100%}
 }

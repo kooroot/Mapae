@@ -1,4 +1,5 @@
-import {ArrowRight, CalendarClock} from "lucide-react";
+import {ArrowRightIcon, ScheduleIcon} from "../../brand/icons";
+import {DetailsSummary} from "../../components/DetailsSummary";
 import {useEffect, useState} from "react";
 import {trackEngagement} from "../../arcade/engagement/client";
 import {useLocale} from "../../lib/locale";
@@ -50,7 +51,7 @@ export function Today({data, request, stale}: {data: Briefing; request?: DailyRe
             </div>
             <aside className="today-delivery" aria-labelledby="today-delivery-title">
                 <h2 id="today-delivery-title" tabIndex={-1}>
-                    <CalendarClock size={19} aria-hidden="true" />
+                    <ScheduleIcon size={19} aria-hidden="true" />
                     {ko ? "매일 브리핑 받기" : "Get the daily briefing"}
                 </h2>
                 <p>
@@ -66,10 +67,10 @@ export function Today({data, request, stale}: {data: Briefing; request?: DailyRe
                     {!watch.time && <p role="alert">{ko ? "받을 시간을 선택해 주세요." : "Choose a delivery time."}</p>}
                     <ZoneSelect zone={watch.zone} change={(zone) => setWatch({...watch, zone})} />
                     <details className="today-coins" open={openCoins} onToggle={(event) => setOpenCoins(event.currentTarget.open)}>
-                        <summary>
+                        <DetailsSummary>
                             {ko ? "관심 코인" : "Coins"}
                             <span>{coins.join(" · ") || (ko ? "선택" : "Choose")}</span>
-                        </summary>
+                        </DetailsSummary>
                         <div>
                             {available.map((coin) => {
                                 const included = coins.includes(coin);
@@ -108,7 +109,7 @@ export function Today({data, request, stale}: {data: Briefing; request?: DailyRe
                     <Personal section="daily" data={data} subscription={{watch, picked, back: () => setSetup(false)}} />
                 ) : (
                     <button
-                        className="mkt-action mkt-action-primary"
+                        className="mapae-action mapae-action-primary"
                         type="button"
                         disabled={!valid}
                         onClick={() => {
@@ -116,7 +117,7 @@ export function Today({data, request, stale}: {data: Briefing; request?: DailyRe
                             trackEngagement({event: "market_daily_setup", locale});
                         }}
                     >
-                        {ko ? "수신 설정 확인" : "Review delivery"} <ArrowRight size={17} aria-hidden="true" />
+                        {ko ? "수신 설정 확인" : "Review delivery"} <ArrowRightIcon size={17} aria-hidden="true" />
                     </button>
                 )}
                 <p className="today-disclosure">

@@ -6,14 +6,13 @@
 .arc-season-banner[data-phase=open] { border-color:#e9c99f8c; }.arc-season-banner[data-phase=closed] { border-style:dashed; }
 .arc-inline-link { display:inline-flex; gap:8px; align-items:center; min-height:44px; margin-top:10px; font-size:13px; color:var(--arc-gold); }
 .arc-outing-status { display:flex; align-items:center; justify-content:center; gap:10px; line-height:1.7; }
-.agent-wait>small { color:var(--arc-dim); font-size:12px; }
 /* The progress dialog lives in a portal, so its colors are self-contained. */
 .arc-progress-inline { display:flex; align-items:center; justify-content:center; gap:12px; width:100%; border:1px solid #c6a26c; border-radius:12px; padding:15px; color:#f0cfa0; background:#ae86351c; font-size:13px; text-align:left; }
-.arc-progress-inline>svg { flex:none; }.arc-progress-inline small { display:block; font-size:11px; margin-top:5px; color:#cabb9e; }
+.arc-progress-inline>svg { flex:none; }.arc-progress-inline small { display:block; font-size:12px; margin-top:5px; color:#cabb9e; }
 .arc-approval-dialog { position:fixed; z-index:101; top:50%; left:50%; transform:translate(-50%,-50%); width:min(480px,calc(100% - 32px)); max-height:calc(100dvh - 32px); overflow:auto; overscroll-behavior:contain; padding:24px 30px; background:radial-gradient(ellipse at 50% 0,#70533040,transparent 55%),#211b14; color:#f4ebda; border:1px solid #b99a6780; border-radius:24px; box-shadow:0 30px 140px #000c; font-family:var(--sans); color-scheme:dark; }
 .arc-approval-dialog :focus-visible { outline:2px solid #e9c99f; outline-offset:4px; }
 .arc-progress-top { display:flex; align-items:center; justify-content:space-between; gap:8px; }
-.arc-progress-top>span { font:10px var(--mono); color:#c7b391; letter-spacing:.12em; }
+.arc-progress-top>span { font:12px var(--mono); color:#c7b391; letter-spacing:.12em; }
 .arc-progress-top button { display:grid; place-items:center; width:44px; height:44px; border:1px solid #c7b39135; border-radius:50%; color:#e9c99f; }
 .arc-progress-art { position:relative; width:170px; height:150px; margin:0 auto 14px; }
 .arc-progress-art>span { position:absolute; inset:20px 20px 0; border-radius:50%; border:1px solid #c7b39150; background:radial-gradient(circle,#b88e4b33,transparent); }
@@ -23,14 +22,14 @@
 .arc-approval-dialog [role=status] p { color:#c1b29c; font-size:13px; line-height:1.8; text-align:center; margin:12px 0 22px; }
 .arc-progress-steps { list-style:none; padding:0; margin:0; }
 .arc-progress-steps li { display:flex; align-items:center; gap:12px; min-height:47px; color:#a09480; }
-.arc-progress-steps li>span { display:grid; place-items:center; width:27px; height:27px; border:1px solid #a48c644d; border-radius:50%; font:11px var(--mono); flex:none; }
-.arc-progress-steps b { font-size:13px; font-weight:500; }.arc-progress-steps small { margin-left:auto; font-size:11px; white-space:nowrap; }
+.arc-progress-steps li>span { display:grid; place-items:center; width:27px; height:27px; border:1px solid #a48c644d; border-radius:50%; font:12px var(--mono); flex:none; }
+.arc-progress-steps b { font-size:13px; font-weight:500; }.arc-progress-steps small { margin-left:auto; font-size:12px; white-space:nowrap; }
 .arc-progress-steps [data-state=done] { color:#a0c5a7; }.arc-progress-steps [data-state=done]>span { background:#4f73502c; border-color:#7ca27b6b; }
 .arc-progress-steps [data-state=current] { color:#f3d09b; }.arc-progress-steps [data-state=current]>span { background:#e9c99f; color:#302416; border-color:#e9c99f; }.arc-progress-steps [data-state=current] b { font-weight:650; }
 .arc-progress-time { display:flex; align-items:center; justify-content:space-between; margin-top:18px; border-top:1px solid #c7b39130; padding-top:16px; color:#cabb9e; font-size:12px; }
 .arc-progress-time>span { display:flex; align-items:center; gap:7px; }.arc-progress-time time { font:12px var(--mono); }
 .arc-progress-slow { margin-top:12px; padding:12px; border:1px solid #bd914144; border-radius:8px; background:#b1852114; font-size:12px; line-height:1.7; color:#ebc991; }
-.arc-progress-foot { display:flex; align-items:flex-start; gap:7px; margin:16px 0 0; color:#b9ac96; font-size:11px; line-height:1.6; }.arc-progress-foot svg { flex:none; margin-top:1px; }
+.arc-progress-foot { display:flex; align-items:flex-start; gap:7px; margin:16px 0 0; color:#b9ac96; font-size:12px; line-height:1.6; }.arc-progress-foot svg { flex:none; margin-top:1px; }
 .arc-progress-minimize { display:block; width:100%; min-height:44px; margin-top:10px; color:#d8c5a5; font-size:12px; text-decoration:underline; text-underline-offset:4px; }
 @keyframes arc-loading-turn { to { transform:rotate(360deg); } }
 .arc-loading-icon { animation:arc-loading-turn 1.4s linear infinite; }

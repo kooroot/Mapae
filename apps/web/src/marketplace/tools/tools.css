@@ -8,11 +8,11 @@
 .kit :where(a){color:inherit;text-underline-offset:3px}
 .kit :where(button,select,summary){cursor:pointer}
 .kit :where(button:disabled,[aria-disabled=true]){cursor:default;opacity:.54}
-.kit :where(button:not(.mkt-action),input,textarea,select){color:inherit;font:inherit}
+.kit :where(button:not(.mapae-action),input,textarea,select){color:inherit;font:inherit}
 .kit :where(input,textarea,select,button,.kit-body,.kit-table):focus-visible,.kit a:focus-visible,.kit summary:focus-visible,.kit-file>.kit-row>label:focus-within{outline:2px solid var(--focus);outline-offset:3px}
-.kit :where(button:not(.mkt-action)){border:0;background:none}
-.kit-svg,.kit svg{flex-shrink:0}
-.kit-line,.kit-row,.kit-link,.kit-btn,.kit-back,.kit-success,.kit-check,.kit-path,.kit-path span,.kit-leading,.kit-next {display:flex;align-items:center}
+.kit :where(button:not(.mapae-action)){border:0;background:none}
+.kit svg{flex-shrink:0}
+.kit-line,.kit-row,.kit-link,.kit-back,.kit-success,.kit-check,.kit-path,.kit-path span,.kit-next {display:flex;align-items:center}
 .kit-row,.kit-line,.kit-path{flex-wrap:wrap;gap:10px}
 .kit-line{justify-content:space-between}
 .kit-line>*{min-width:0}
@@ -22,7 +22,7 @@
 .kit-lead{margin-top:8px;color:var(--ink-2);font-size:15px;line-height:1.6}
 .kit-search{width:min(100%,340px);display:flex;align-items:center;gap:11px;padding:0 14px;background:var(--sheet);border:1px solid var(--hair-strong);border-radius:9px;color:var(--muted)}
 .kit-search:focus-within{border-color:var(--focus);outline:2px solid #c15c4129}
-.kit-search input{border:0;outline:0;background:none;font-size:16px;color:var(--ink);min-width:0;width:100%;min-height:42px}
+.kit-search input{border:0;outline:0;background:none;font-size:16px;color:var(--ink);min-width:0;width:100%;min-height:var(--ui-touch)}
 .kit-search input::-webkit-search-cancel-button{display:none}
 .kit-search button{padding:7px}
 .kit-examples a:hover{border-color:#b19b84;box-shadow:0 3px 9px #3d270d0e}
@@ -49,10 +49,6 @@
 .kit .kit-back{margin-bottom:6px;color:var(--muted)}
 .kit .kit-link:hover,.kit .kit-back:hover,.kit .kit-success:hover{text-decoration:underline;text-underline-offset:3px}
 .kit .kit-success{color:var(--green)}
-.kit .kit-btn{display:inline-flex;gap:7px;justify-content:center;border:1px solid var(--hair-strong);background:var(--sheet);border-radius:9px;min-height:41px;padding:9px 14px;text-decoration:none;font:560 14px/1.4 var(--sans);cursor:pointer}
-.kit .kit-btn:not(:disabled):hover{border-color:var(--ink)}
-.kit .kit-primary{background:var(--ink);border-color:var(--ink);color:white}
-.kit .kit-primary:not(:disabled):hover{background:#393330}
 .kit .kit-danger{background:var(--focus);color:white}
 .kit .kit-wide{width:100%;min-height:49px;font-size:16px}
 .kit fieldset{border:0;min-width:0;display:grid;gap:17px;padding:0;margin:0}
@@ -68,19 +64,19 @@
 .kit-options>details[open]{padding-bottom:20px}
 .kit-options>.kit-muted{border-top:1px solid var(--hair);padding-top:16px}
 .kit-options>.kit-save .kit-field{min-width:0}
-.kit>.mk-account[data-guest]{padding-top:6px;margin-bottom:10px}
-.kit>.mk-account[data-guest] .mkt-quiet{margin-top:6px}
+
+
 .kit-field{display:grid;gap:7px;font:560 14px/1.45 var(--sans);min-width:0}
-.kit :where(.kit-field,.kit-step,.kit-file,.kit-row) :is(input:not([type=checkbox],[type=file]),textarea,select){background:#fffefa;border:1px solid var(--hair-strong);border-radius:8px;width:100%;padding:10px 12px;font:400 15px/1.5 var(--sans);min-width:0;min-height:43px}
+.kit :where(.kit-field,.kit-step,.kit-file,.kit-row) :is(input:not([type=checkbox],[type=file]),textarea,select){background-color:#fffefa;border:1px solid var(--hair-strong);border-radius:var(--ui-radius);width:100%;padding:10px 12px;font:400 15px/1.5 var(--sans);min-width:0;min-height:var(--ui-touch)}
 .kit textarea{resize:vertical;white-space:pre-wrap}
 .kit .kit-file{font-size:13px;color:var(--ink-2)}
 .kit-file .kit-row{gap:7px;margin-bottom:7px}
 .kit-file input[type=file]{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}
-.kit-file label.kit-btn{position:relative}
+.kit-file label.mapae-action{position:relative}
 .kit-page-range,.kit-page-range label{display:inline-flex;align-items:center;gap:6px}
 .kit .kit-file input[data-page]{width:57px;padding:7px 6px;margin-left:3px}
 .kit-file small{font-size:13px;font-weight:500;color:var(--green)}
-.kit-meter{text-align:right;margin-top:-14px;font:12px var(--mono)}
+.kit-meter{text-align:right;margin-top:-14px;font:13px var(--mono)}
 .kit-meter[data-over=true]{color:var(--focus)}
 .kit-pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(145px,100%),1fr));gap:12px}
 .kit-check{align-items:flex-start;gap:9px;font-size:14px}
@@ -95,12 +91,10 @@
 .kit-step button{display:grid;place-items:center;height:38px;min-width:32px;padding:5px;border-radius:6px}
 .kit-step button:not(:disabled):hover{background:var(--paper-1)}
 .kit-add{padding:0 12px;gap:8px;border:1px solid var(--hair-strong);background:var(--sheet);border-radius:8px;color:var(--ink-2)}
-.kit-add select{flex:1;min-width:0;border:none;font:500 14px var(--sans);background:transparent;min-height:44px}
+.kit-add select{flex:1;min-width:0;border:none;font:500 14px var(--sans);background-color:transparent;min-height:44px}
 .kit-save,.kit-share{border-top:1px solid var(--hair);margin-top:20px;padding-top:14px;font-size:14px}
-.kit summary{display:flex;align-items:center;gap:8px;min-height:34px;font-weight:590;list-style:none}
-.kit summary::-webkit-details-marker{display:none}
-.kit :is(.kit-save,.kit-share)>summary::after{content:"";width:7px;height:7px;margin-left:auto;border-right:1.5px solid;border-bottom:1.5px solid;transform:rotate(45deg)}
-.kit details[open]>summary::after{transform:rotate(225deg)}
+.kit summary{display:flex;align-items:center;gap:8px;min-height:var(--ui-touch);font-weight:590}
+.kit :is(.kit-save,.kit-share)>summary>svg:last-child{margin-left:auto}
 .kit-save:not([open])>summary{margin-bottom:0}
 .kit-save .mk-account{padding:0;margin:0;border:0}
 .kit-preview{display:grid;gap:8px;border-radius:10px;margin-top:12px;padding:15px;background:#f1eee6}
@@ -140,7 +134,7 @@
 .kit-record{border-bottom:1px solid var(--hair);padding:8px 0}
 .kit-record>button{display:grid;align-items:center;grid-template-columns:1fr auto auto auto;gap:18px;width:100%;text-align:left;min-height:48px;padding:10px 0}
 .kit-record time,.kit-record button>span:nth-child(2){font-size:14px;color:var(--muted)}
-.kit-record em{font:550 12px var(--sans);color:var(--focus);margin-right:7px}
+.kit-record em{font:550 13px var(--sans);color:var(--focus);margin-right:7px}
 @media(max-width:960px){
     .kit-directory{grid-template-columns:1fr;gap:22px}
     .kit-directory aside,.kit-index>.kit-line h2{display:none}
@@ -165,7 +159,7 @@
     .kit-items,.kit-examples{grid-template-columns:minmax(0,1fr)}
     .kit-record>button {grid-template-columns:1fr auto auto;gap:3px 10px}
     .kit-record>button>svg{grid-row:1/3;grid-column:3}
-    .kit-record time{grid-column:1/-1;grid-row:2;font-size:12px}
+    .kit-record time{grid-column:1/-1;grid-row:2;font-size:13px}
     .kit-items a{min-height:78px}
     .kit-step{gap:2px}
     .kit-step button{min-width:30px}
@@ -178,10 +172,10 @@
 .kit .kit-search input:focus-visible{outline:none}
 .kit-step>span{flex-shrink:0}
 .kit-step select{flex:1}
-.kit .kit-file select{width:auto;min-height:37px;padding:5px 9px;font-size:14px}
+.kit .kit-file select{width:auto;min-height:var(--ui-touch);padding:5px 9px;font-size:14px}
 .kit .kit-file .kit-ocr{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:7px}
 .kit-file .kit-row input[type=number]{font-size:14px}
-.kit button.kit-btn:disabled{cursor:default}
+
 .kit .kit-search{scroll-margin-top:16px}
 .kit .kit-directory aside button:focus-visible{outline-offset:-3px}
 .kit .kit-share summary{margin-bottom:0}
@@ -191,4 +185,4 @@
 .kit-diff>div{overflow:auto;max-height:270px;margin:8px 0;border-radius:8px}
 .kit-diff p{display:grid;grid-template-columns:auto 1fr;gap:12px;white-space:pre-wrap;font-size:14px;color:#862819;background:#f6ded6;padding:9px}
 .kit-diff p[data-added=true]{color:#21513d;background:#e2eddf}
-.kit-diff b{font:550 12px/1.7 var(--mono)}
+.kit-diff b{font:550 13px/1.7 var(--mono)}

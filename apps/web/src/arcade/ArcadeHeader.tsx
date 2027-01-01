@@ -1,15 +1,25 @@
 import {useId, type ReactNode} from 'react';
 import {Link, useHydrated} from '@tanstack/react-router';
-import {BookOpen, Compass, Gamepad2, LoaderCircle, LogOut, Sparkles, Trophy, Wallet, type LucideIcon} from 'lucide-react';
+import {
+    ArcadeIcon,
+    CompassIcon,
+    GuardianIcon,
+    JournalIcon,
+    LogOutIcon,
+    SpinnerIcon,
+    TrophyIcon,
+    WalletIcon,
+    type MapaeIcon,
+} from '../brand/icons';
 import type {Address} from 'viem';
 import {LocaleSwitch} from '../lib/locale';
-import {localizePath, type Locale} from '../lib/i18n';
+import type {Locale} from '../lib/i18n';
 import {ArcadeBrand} from './ArcadeBrand';
 import {shortAddress} from '../lib/dial';
 import {WalletPicker} from '../components/WalletPicker';
 import {ARCADE_SECTIONS, arcadeSectionLink, SECTION_COPY, type ArcadeSection, type SectionBadges} from './sections';
 
-export const SECTION_ICONS: Record<ArcadeSection, LucideIcon> = {lobby: Gamepad2, guardians: Sparkles, outings: Compass, ranking: Trophy, journal: BookOpen, wallet: Wallet};
+export const SECTION_ICONS: Record<ArcadeSection, MapaeIcon> = {lobby: ArcadeIcon, guardians: GuardianIcon, outings: CompassIcon, ranking: TrophyIcon, journal: JournalIcon, wallet: WalletIcon};
 
 /**
  * The one arcade header for every visitor. Wide screens show every section inline, then the wallet and language; narrower
@@ -22,9 +32,9 @@ export function ArcadeHeader({section, locale, menu, owner, walletWaiting, badge
     const ko = locale === 'ko', copy = SECTION_COPY[locale], hydrated = useHydrated();
     return <header className="arc-header arc-shell-header">
         {menu}
-        <a className="arc-wordmark" href={localizePath('/', locale)} aria-label={ko ? 'Mapae Arcade 홈' : 'Mapae Arcade home'}><ArcadeBrand /></a>
+        <Link className="arc-wordmark" {...arcadeSectionLink('lobby', locale)} activeOptions={{exact: true, includeHash: false}} aria-label={ko ? 'Mapae Arcade 홈' : 'Mapae Arcade home'}><ArcadeBrand /></Link>
         <span className="arc-header-title" aria-hidden="true">{copy[section].label}</span>
-        <nav className="arc-nav" aria-label={ko ? '오락실 메뉴' : 'Arcade sections'}>
+        <nav className="arc-nav" aria-label={ko ? '아케이드 메뉴' : 'Arcade sections'}>
             {ARCADE_SECTIONS.map(id => {const Icon = SECTION_ICONS[id]; return <Link key={id} {...arcadeSectionLink(id, locale)} activeOptions={{exact: true, includeHash: false}}><Icon size={17} aria-hidden="true" /><span>{copy[id].label}</span>{hydrated && badges[id] && <em>{badges[id]}</em>}</Link>;})}
         </nav>
         <div className="arc-header-actions">
@@ -38,6 +48,6 @@ export function ArcadeHeader({section, locale, menu, owner, walletWaiting, badge
 export function AccountChip({owner, ko, disconnecting, blocked, onDisconnect}: {owner: Address; ko: boolean; disconnecting: boolean; blocked: boolean; onDisconnect: () => void}) {
     const hint = useId(), label = disconnecting ? (ko ? '연결 해제 중…' : 'Disconnecting…') : (ko ? '연결 해제' : 'Disconnect');
     return <div className="arc-account"><span className="arc-account-address" title={owner}><i aria-hidden="true" />{shortAddress(owner)}</span>
-        <button type="button" className="arc-account-disconnect" aria-label={label} aria-describedby={blocked && !disconnecting ? hint : undefined} disabled={disconnecting || blocked} onClick={onDisconnect}>{disconnecting ? <LoaderCircle size={16} className="arc-loading-icon" aria-hidden="true" /> : <LogOut size={16} aria-hidden="true" />}<span>{label}</span></button>
+        <button type="button" className="arc-account-disconnect" aria-label={label} aria-describedby={blocked && !disconnecting ? hint : undefined} disabled={disconnecting || blocked} onClick={onDisconnect}>{disconnecting ? <SpinnerIcon size={16} className="arc-loading-icon" aria-hidden="true" /> : <LogOutIcon size={16} aria-hidden="true" />}<span>{label}</span></button>
         {blocked && !disconnecting && <span id={hint} className="arc-account-hint">{ko ? '진행 중인 작업이 끝나면 연결을 해제할 수 있어요' : 'You can disconnect once the current task finishes'}</span>}</div>;
 }

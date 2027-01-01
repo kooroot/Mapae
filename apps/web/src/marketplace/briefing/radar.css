@@ -10,14 +10,14 @@
 .market-radar {padding:23px clamp(16px,2.4cqw,30px);border:1px solid var(--brief-line);border-radius:19px;background:var(--brief-panel)}
 .market-radar .brief-basis {padding-bottom:18px;border-bottom:1px solid var(--hair);margin-bottom:18px}
 .market-radar :where(.radar-tools,.radar-options,.radar-table) button,.radar-alert .radar-pick button,.radar-recap button {
-    font:inherit;color:inherit;cursor:pointer;border:0;background:none;min-height:40px;padding:0 10px;
+    font:inherit;color:inherit;cursor:pointer;border:0;background:none;min-height:var(--ui-touch);padding:0 10px;
     display:inline-flex;gap:5px;align-items:center;justify-content:center;border-radius:9px
 }
 .market-radar button:focus-visible {outline:2px solid var(--red-ink);outline-offset:1px}
 .radar-tools,.radar-options,.radar-meta,.radar-directions,.radar-threshold {display:flex;align-items:center;gap:6px 12px;flex-wrap:wrap}
 .radar-tools {gap:10px clamp(12px,2cqw,24px);font:550 14px/1.4 var(--sans)}
 .radar-pick {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));background:#f1efea;border-radius:12px;gap:2px;padding:3px;color:#625f57}
-.market-radar .radar-pick button {min-width:72px;min-height:36px}
+.market-radar .radar-pick button {min-width:72px;min-height:var(--ui-touch)}
 :is(.market-radar,.radar-alert) .radar-pick button[aria-pressed=true] {background:#fff;color:var(--ink);box-shadow:0 1px 4px #221d151a,0 0 0 1px #241a0e0c;font-weight:610}
 .radar-directions,.radar-threshold {gap:3px;color:var(--brief-text)}
 .market-radar .radar-directions button[aria-pressed=true] {background:var(--ink);color:white;font-weight:590}
@@ -26,7 +26,7 @@
 .radar-search:focus-within {outline:2px solid var(--red-ink);outline-offset:1px}
 .radar-options {justify-content:space-between;gap:4px 10px;margin-top:8px;font:515 13px/1.5 var(--sans);font-variant-numeric:tabular-nums}
 .radar-threshold span {margin-right:6px;font-weight:520;color:var(--ink-2)}
-.radar-options .radar-threshold button {min-height:36px;padding:0 9px;border:1px solid var(--hair)}
+.radar-options .radar-threshold button {min-height:var(--ui-touch);padding:0 9px;border:1px solid var(--hair)}
 .market-radar .radar-threshold button[aria-pressed=true] {border-color:var(--red-ink);color:var(--red-ink);font-weight:580}
 .market-radar .radar-clear {font-size:13px;padding:0 3px;color:var(--brief-text)}
 .market-radar :where(.radar-tools,.radar-options) button:not([aria-pressed=true]):hover {background:var(--brief-wash);color:var(--ink)}
@@ -49,7 +49,7 @@
 .radar-table tbody tr:is(:hover,:focus-within){background:var(--brief-wash)}
 .radar-table tbody button:is(:hover,:focus-visible){background:#fff;color:var(--red-ink);box-shadow:inset 0 0 0 1px var(--brief-line)}
 .radar-table small {display:none}
-.radar-table time {display:block;white-space:normal;font-size:12px;color:var(--brief-text);font-weight:465}
+.radar-table time {display:block;white-space:normal;font-size:13px;color:var(--brief-text);font-weight:465}
 .radar-table .radar-bar {display:block;width:100%;height:18px}
 .radar-table td span {font-size:15px;letter-spacing:-.01em}
 .market-radar .radar-empty {display:grid;justify-items:center;gap:14px;padding:40px 0;border-block:1px solid var(--hair)}
@@ -76,7 +76,7 @@
     .radar-table tr>:first-child {width:36%;padding-left:1px}
     .radar-table tr>:last-child {width:40px}
     .radar-table :is(th,td) {padding-inline:4px}
-    .radar-table small {display:block;font-size:12px;color:var(--ink-2);letter-spacing:-.025em;font-weight:490}
+    .radar-table small {display:block;font-size:13px;color:var(--ink-2);letter-spacing:-.025em;font-weight:490}
     .radar-table td span {font-size:14px}
     .radar-table tbody button {width:40px}
 }
@@ -91,8 +91,8 @@
     .market-radar .radar-pick button {padding-inline:7px;font-size:13px}
     .market-radar .radar-directions button {font-size:13px}
     .market-radar .radar-threshold button {padding:0 5px}
-    .radar-options {font-size:12px;column-gap:5px}
-    .radar-table thead th {font-size:12px}
+    .radar-options {font-size:13px;column-gap:5px}
+    .radar-table thead th {font-size:13px}
     .radar-table td span {font-size:13px}
     .radar-table thead button svg {display:none}
 }
@@ -117,7 +117,7 @@
 .radar-alert .mk-account .mkt-quiet {font:475 14px/1.55 var(--sans);color:var(--dialog-muted)}
 .radar-alert [role=alert] {color:var(--red-ink)}
 .radar-alert [role=status] {color:var(--ink-2)}
-.radar-name {display:block;font-size:12px;font-weight:470;color:var(--brief-text);white-space:normal}
+.radar-name {display:block;font-size:13px;font-weight:470;color:var(--brief-text);white-space:normal}
 @container(min-width:581px) {
     .radar-table tbody th {line-height:1.45;padding-block:9px}
 }
@@ -137,7 +137,7 @@
 .radar-signals small,.radar-signals p,.radar-signals summary,.radar-signals time {color:var(--brief-text);font-size:13px;font-weight:470}
 .radar-signals p {line-height:1.65;margin:10px 0}
 .radar-signals p a {margin-left:.65em}
-.radar-signals summary {cursor:pointer;padding:12px 0;list-style:revert;border-top:1px solid var(--hair)}
+.radar-signals summary {cursor:pointer;padding:12px 0;border-top:1px solid var(--hair)}
 .signals-grid {display:grid;grid-template-columns:1fr 1fr;gap:18px 0;padding-block:17px 6px}
 .signals-grid>section {min-width:0}
 .signals-grid h3 {font:640 16px/1.4 var(--sans);margin:0 0 8px}

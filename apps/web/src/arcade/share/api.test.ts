@@ -192,7 +192,7 @@ describe("share page", () => {
         expect(html).toContain(`<link rel="canonical" href="https://mapae.io/ko${PAGE}">`);
         expect(html).toContain(`<link rel="alternate" hreflang="en" href="https://mapae.io${PAGE}">`);
         expect(html).toContain(`<link rel="alternate" hreflang="x-default" href="https://mapae.io${PAGE}">`);
-        expect(html).toContain("오늘 3위/41명 · 시즌 1 187점 2위 · 기세 좋게 앞장서는 산골 수호대장. GIWA Sepolia 테스트넷 오락실, @mapae_io");
+        expect(html).toContain("오늘 3위/41명 · 시즌 1 187점 2위 · 기세 좋게 앞장서는 산골 수호대장. GIWA Sepolia 테스트넷 아케이드, @mapae_io");
         expect(html).toContain(`<img class="share-card" src="${CARD}"`);
         expect(html).toContain('href="/ko/arcade?ref=share">아케이드 열기</a>');
         expect(html).toContain('href="https://x.com/intent/follow?screen_name=mapae_io" rel="noopener noreferrer">@mapae_io 팔로우</a>');

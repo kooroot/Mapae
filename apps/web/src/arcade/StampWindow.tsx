@@ -7,8 +7,8 @@ import type {Character} from "./state";
 import {SHARDS, type StampTap} from "./stamp-fx";
 
 const COPY = {
-    en: {goblin: "Goblin", courier: "Courier — do not stamp", empty: "Empty window", hit: "STAMPED", wrong: "FRIEND!", miss: "MISSED", friendly: "Don't stamp!", target: "Stamp!", passed: "PASSED ✓"},
-    ko: {goblin: "도깨비", courier: "마패 배달부 — 누르지 마세요", empty: "빈 창문", hit: "퇴치", wrong: "아야!", miss: "놓쳤다", friendly: "통과!", target: "찍어!", passed: "통과 ✓"},
+    en: {goblin: "Goblin", courier: "Courier — do not stamp", empty: "Empty window", hit: "STAMPED", wrong: "FRIEND!", miss: "MISSED", friendly: "Don't stamp!", target: "Stamp!", passed: "PASSED"},
+    ko: {goblin: "도깨비", courier: "마패 배달부 — 누르지 마세요", empty: "빈 창문", hit: "퇴치", wrong: "아야!", miss: "놓쳤다", friendly: "통과!", target: "찍어!", passed: "통과"},
 } satisfies Record<Locale, Record<string, string>>;
 
 type WindowProps = {

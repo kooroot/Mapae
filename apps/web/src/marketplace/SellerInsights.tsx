@@ -1,5 +1,6 @@
 import {MOCK_USDC} from "@mapae/shared";
-import {ChevronLeft, ChevronRight, Download, RefreshCw} from "lucide-react";
+import {ArrowUpRightIcon, ChevronLeftIcon, ChevronRightIcon, DownloadIcon, RefreshIcon} from "../brand/icons";
+import {DetailsSummary} from "../components/DetailsSummary";
 import {useQuery} from "@tanstack/react-query";
 import {useState} from "react";
 import {type Address} from "viem";
@@ -36,10 +37,10 @@ function DailyBars({report, days}: {report: SalesReport; days: number}) {
                     <span aria-live="polite">{label}</span>
                 </div>
                 <button type="button" aria-label={ko ? "전날" : "Previous day"} disabled={index === 0} onClick={() => select(index - 1)}>
-                    <ChevronLeft size={17} aria-hidden="true" />
+                    <ChevronLeftIcon size={17} aria-hidden="true" />
                 </button>
                 <button type="button" aria-label={ko ? "다음 날" : "Next day"} disabled={index === days - 1} onClick={() => select(index + 1)}>
-                    <ChevronRight size={17} aria-hidden="true" />
+                    <ChevronRightIcon size={17} aria-hidden="true" />
                 </button>
             </figcaption>
             <div className="mk-daily-bars" data-days={days}>
@@ -101,7 +102,7 @@ export function SellerInsights({owner, mine, wallet}: {owner: Address; mine: Min
                     onClick={() => void query.refetch()}
                     aria-label={ko ? "분석 새로고침" : "Refresh report"}
                 >
-                    <RefreshCw size={16} />
+                    <RefreshIcon size={16} />
                 </button>
             </div>
             <div className="mk-buttons">
@@ -170,7 +171,7 @@ export function SellerInsights({owner, mine, wallet}: {owner: Address; mine: Min
                     </p>
                     {r.items.length > 0 && (
                         <details>
-                            <summary>{ko ? "상품별 실적" : "Performance by item"}</summary>
+                            <DetailsSummary>{ko ? "상품별 실적" : "Performance by item"}</DetailsSummary>
                             {r.items.map((i) => (
                                 <div key={i.slug + i.item} className="mk-report-row">
                                     <span>
@@ -189,13 +190,13 @@ export function SellerInsights({owner, mine, wallet}: {owner: Address; mine: Min
                     )}
                     {r.recent.length > 0 && (
                         <details>
-                            <summary>{ko ? "최근 주문 · 최대 100건" : "Latest orders · up to 100"}</summary>
+                            <DetailsSummary>{ko ? "최근 주문 · 최대 100건" : "Latest orders · up to 100"}</DetailsSummary>
                             <a
                                 className="mkt-text-button"
                                 download="mapae-orders.csv"
                                 href={"data:text/csv;charset=utf-8," + encodeURIComponent(ordersCsv(r))}
                             >
-                                <Download size={14} /> CSV
+                                <DownloadIcon size={14} /> CSV
                             </a>
                             {r.recent.map((o, i) => (
                                 <div key={o.tx ?? i} className="mk-report-row">
@@ -215,7 +216,7 @@ export function SellerInsights({owner, mine, wallet}: {owner: Address; mine: Min
                                     </b>
                                     {o.tx ? (
                                         <a target="_blank" rel="noopener noreferrer" href={explorerTxUrl(o.tx as `0x${string}`)}>
-                                            {ko ? "트랜잭션 ↗" : "Transaction ↗"}
+                                            {ko ? "트랜잭션" : "Transaction"} <ArrowUpRightIcon size={15} aria-hidden="true" />
                                         </a>
                                     ) : (
                                         <small>{ko ? "정산 미확인" : "Unconfirmed"}</small>

@@ -1,4 +1,4 @@
-import {FileUp} from "lucide-react";
+import {UploadIcon} from "../../brand/icons";
 import {useEffect, useRef, useState} from "react";
 import {issue} from "./messages";
 
@@ -73,8 +73,8 @@ export function DocumentInput({
     return (
         <div className="kit-file">
             <div className="kit-row">
-                <label className="kit-btn" aria-disabled={busy || disabled}>
-                    <FileUp size={16} />
+                <label className="mapae-action mapae-action-secondary" aria-disabled={busy || disabled}>
+                    <UploadIcon size={16} />
                     {ko ? "기기에서 읽기" : "Read file"}
                     <input
                         type="file"

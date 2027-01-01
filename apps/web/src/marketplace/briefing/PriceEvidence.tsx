@@ -1,4 +1,4 @@
-import {ChevronDown, CircleAlert, ShieldCheck, ShieldQuestion} from "lucide-react";
+import {AttentionIcon, ChevronDownIcon, ShieldCheckIcon, ShieldQuestionIcon} from "../../brand/icons";
 import {useId, useState} from "react";
 import {useLocale} from "../../lib/locale";
 import {SOURCES} from "./topics";
@@ -31,7 +31,7 @@ export function PriceEvidence({quotes}: {quotes: Observed[]}) {
     const disputed = quotes.filter(({check}) => check.status === "diverged").map(({coin}) => coin);
     const missing = quotes.every(({check}) => check.status === "unavailable");
     const verified = count === quotes.length;
-    const Icon = disputed.length ? CircleAlert : verified ? ShieldCheck : ShieldQuestion;
+    const Icon = disputed.length ? AttentionIcon : verified ? ShieldCheckIcon : ShieldQuestionIcon;
     const label = disputed.length
         ? ko
             ? "차이 큼"
@@ -64,7 +64,7 @@ export function PriceEvidence({quotes}: {quotes: Observed[]}) {
                 >
                     <Icon size={15} aria-hidden="true" />
                     Chainlink · {label}
-                    <ChevronDown size={14} aria-hidden="true" />
+                    <ChevronDownIcon size={14} aria-hidden="true" />
                 </button>
             </div>
             {!!disputed.length && (

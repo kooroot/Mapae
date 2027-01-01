@@ -1,5 +1,6 @@
 import {useQueries} from "@tanstack/react-query";
-import {ArrowRight, ArrowUp, ChevronDown, Plus, X} from "lucide-react";
+import {AddIcon, ArrowLeftIcon, ArrowRightIcon, ArrowUpIcon, CloseIcon} from "../../brand/icons";
+import {DetailsSummary} from "../../components/DetailsSummary";
 import {useLayoutEffect, useRef, useState} from "react";
 import {MOCK_USDC, toTokenAmount} from "@mapae/shared";
 import {explorerAddressUrl} from "../../lib/config";
@@ -239,7 +240,7 @@ export function TaskEditor({draft, remember, saved, setBusy}: Props) {
                         </p>
                     )}
                     <button className="mkt-text-button" type="button" disabled={signing} onClick={() => review(undefined)}>
-                        {ko ? "← 작업 수정" : "← Edit task"}
+                        <ArrowLeftIcon size={16} aria-hidden="true" />{ko ? "작업 수정" : "Edit task"}
                     </button>
                 </section>
                 <aside className="mk-paper mk-summary">
@@ -358,7 +359,7 @@ export function TaskEditor({draft, remember, saved, setBusy}: Props) {
                                     aria-label={(ko ? "제거 " : "Remove ") + product.item.name}
                                     onClick={() => changeProducts(rows.filter((r) => r.id !== id), index)}
                                 >
-                                    <X size={17} />
+                                    <CloseIcon size={17} />
                                 </button>
                             </div>
                             {quote.isPending && <small role="status">{ko ? "상품 확인 중…" : "Verifying…"}</small>}
@@ -383,13 +384,13 @@ export function TaskEditor({draft, remember, saved, setBusy}: Props) {
                                             changeProducts(next, index - 1);
                                         }}
                                     >
-                                        <ArrowUp size={14} />
+                                        <ArrowUpIcon size={14} />
                                         {ko ? "앞으로 이동" : "Move up"}
                                     </button>
                                 )}
                                 {fields.length > 0 && rows.length < MAX_ITEMS && (
                                     <button type="button" className="mkt-text-button" onClick={() => addProduct(product)}>
-                                        <Plus size={14} />
+                                        <AddIcon size={14} />
                                         {ko ? "다른 입력으로 추가" : "Add with different inputs"}
                                     </button>
                                 )}
@@ -611,7 +612,7 @@ export function TaskEditor({draft, remember, saved, setBusy}: Props) {
                     </p>
                 )}
                 <button
-                    className="mkt-action mkt-action-primary"
+                    className="mapae-action mapae-action-primary"
                     type="submit"
                     form="mk-task-form"
                     disabled={
@@ -627,7 +628,7 @@ export function TaskEditor({draft, remember, saved, setBusy}: Props) {
                     }
                 >
                     {ko ? "승인 내용 검토" : "Review task"}
-                    <ArrowRight size={17} />
+                    <ArrowRightIcon size={17} />
                 </button>
                 <p className="mk-review-note">
                     {ko
@@ -635,10 +636,9 @@ export function TaskEditor({draft, remember, saved, setBusy}: Props) {
                         : "GIWA testnet only. Reviewing does not authorize a payment."}
                 </p>
                 <details className="mk-run-help">
-                    <summary>
+                    <DetailsSummary>
                         {ko ? "실행 시간과 중단 방법" : "Timing and cancellation"}
-                        <ChevronDown size={16} aria-hidden="true" />
-                    </summary>
+                    </DetailsSummary>
                     <p>
                         {ko
                             ? "예정 시각부터 15분 안에 실행하지 못한 회차는 건너뜁니다. 실행 내역에서 남은 예산을 보고 다음 결제를 중단할 수 있습니다."

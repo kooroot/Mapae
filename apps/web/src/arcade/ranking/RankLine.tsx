@@ -1,4 +1,4 @@
-import {Check, Crown, Trophy} from 'lucide-react';
+import {CheckIcon, CrownIcon, TrophyIcon} from '../../brand/icons';
 import {GAME_NAMES, type GameId} from '@mapae/arcade';
 import type {GuardianStanding} from '@mapae/arcade/ranking';
 import type {Locale} from '../../lib/i18n';
@@ -20,7 +20,7 @@ export function RankLine({locale, game, guardian, leader, named = true, aptitude
     if (!guardian) return null;
     const {attemptsUsed, today, week} = guardian.games[game];
     // A podium place shows its medal; the line itself still says the place in words.
-    return <p className="rank-line">{today && today.rank <= 3 ? <RankMedal rank={today.rank} locale={locale} size="sm" decorative /> : <Trophy size={15} aria-hidden="true" />}
+    return <p className="rank-line">{today && today.rank <= 3 ? <RankMedal rank={today.rank} locale={locale} size="sm" decorative /> : <TrophyIcon size={15} aria-hidden="true" />}
         {named && <b>{GAME_NAMES[locale][game]}</b>}
         {aptitude && <small className={`rank-aptitude${aptitude.best ? ' is-best' : ''}`}>{locale === 'ko' ? '적성' : 'Aptitude'} {aptitude.value}/6</small>}
         {today && <RankMove rank={today.rank} move={today} period="today" locale={locale} />}
@@ -35,8 +35,8 @@ export function TitleChips({locale, titles, onNft = false}: {locale: Locale; tit
     const recorded = locale === 'ko' ? 'NFT에 기록됨' : 'On the NFT';
     return <ul className="rank-titles" aria-label={locale === 'ko' ? '지난주 칭호' : 'Last week’s titles'}>
         {titles.map(t => <li key={t.game} className={`is-place-${t.place === 1 ? 1 : t.place <= 3 ? 2 : 3}`}>
-            {t.place === 1 && <Crown size={13} aria-hidden="true" />}{titleName(t.place, locale)} · {GAME_NAMES[locale][t.game]}
-            {onNft && <span className="rank-title-nft" title={recorded}><Check size={13} aria-hidden="true" /><span className="sr-only">{recorded}</span></span>}
+            {t.place === 1 && <CrownIcon size={13} aria-hidden="true" />}{titleName(t.place, locale)} · {GAME_NAMES[locale][t.game]}
+            {onNft && <span className="rank-title-nft" title={recorded}><CheckIcon size={13} aria-hidden="true" /><span className="sr-only">{recorded}</span></span>}
         </li>)}
     </ul>;
 }

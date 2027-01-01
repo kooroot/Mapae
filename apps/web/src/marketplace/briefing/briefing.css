@@ -116,10 +116,10 @@
 .brief-mood>span{justify-self:start;font-size:14px;font-weight:550}
 .brief-week{position:absolute;right:0;bottom:1px;width:min(40%,122px);color:#566e5a;text-align:center}
 .brief-week svg{display:block;width:100%;margin-bottom:4px}
-.brief-week small{display:block;font-size:11px;line-height:1.4;color:var(--brief-text);text-wrap:balance}
+.brief-week small{display:block;font-size:12px;line-height:1.4;color:var(--brief-text);text-wrap:balance}
 .brief-week small span{white-space:nowrap}
 .brief-mood .brief-label{flex-wrap:wrap;row-gap:2px}
-.brief-label time{font-size:11px;font-weight:460;color:var(--brief-text);font-variant-numeric:tabular-nums;margin-left:auto}
+.brief-label time{font-size:12px;font-weight:460;color:var(--brief-text);font-variant-numeric:tabular-nums;margin-left:auto}
 .brief-evidence,.brief-prices>.brief-source{grid-column:1/-1;min-width:0}
 .brief-credits{justify-content:space-between;margin-top:9px;gap:1px 12px}
 .brief-credits a,.brief-source a,.brief-label a{min-height:28px}
@@ -162,7 +162,7 @@
 .brief-scene{position:absolute;right:0;bottom:0;width:auto;height:100%;max-width:100%;z-index:-1;pointer-events:none;
     mask-image:linear-gradient(90deg,transparent 1%,#0003 24%,#000 57%);
 }
-.brief-checked{color:#424b3e;font-size:11px;line-height:1.4;font-variant-numeric:tabular-nums}
+.brief-checked{color:#424b3e;font-size:12px;line-height:1.4;font-variant-numeric:tabular-nums}
 .brief-giwa-head h2{font:650 23px/1.4 var(--sans);letter-spacing:-.035em}
 .brief-giwa-head h2 span{font-weight:500;font-size:15px;letter-spacing:-.025em}
 .brief-giwa-head .brief-status{max-width:64%;font-size:13px;line-height:1.4;font-weight:570;min-height:32px}
@@ -176,7 +176,7 @@
 .brief-giwa-links{padding:0 22px}
 .brief-giwa-links a{gap:10px;display:flex;min-height:52px;font-size:14px;font-weight:555;border-top:1px solid var(--hair)}
 .brief-giwa-links a:hover{color:var(--red-ink);text-decoration:none}
-.brief-giwa-links svg{color:var(--brief-text);stroke-width:1.7}
+.brief-giwa-links svg{flex:none;color:var(--brief-text)}
 .brief-giwa-links svg:last-child{margin-left:auto}
 .brief-heading{justify-content:space-between;flex-wrap:wrap;margin:30px 0 16px}
 .brief-heading h2{font-size:22px;font-weight:635;letter-spacing:-.04em}
@@ -184,7 +184,7 @@
 .brief-news .brief-heading{margin:0 0 9px}
 .brief-filter{position:relative;display:inline-flex;align-items:center}
 .brief-filter select {
-    appearance:none;background:var(--brief-panel);border:1px solid var(--brief-line);min-height:42px;cursor:pointer;
+    appearance:none;background:var(--brief-panel);border:1px solid var(--brief-line);min-height:var(--ui-touch);cursor:pointer;
     padding:7px 32px 7px 14px;border-radius:var(--mkt-radius);color:var(--ink-2);font:520 14px var(--sans);
 }
 .brief-filter svg{pointer-events:none;position:absolute;right:10px;color:var(--ink-2)}
@@ -202,7 +202,7 @@
 .brief-story>a{flex:1 1 185px;gap:7px;font:590 18px/1.5 var(--sans);letter-spacing:-.023em;min-height:36px}
 .brief-story a svg{color:var(--ink-3);width:15px;height:15px}
 .brief-translate{display:flex;align-items:center;gap:7px}
-.brief-translate .mk-refresh{gap:5px;min-height:36px;font-size:13px;font-weight:500;color:var(--brief-text)}
+.brief-translate .mk-refresh{gap:5px;min-height:var(--ui-touch);font-size:13px;font-weight:500;color:var(--brief-text)}
 .brief-translate .mk-refresh:hover{color:var(--ink)}
 .brief-translation{flex:1 0 100%;font-size:14px;line-height:1.6;color:var(--ink-2)}
 .brief .brief-missing-feed a{margin-right:7px}
@@ -259,20 +259,21 @@
     .brief-note{margin-top:20px}
 }
 @container(max-width:680px){
-    .brief-giwa-links{display:flex;padding:0;border-top:1px solid var(--hair)}
-    .brief-giwa-links a{flex:1;min-height:46px;justify-content:center;font-size:13px;gap:7px;border:0}
-    .brief-giwa-links a:last-child{border-left:1px solid var(--hair)}
+    .brief-giwa-links{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));padding:0}
+    .brief-giwa-links a{min-height:50px;justify-content:center;font-size:14px;gap:8px;padding:8px;word-break:keep-all;text-align:center}
+    .brief-giwa-links a:nth-child(even){border-left:1px solid var(--hair)}
+    .brief-giwa-links a:last-child:nth-child(odd){grid-column:1/-1}
     .brief-giwa-links svg:last-child{display:none}
     .brief-prices>.brief-basis{margin-bottom:14px;padding-bottom:12px}
     .brief-basis small,.brief-trade{font-size:12px}
     .brief-trade{margin-top:3px}
     .brief-prices .brief-credits{margin-top:14px;padding-top:5px}
-    .brief-credits{gap:2px 8px;font-size:11px}
-    .brief-proof{font-size:11px;gap:3px;min-height:36px}
+    .brief-credits{gap:2px 8px;font-size:12px}
+    .brief-proof{font-size:12px;gap:3px;min-height:36px}
     .brief-mood .brief-label time{margin-left:0}
     .brief-mood .brief-label strong a svg{width:12px}
     .brief-mood .brief-label{font-size:12px}
-    .brief-mood .brief-label time{font-size:11px}
+    .brief-mood .brief-label time{font-size:12px}
     .brief-credits>span{gap:4px}
     .brief .brief-prices{grid-template-columns:minmax(0,1fr)}
     .brief .brief-prices .brief-mood{
@@ -286,7 +287,7 @@
     .brief-page .brief-prices .brief-mood{grid-template-columns:auto minmax(0,1fr) min(29%,105px)}
     .brief-mood>p{grid-column:1/-1}
     .brief-week{position:static;width:100%}
-    .brief-week small{font-size:11px}
+    .brief-week small{font-size:12px}
     .brief-week svg{margin-bottom:0}
     /* Give both prices the same container width, including the 1px divider. */
     .brief-coin:first-child{padding-right:13px}
@@ -297,13 +298,30 @@
     .brief-change [data-sign],.brief-mood>span{font-size:13px}
     .brief-change small,.brief-label small{font-size:12px}
 }
+/* Reserve a full target for watchlist actions. Names and ticker symbols never split. */
+@container(max-width:520px) {
+    .brief-coin .brief-label {display:grid; grid-template-columns:auto minmax(0,1fr) auto; column-gap:6px; row-gap:0}
+    .brief-coin .brief-label :is(strong,small) {grid-column:2;white-space:nowrap}
+    .brief-coin .brief-label strong {line-height:1.4}
+    .brief-coin .brief-label strong a {min-height:0}
+    .brief-coin .brief-label strong a svg {display:none}
+    .brief-coin .brief-label :is(.brief-coin-mark,.brief-follow) {grid-row:1/3}
+    .brief-coin .brief-label .brief-coin-mark {grid-column:1}
+    .brief-coin .brief-label .brief-follow {grid-column:3}
+}
+@container(max-width:370px) {
+    .brief-coin .brief-label {grid-template-columns:minmax(0,1fr) auto; column-gap:2px}
+    .brief-coin .brief-label .brief-coin-mark {display:none}
+    .brief-coin .brief-label :is(strong,small) {grid-column:1}
+    .brief-coin .brief-label .brief-follow {grid-column:2}
+}
 @container(max-width:360px){
     .brief-week small span{display:none}
 }
 @container(max-width:327px){
     .brief-credits>span{display:grid;gap:1px}
     .brief-credits{column-gap:3px}
-    .brief-proof{font-size:11px}
+    .brief-proof{font-size:12px}
 }
 @container(max-width:570px){
     .brief-markets{width:100%}
@@ -312,30 +330,28 @@
 @container(max-width:330px){
     .brief-market-card{padding:0 8px;gap:4px}
     .brief-market-card strong{font-size:13px}
-    .brief-market-card span{font-size:11px}
-    .brief-label a svg{display:none}
+    .brief-market-card span{font-size:12px}
+    .brief-label strong a svg{display:none}
     .brief-top h1{font-size:clamp(20px,7.3cqw,23px)}
     .brief-scene{width:79%}
     .brief-top .brief-watch-link{padding:6px 9px;font-size:12px}
     .brief-top .brief-watch-link svg{display:none}
     .brief .brief-prices{padding:14px 13px 10px}
     .brief .brief-coin b{font-size:clamp(15px,6.4cqw,20px)}
-    .brief-label small{display:none}
     .brief-page .brief-prices .brief-mood{column-gap:6px}
     .brief-news li time{margin-left:0}
 }
-.brief-page[data-section=flows]{max-width:880px}
 .brief-flows{padding:4px 0 24px}
-.brief-flows .mk-stats{border:1px solid var(--brief-line);border-radius:16px}
+.brief-flows .mk-stats{border:1px solid var(--brief-line);border-radius:var(--ui-card);overflow:clip}
 .brief-flows .mk-stats>div{border:0;border-radius:0;background:var(--brief-panel)}
 .brief-flows .mk-stats dd{font-weight:600}
 .brief-flows .mk-network>.mkt-quiet{margin:12px 0 20px}
-.brief .mk-account{padding:12px 0 20px;gap:16px}
+.brief .mk-account:not([data-welcome]){padding:12px 0 20px;gap:16px}
 .brief .mk-account .mkt-quiet{margin-top:6px}
-.brief .mk-account .mkt-action{min-height:42px;border-radius:11px;font-size:14px;padding:9px 14px;box-shadow:none}
-.brief .mk-account .mkt-action-secondary{background:var(--brief-panel);border-color:var(--brief-line)}
-.brief .mk-account .mkt-action-secondary:hover{background:#f0ede5}
-.brief-page[data-section=inbox] .mk-account[data-guest] {border-top:1px solid var(--brief-line);border-bottom:0;padding-top:24px;gap:20px 36px}
+
+
+
+
 .brief-inbox-intro p,.brief-watch-intro p {font-size:14px;line-height:1.7;color:var(--brief-text);text-wrap:pretty}
 .brief-page[data-section=watch] .mk-account{padding-top:0;border-bottom:0;margin-bottom:4px}
 .brief-watch{display:grid;grid-template-columns:minmax(0,1.14fr) minmax(0,1fr);gap:20px;align-items:start}
@@ -347,7 +363,7 @@
 .brief .brief-help{font-size:13px;line-height:1.65;color:var(--ink-3);margin-top:7px;overflow-wrap:anywhere}
 .brief-picks{min-height:36px;margin:14px 0;gap:8px;flex-wrap:wrap}
 .brief-picks button{
-    display:inline-flex;align-items:center;gap:8px;min-height:36px;border:1px solid var(--brief-line);
+    display:inline-flex;align-items:center;gap:8px;min-height:var(--ui-touch);border:1px solid var(--brief-line);
     border-radius:20px;padding:6px 11px 6px 14px;background:var(--brief-wash);font:600 13px var(--sans);color:var(--ink);cursor:pointer
 }
 .brief-picks svg{color:var(--brief-text)}
@@ -386,8 +402,8 @@ button.brief-list-row:focus-visible{outline-offset:-2px}
 .brief-fields{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:12px;margin-top:14px}
 .brief-fields label{display:grid;gap:5px;font:500 13px/1.55 var(--sans);min-width:0}
 .brief-fields label:nth-child(3){grid-column:1/-1}
-.brief-fields :is(input,select){display:block;min-width:0;width:100%;min-height:44px;color:var(--ink);background:var(--paper-0);font:500 14px var(--sans);padding:7px 9px;border:1px solid var(--hair-strong);border-radius:8px}
-.brief-config>.mkt-action{display:flex;width:100%;margin:20px 0 10px}
+.brief-fields :is(input,select){display:block;min-width:0;width:100%;min-height:44px;color:var(--ink);background-color:var(--paper-0);font:500 14px var(--sans);padding:7px 9px;border:1px solid var(--hair-strong);border-radius:var(--ui-radius)}
+.brief-config>.mapae-action{display:flex;width:100%;margin:20px 0 10px}
 .brief-config>.mkt-text-button{margin-top:16px}
 .brief-config .brief-inbox-link{font-size:14px;font-weight:600;color:var(--red-ink);margin-top:14px}
 .brief-config .mkt-error{margin-top:14px}
@@ -409,7 +425,7 @@ button.brief-list-row:focus-visible{outline-offset:-2px}
 .brief-report-sources a{color:var(--ink);text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--hair-strong)}
 .brief-report-sources small{display:block;color:var(--ink-3)}
 @container(max-width:440px){
-    .brief-list-row,.brief-list-head{font:500 clamp(11.5px,4cqw,13px)/1.4 var(--sans);font-variant-numeric:tabular-nums;letter-spacing:-.02em;padding-inline:2px;gap:3px}
+    .brief-list-row,.brief-list-head{font:500 clamp(12px,4cqw,13px)/1.4 var(--sans);font-variant-numeric:tabular-nums;letter-spacing:-.02em;padding-inline:2px;gap:3px}
     .brief-list-row [data-sign]{font-family:inherit;font-variant-numeric:tabular-nums}
     .brief-list-row strong{gap:3px}
     .brief-list-row strong svg{width:12px}
@@ -421,8 +437,8 @@ button.brief-list-row:focus-visible{outline-offset:-2px}
 }
 @media(max-width:540px){
     .brief-pick,.brief-config{padding:17px}
-    .brief .mk-account{gap:10px}
-    .brief .mk-account .mkt-action{padding:9px;font-size:13px}
+    .brief .mk-account:not([data-welcome]){gap:10px}
+
     .brief .brief-watch-intro p{font-size:13px}
     .brief .brief-subhead h2,.brief-toggle,.brief-rule h3{font-size:17px}
     .brief-watch{gap:14px}
@@ -430,7 +446,7 @@ button.brief-list-row:focus-visible{outline-offset:-2px}
     .brief-flows .mk-stats>div{padding:13px 16px}
     .brief-letter header>time{flex-basis:100%}
     .brief-coin-list{max-height:264px}
-    .brief-picks button{min-height:40px}
+    .brief-picks button{min-height:var(--ui-touch)}
 }
 
 @container(max-width:375px){
@@ -445,7 +461,7 @@ button.brief-list-row:focus-visible{outline-offset:-2px}
 .brief-activity .mk-stats+p{font-size:14px;margin-bottom:14px}
 .brief-flows>h2{font-size:22px;letter-spacing:-.04em;margin-bottom:12px}
 @media(max-width:430px){
-    .brief-activity .mk-flow-row{font-size:clamp(11px,3vw,12px)}
+    .brief-activity .mk-flow-row{font-size:12px}
     .brief-activity .brief-heading{gap:6px}
     .brief-activity .brief-heading h2,.brief-flows>h2{font-size:19px}
 }
@@ -461,5 +477,5 @@ button.brief-list-row:focus-visible{outline-offset:-2px}
     .brief .inbox-overview :is(a,button) {grid-template-columns:auto minmax(0,1fr);gap:1px 12px;align-items:baseline;padding:11px 0}
     .inbox-overview a+:is(a,button) {border-left:none;border-top:1px solid var(--hair)}
     .inbox-overview strong {font-size:15px;text-align:right}
-    .inbox-overview small {grid-column:1/-1;text-align:right;font-size:12px}
+    .inbox-overview small {grid-column:1/-1;text-align:right;font-size:13px}
 }

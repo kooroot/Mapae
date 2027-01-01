@@ -1,8 +1,9 @@
 import {readSettlementReceipts} from "@mapae/delegation/delegation-status";
 import {fromTokenAmount, MOCK_USDC} from "@mapae/shared";
 import {useQuery} from "@tanstack/react-query";
-import {ArrowUpRight, RefreshCw, ShieldOff} from "lucide-react";
-import {useMemo, useState} from "react";
+import {ArrowRightIcon, ArrowUpRightIcon, RefreshIcon, RevokeIcon} from "../brand/icons";
+import {DetailsSummary} from "../components/DetailsSummary";
+import {useMemo, useState, type ComponentProps} from "react";
 import {isAddressEqual, type Address, type Hex} from "viem";
 import {currentBudget, groupAgents, ownedGrants, readPortfolio} from "../lib/agent-portfolio";
 import {deployment, publicClient} from "../lib/chain-client";
@@ -11,18 +12,19 @@ import {shortAddress} from "../lib/dial";
 import {derivePayerAccount, type SessionGrant} from "../lib/grant";
 import {localizeUrl} from "../lib/i18n";
 import {useLocale} from "../lib/locale";
+import {AgentGrantList} from "./AgentGrantList";
+import {formatTimestamp, grantState} from "./display";
 import {RevokeButton} from "./RevokeButton";
 import "./agent-center.css";
 
-type CenterProps = {
+type CenterProps = Omit<ComponentProps<typeof AgentGrantList>, "statuses" | "children"> & {
     owner?: Address;
-    grants: SessionGrant[];
     confirmed: Set<Hex>;
-    onSelect: (grant: SessionGrant) => void;
     onRevoked: (hash: Hex) => void;
 };
 
-export function AgentCenter({owner, grants, confirmed, onSelect, onRevoked}: CenterProps) {
+export function AgentCenter({owner, grants: library, confirmed, onSelect, onRevoked, ...list}: CenterProps) {
+    const grants = library ?? [];
     const {locale} = useLocale();
     const ko = locale === "ko";
     const [queue, setQueue] = useState<Hex[]>();
@@ -68,12 +70,21 @@ export function AgentCenter({owner, grants, confirmed, onSelect, onRevoked}: Cen
     const target = next && entries.get(next);
     const tasks = localizeUrl(marketplaceUrl, locale) + "#tasks";
     const failure = payer.isError || summary.isError;
-    return (
+    // Reuse this exact read (including locally confirmed revocations) on the grant cards.
+    // The map is render-local. No permission contexts or keys enter the query cache.
+    const statuses = new Map<SessionGrant, NonNullable<typeof data>["statuses"][number]>();
+    if (!failure) for (const group of stats.groups.values()) {
+        for (const status of group.grants) {
+            const entry = entries.get(status.delegationHash);
+            if (entry) statuses.set(entry.grant, status);
+        }
+    }
+    const panel = library && (
         <section className="studio-center" aria-label={ko ? "에이전트 센터" : "Agent center"}>
             <header>
                 <strong>{ko ? "에이전트 센터" : "Agent center"}</strong>
                 <a href={tasks} target="_blank" rel="noreferrer">
-                    {ko ? "마켓 예약 작업 관리" : "Manage scheduled tasks"} <ArrowUpRight size={15} />
+                    {ko ? "마켓 예약 작업 관리" : "Manage scheduled tasks"} <ArrowUpRightIcon size={15} />
                 </a>
                 {(!!hashes.length || failure) && (
                     <button
@@ -81,7 +92,7 @@ export function AgentCenter({owner, grants, confirmed, onSelect, onRevoked}: Cen
                         disabled={summary.isFetching || payer.isFetching}
                         onClick={() => void (payer.isError ? payer.refetch() : summary.refetch())}
                     >
-                        <RefreshCw size={14} />
+                        <RefreshIcon size={14} />
                         {ko ? "새로고침" : "Refresh"}
                     </button>
                 )}
@@ -138,7 +149,7 @@ export function AgentCenter({owner, grants, confirmed, onSelect, onRevoked}: Cen
                     )}
                     {[...stats.groups].map(([delegate, group]) => (
                         <details key={delegate}>
-                            <summary>
+                            <DetailsSummary>
                                 <span>
                                     {entries.get(group.grants[0]!.delegationHash)?.grant.name} · {shortAddress(delegate)}
                                 </span>
@@ -146,27 +157,13 @@ export function AgentCenter({owner, grants, confirmed, onSelect, onRevoked}: Cen
                                     {ko ? "사용" : "Spent"} {fromTokenAmount(group.spent)} · {ko ? "남음" : "Left"}{" "}
                                     {fromTokenAmount(group.available)} {MOCK_USDC.symbol}
                                 </span>
-                            </summary>
+                            </DetailsSummary>
                             {group.grants.map((status) => {
                                 const hash = status.delegationHash;
                                 const entry = entries.get(hash);
                                 if (!entry) return null;
                                 const budget = currentBudget(status);
-                                const state = status.revoked
-                                    ? ko
-                                        ? "회수됨"
-                                        : "Revoked"
-                                    : status.expired
-                                      ? ko
-                                          ? "만료"
-                                          : "Expired"
-                                      : status.notYetActive || status.currentPeriod === 0n
-                                        ? ko
-                                            ? "예정"
-                                            : "Upcoming"
-                                        : ko
-                                          ? "활성"
-                                          : "Active";
+                                const state = grantState(status, locale);
                                 return (
                                     <button className="studio-center-row" type="button" key={hash} onClick={() => onSelect(entry.grant)}>
                                         <span>
@@ -175,7 +172,7 @@ export function AgentCenter({owner, grants, confirmed, onSelect, onRevoked}: Cen
                                         {budget && (
                                             <span>
                                                 {ko ? "주기 사용 / 한도" : "Period spent / cap"} {fromTokenAmount(budget.spent)} /{" "}
-                                                {fromTokenAmount(budget.cap)} {MOCK_USDC.symbol} ↗
+                                                {fromTokenAmount(budget.cap)} {MOCK_USDC.symbol} <ArrowRightIcon size={15} aria-hidden="true" />
                                             </span>
                                         )}
                                     </button>
@@ -194,7 +191,7 @@ export function AgentCenter({owner, grants, confirmed, onSelect, onRevoked}: Cen
                                 disabled={incomplete || !stats.revocable.length || summary.isFetching}
                                 onClick={() => setQueue(stats.revocable)}
                             >
-                                <ShieldOff size={15} />
+                                <RevokeIcon size={15} />
                                 {ko ? "전체 권한 회수" : "Revoke all"} ({stats.revocable.length})
                             </button>
                         )}
@@ -249,11 +246,11 @@ export function AgentCenter({owner, grants, confirmed, onSelect, onRevoked}: Cen
                                     >
                                         <span>
                                             {entries.get(r.delegationHash)?.grant.name} ·{" "}
-                                            {new Date(Number(r.transferTimestamp) * 1000).toLocaleString(ko ? "ko-KR" : "en-GB")}
+                                            {formatTimestamp(r.transferTimestamp, locale)}
                                         </span>
                                         <span>
                                             {r.amount === undefined ? (ko ? "주기 누계 " : "Period total ") : ""}
-                                            {fromTokenAmount(r.amount ?? r.transferredInCurrentPeriod)} {MOCK_USDC.symbol} ↗
+                                            {fromTokenAmount(r.amount ?? r.transferredInCurrentPeriod)} {MOCK_USDC.symbol} <ArrowUpRightIcon size={15} aria-hidden="true" />
                                         </span>
                                     </a>
                                 ))
@@ -264,4 +261,5 @@ export function AgentCenter({owner, grants, confirmed, onSelect, onRevoked}: Cen
             )}
         </section>
     );
+    return <AgentGrantList {...list} owner={owner} grants={library} onSelect={onSelect} statuses={statuses}>{panel}</AgentGrantList>;
 }

@@ -1,5 +1,5 @@
 import {useEffect, useRef} from 'react';
-import {Coffee, Dices, Users} from 'lucide-react';
+import {CoffeeIcon, DrawIcon, PeopleIcon} from '../../brand/icons';
 import {guardianName} from '@mapae/arcade/guardians';
 import {seasonMarks, type SealedHall} from '@mapae/arcade/hall';
 import type {RankingBoard} from '@mapae/arcade/ranking';
@@ -26,7 +26,7 @@ export function HallOfFame({desk, hall}: {desk: GuardianDesk; hall: SealedHall})
     return <section ref={section} id="hall" className="nft-panel rank-board rank-hall" aria-labelledby="rank-hall-title">
         <div className="rank-board-head">
             <div><span className="arc-overline">{ko ? '명예의 전당' : 'Hall of fame'}</span><h2 id="rank-hall-title">{ko ? `시즌 ${hall.season} 명예의 전당` : `Season ${hall.season} hall of fame`}</h2></div>
-            <div className="rank-chips"><span className="rank-chip"><Users size={15} aria-hidden="true" />{hallChip(hall, locale)}</span></div>
+            <div className="rank-chips"><span className="rank-chip"><PeopleIcon size={15} aria-hidden="true" />{hallChip(hall, locale)}</span></div>
         </div>
         <Board board={podium} mine={mine} locale={locale} marksOf={marksOf} />
         <h3 className="rank-hall-heading">{hall.teams.length > 1 ? ko ? '공동 우승 팀' : 'Shared first · teams' : ko ? '우승 팀' : 'Winning team'}</h3>
@@ -38,7 +38,7 @@ export function HallOfFame({desk, hall}: {desk: GuardianDesk; hall: SealedHall})
             {hall.champions.map(champion => <li key={`${champion.week}-${champion.game}`}><Portrait row={{rank: 1, tokenId: champion.tokenId, seed: champion.seed, score: champion.score}} /><span>{championCopy(champion, locale)}</span></li>)}
         </ul> : <p className="rank-team-note">{ko ? '이번 시즌에는 주간 장원이 없었어요.' : 'No weekly champion this season.'}</p>}
         <h3 className="rank-hall-heading">{ko ? '7일 연속 출석 추첨' : '7-day streak raffle'}</h3>
-        <p className="rank-team-note rank-hall-note"><Dices size={16} aria-hidden="true" /><span>{raffleFormula(locale)} · {closeBlockCopy(hall.closeBlock, locale)}</span></p>
+        <p className="rank-team-note rank-hall-note"><DrawIcon size={16} aria-hidden="true" /><span>{raffleFormula(locale)} · {closeBlockCopy(hall.closeBlock, locale)}</span></p>
         {hall.streakPool.length ? <ul className="rank-hall-list rank-hall-pool" aria-label={ko ? '추첨 풀' : 'Raffle pool'}>
             {hall.streakPool.map(entrant => <li key={entrant.tokenId} className={winners.has(entrant.tokenId) ? 'is-winner' : undefined}>
                 <Portrait row={{rank: 0, tokenId: entrant.tokenId, seed: entrant.seed, score: 0}} /><span>{streakEntrantCopy(entrant.tokenId, entrant.runs, locale)}</span>
@@ -50,6 +50,6 @@ export function HallOfFame({desk, hall}: {desk: GuardianDesk; hall: SealedHall})
                 <span>{`${ko ? '내 전령' : 'My guardian'} ${guardianName(token.tokenId, locale)}: ${marks.map(mark => seasonMarkShortName(mark, locale)).join(' · ')}`}</span></li>)}
         </ul>}
         <h3 className="rank-hall-heading">{ko ? '상품 전달' : 'Prizes'}</h3>
-        <ul className="rank-season-intro">{prizeNotes(locale).map((item, i) => <li key={item}>{i === 0 ? <Coffee size={16} aria-hidden="true" /> : <span className="rank-season-dot" aria-hidden="true" />}<span>{item}</span></li>)}</ul>
+        <ul className="rank-season-intro">{prizeNotes(locale).map((item, i) => <li key={item}>{i === 0 ? <CoffeeIcon size={16} aria-hidden="true" /> : <span className="rank-season-dot" aria-hidden="true" />}<span>{item}</span></li>)}</ul>
     </section>;
 }

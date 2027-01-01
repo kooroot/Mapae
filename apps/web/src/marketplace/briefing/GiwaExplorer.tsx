@@ -1,4 +1,5 @@
-import {ArrowRight} from "lucide-react";
+import {ArrowRightIcon} from "../../brand/icons";
+import {DetailsSummary} from "../../components/DetailsSummary";
 import {useLocale} from "../../lib/locale";
 import type {Configure} from "../AgentDesk";
 import {NetworkReport} from "../NetworkReport";
@@ -87,13 +88,13 @@ export function GiwaExplorer({data, stale, configure}: {data: Briefing; stale: b
                             </p>
                         )}
                         <a href="#tools/releases/giwa">
-                            {ko ? "공지와 릴리스 추적" : "Track notices and releases"} <ArrowRight size={16} aria-hidden="true" />
+                            {ko ? "공지와 릴리스 추적" : "Track notices and releases"} <ArrowRightIcon size={16} aria-hidden="true" />
                         </a>
                     </div>
                 </aside>
             </div>
             <details className="explorer-live">
-                <summary>{ko ? "최근 블록과 가스 사용률" : "Latest block and gas usage"}</summary>
+                <DetailsSummary>{ko ? "최근 블록과 가스 사용률" : "Latest block and gas usage"}</DetailsSummary>
                 <NetworkReport />
             </details>
             <div className="explorer-flows">
@@ -104,10 +105,10 @@ export function GiwaExplorer({data, stale, configure}: {data: Briefing; stale: b
                         actions={(address) => (
                             <div className="explorer-actions">
                                 <button type="button" onClick={() => configure("wallet", address)}>
-                                    {ko ? "지갑 분석" : "Wallet Analyst"} <ArrowRight size={16} aria-hidden="true" />
+                                    {ko ? "지갑 분석" : "Wallet Analyst"} <ArrowRightIcon size={16} aria-hidden="true" />
                                 </button>
                                 <button type="button" onClick={() => configure("whales", address)}>
-                                    {ko ? "대규모 이체 추적" : "Whale Watch"} <ArrowRight size={16} aria-hidden="true" />
+                                    {ko ? "대규모 이체 추적" : "Whale Watch"} <ArrowRightIcon size={16} aria-hidden="true" />
                                 </button>
                             </div>
                         )}

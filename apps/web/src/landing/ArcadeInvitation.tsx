@@ -1,3 +1,4 @@
+import {ArrowRightIcon, ChevronLeftIcon, ChevronRightIcon} from "../brand/icons";
 import {useEffect, useRef, useState} from "react";
 import {useLocale} from "../lib/locale";
 import {guardianAsset, type Zodiac} from "../arcade/guardian";
@@ -6,7 +7,7 @@ import "./arcade-invitation.css";
 
 const COPY = {
     en: {title: "A little play break?", enter: "Enter the arcade", label: "Enter Mapae Arcade", region: "Mapae Arcade invitation", collapse: "Minimize arcade invitation", expand: "Expand arcade invitation"},
-    ko: {title: "잠깐, 놀다 갈까요?", enter: "오락실 놀러 가기", label: "마패 오락실 입장", region: "마패 오락실 초대장", collapse: "오락실 초대장 접기", expand: "오락실 초대장 펼치기"},
+    ko: {title: "잠깐, 놀다 갈까요?", enter: "아케이드 입장", label: "마패 아케이드 입장", region: "마패 아케이드 초대장", collapse: "아케이드 초대장 접기", expand: "아케이드 초대장 펼치기"},
 };
 const GREETINGS: Record<Zodiac, {ko: string; en: string}> = {
     rat: {ko: "딱 한 판, 어때요?", en: "Just one more round?"},
@@ -15,10 +16,10 @@ const GREETINGS: Record<Zodiac, {ko: string; en: string}> = {
     rabbit: {ko: "저랑 놀러 갈래요?", en: "Hop in and play!"},
     dragon: {ko: "오늘은 좀 놀아볼까?", en: "Let's make it fun."},
     snake: {ko: "재밌는 수가 있어요.", en: "I have a fun little plan."},
-    horse: {ko: "오락실까지 모실게요.", en: "Your arcade escort!"},
+    horse: {ko: "아케이드까지 모실게요.", en: "Your arcade escort!"},
     goat: {ko: "같이 가면 더 재밌죠.", en: "Better with a friend."},
     monkey: {ko: "재밌는 데 알아요!", en: "I know a fun place!"},
-    rooster: {ko: "오락실, 문 열었어요!", en: "The arcade is open!"},
+    rooster: {ko: "아케이드, 문 열었어요!", en: "The arcade is open!"},
     dog: {ko: "기다렸어요. 같이 가요!", en: "There you are! Let's go."},
     pig: {ko: "놀러 갈 준비 됐어요?", en: "Ready for some fun?"},
 };
@@ -71,11 +72,11 @@ export function ArcadeInvitation() {
             <span className="arcade-invitation-art" aria-hidden="true">
                 {guest && <img className="arcade-invitation-friend" src={guardianAsset(guest, 256)} width={256} height={256} alt="" decoding="async" onLoad={() => setReady(true)} />}
             </span>
-            <span className="arcade-invitation-copy" id="arcade-invitation-copy"><span>MAPAE ARCADE</span><strong>{title}</strong><small>{t.enter}<span aria-hidden="true">↗</span></small></span>
+            <span className="arcade-invitation-copy" id="arcade-invitation-copy"><span>MAPAE ARCADE</span><strong>{title}</strong><small>{t.enter}<ArrowRightIcon size={15} aria-hidden="true" /></small></span>
         </a>
         <button type="button" className="arcade-invitation-toggle" onClick={() => setChoice(!minimized)}
             aria-label={minimized ? t.expand : t.collapse} aria-expanded={!minimized} aria-controls="arcade-invitation-copy">
-            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d={minimized ? "M4 10L8 6L12 10" : "M4 6L8 10L12 6"} stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
+            {minimized ? <ChevronLeftIcon size={18} aria-hidden="true" /> : <ChevronRightIcon size={18} aria-hidden="true" />}
         </button>
     </aside>;
 }

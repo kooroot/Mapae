@@ -1,4 +1,5 @@
-import {ArrowRight} from "lucide-react";
+import {ArrowRightIcon} from "../../brand/icons";
+import {DetailsSummary} from "../../components/DetailsSummary";
 import {useLocale} from "../../lib/locale";
 import type {Comparison} from "./comparison";
 import {Change} from "./presentation";
@@ -141,7 +142,7 @@ export function SignalBoard({data, stale}: {data: Comparison; stale: boolean}) {
                 )}
                 {!stale && data.perps.length > 0 && (
                     <a href="#tools/signals">
-                        {ko ? "조건 알림 설정" : "Set signal alerts"} <ArrowRight size={15} aria-hidden="true" />
+                        {ko ? "조건 알림 설정" : "Set signal alerts"} <ArrowRightIcon size={15} aria-hidden="true" />
                     </a>
                 )}
             </header>
@@ -182,10 +183,10 @@ export function SignalBoard({data, stale}: {data: Comparison; stale: boolean}) {
                 </>
             )}
             <details>
-                <summary>
+                <DetailsSummary>
                     {ko ? "출처별 시세와 24시간 등락률" : "Prices and 24h returns by source"} · {data.sources.length}/
                     {data.sources.length + data.unavailable.length}
-                </summary>
+                </DetailsSummary>
                 {stale ? (
                     <p>{ko ? "새로고침해 주세요." : "Refresh for fresh prices."}</p>
                 ) : (

@@ -1,7 +1,15 @@
 import {MOCK_USDC} from "@mapae/shared";
 import {copy} from "./labels";
 import {useQuery} from "@tanstack/react-query";
-import {ArrowDown, ArrowLeft, ArrowUpRight, ChevronDown, Languages, RefreshCw, Star} from "lucide-react";
+import {
+    ArrowDownIcon,
+    ArrowLeftIcon,
+    ArrowUpRightIcon,
+    ChevronDownIcon,
+    RefreshIcon,
+    StarIcon,
+    TranslateIcon,
+} from "../../brand/icons";
 import {useState} from "react";
 import {useLocale} from "../../lib/locale";
 import {NetworkReport} from "../NetworkReport";
@@ -68,7 +76,7 @@ function KoreanTitle({title}: {title: string}) {
                 title="제목을 Cloudflare AI로 번역"
                 aria-label={title + " 제목 AI 번역"}
             >
-                <Languages size={15} aria-hidden="true" />
+                <TranslateIcon size={15} aria-hidden="true" />
                 {isFetching ? "번역 중" : isError ? "재시도" : "번역"}
             </button>
             {isError && <small role="status">번역할 수 없어요.</small>}
@@ -110,7 +118,7 @@ function Issues({data, topic}: {data: Briefing; topic?: Topic}) {
                                 </option>
                             ))}
                         </select>
-                        <ChevronDown size={15} aria-hidden="true" />
+                        <ChevronDownIcon size={15} aria-hidden="true" />
                     </label>
                 </div>
             )}
@@ -249,7 +257,7 @@ export function BriefingReply({topic, request}: {topic: Topic; request: string})
                     if (topic === "trends" && data?.upbit) choose(true);
                 }}
             >
-                {t.full} <ArrowUpRight size={16} />
+                {t.full} <ArrowUpRightIcon size={16} />
             </a>
         </div>
     );
@@ -296,7 +304,7 @@ export function BriefingPage({section, request, coin, configure}: {section: Brie
             <div className="brief-top">
                 {!overview && (
                     <a href={viewLink("overview")} className="brief-back" aria-label={t.title} title={t.title}>
-                        <ArrowLeft size={21} aria-hidden="true" />
+                        <ArrowLeftIcon size={21} aria-hidden="true" />
                     </a>
                 )}
                 <h1 id="brief-title">{title[section]}</h1>
@@ -309,7 +317,7 @@ export function BriefingPage({section, request, coin, configure}: {section: Brie
                         disabled={isFetching}
                         onClick={() => void refetch()}
                     >
-                        <RefreshCw className={isFetching ? "mapae-spinner" : ""} size={17} aria-hidden="true" />
+                        <RefreshIcon className={isFetching ? "mapae-spinner" : ""} size={17} aria-hidden="true" />
                     </button>
                 )}
                 {daily && data && (
@@ -318,12 +326,12 @@ export function BriefingPage({section, request, coin, configure}: {section: Brie
                         target?.focus({preventScroll:true});
                         target?.scrollIntoView({block:"start"});
                     }}>
-                        {ko ? "매일 받기" : "Subscribe"} <ArrowDown size={15} aria-hidden="true" />
+                        {ko ? "매일 받기" : "Subscribe"} <ArrowDownIcon size={15} aria-hidden="true" />
                     </button>
                 )}
                 {(overview || radar || section === "inbox") && (
                     <a className="brief-watch-link" href={viewLink("watch")} aria-label={title.watch} title={title.watch}>
-                        <Star size={16} aria-hidden="true" />
+                        <StarIcon size={16} aria-hidden="true" />
                         {title.watch}
                     </a>
                 )}

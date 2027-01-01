@@ -1,6 +1,6 @@
 import {NumberField} from "@base-ui/react/number-field";
 import {useEffect, useId, useState} from "react";
-import {Minus, Plus} from "lucide-react";
+import {AddIcon, MinusIcon} from "../brand/icons";
 import {ARCADE_TICKET_COST} from "@mapae/arcade/tickets";
 import {MOCK_USDC} from "@mapae/shared";
 import {MAX_ALLOWANCE_ADMISSIONS, validAllowance} from "./allowance";
@@ -24,9 +24,9 @@ export function AllowanceAmount({name, value, disabled, ko, onChange, onValidity
         <label htmlFor={id}>{ko ? `${name}의 용돈` : `${name}'s allowance`}</label>
         <NumberField.Root id={id} value={draft} onValueChange={change} min={ARCADE_TICKET_COST} max={MAX_ALLOWANCE_ADMISSIONS * ARCADE_TICKET_COST} step={ARCADE_TICKET_COST} smallStep={ARCADE_TICKET_COST} largeStep={5 * ARCADE_TICKET_COST} allowOutOfRange disabled={disabled}>
             <NumberField.Group className="arc-money-stepper">
-                <NumberField.Decrement aria-label={ko ? `${name} 용돈 줄이기` : `Decrease ${name}'s allowance`}><Minus size={17} /></NumberField.Decrement>
+                <NumberField.Decrement aria-label={ko ? `${name} 용돈 줄이기` : `Decrease ${name}'s allowance`}><MinusIcon size={17} /></NumberField.Decrement>
                 <NumberField.Input inputMode="numeric" aria-invalid={!valid} aria-describedby={help} /><span>{MOCK_USDC.symbol}</span>
-                <NumberField.Increment aria-label={ko ? `${name} 용돈 늘리기` : `Increase ${name}'s allowance`}><Plus size={17} /></NumberField.Increment>
+                <NumberField.Increment aria-label={ko ? `${name} 용돈 늘리기` : `Increase ${name}'s allowance`}><AddIcon size={17} /></NumberField.Increment>
             </NumberField.Group>
         </NumberField.Root>
         {!disabled && <div className="arc-money-presets" role="group" aria-label={ko ? `${name} 용돈 빠른 선택` : `Quick amounts for ${name}`}>{[1, 3, 5, 10].map(admissions => <button type="button" key={admissions} aria-pressed={draft === admissions * ARCADE_TICKET_COST} onClick={() => change(admissions * ARCADE_TICKET_COST)}>{admissions * ARCADE_TICKET_COST}</button>)}</div>}

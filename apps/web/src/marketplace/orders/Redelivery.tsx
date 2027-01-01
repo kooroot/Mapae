@@ -1,3 +1,5 @@
+import {ArrowUpRightIcon} from "../../brand/icons";
+import {DetailsSummary} from "../../components/DetailsSummary";
 import {ARCHIVE_BYTES, inspectPayload, usablePayload} from "@mapae/shared/delivery";
 import {useState} from "react";
 import type {Address} from "viem";
@@ -56,10 +58,12 @@ export function Redelivery({owner, request, name, onSent}: Props) {
     }
     return (
         <details>
-            <summary>
-                <bdi>{name}</bdi> ·{" "}
-                {new Date(request.requested).toLocaleString(ko ? "ko-KR" : "en-GB", {dateStyle: "medium", timeStyle: "short"})}
-            </summary>
+            <DetailsSummary>
+                <span>
+                    <bdi>{name}</bdi> ·{" "}
+                    {new Date(request.requested).toLocaleString(ko ? "ko-KR" : "en-GB", {dateStyle: "medium", timeStyle: "short"})}
+                </span>
+            </DetailsSummary>
             <form
                 onSubmit={(event) => {
                     event.preventDefault();
@@ -71,7 +75,7 @@ export function Redelivery({owner, request, name, onSent}: Props) {
                         {request.slug} / {request.key}
                     </bdi>
                     <a target="_blank" rel="noopener noreferrer" href={explorerTxUrl(tx)}>
-                        {tx.slice(0, 10)}…{tx.slice(-8)} ↗
+                        {tx.slice(0, 10)}…{tx.slice(-8)} <ArrowUpRightIcon size={15} aria-hidden="true" />
                     </a>
                 </div>
                 <p>
@@ -110,7 +114,7 @@ export function Redelivery({owner, request, name, onSent}: Props) {
                         {error}
                     </span>
                 )}
-                <button type="submit" className="mkt-action mkt-action-primary" disabled={!!issue || busy}>
+                <button type="submit" className="mapae-action mapae-action-primary" disabled={!!issue || busy}>
                     {busy ? (ko ? "전달 중…" : "Sending…") : ko ? "구매자에게 재전달" : "Send to buyer"}
                 </button>
             </form>

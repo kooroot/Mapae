@@ -1,27 +1,25 @@
 /*
- * The landing, composed as a security document rather than as a page of cards.
+ * The landing's shared frame: reveal, header and footer.
  *
- * The first draft of this file was a centred column with hairline rules between
- * equal bands — structurally correct and completely characterless, which is the
- * shape every generated marketing page converges on. What is here now borrows
- * from what the object actually is: an engraved credential. Guilloché underprint,
- * letterpress on the display type, plates that sit *in* the paper rather than on
- * it, ledger rules, and a composition that is deliberately off-axis.
- *
- * Three rules keep it from becoming decoration:
- *   1. Depth is made of ink alpha and inset shadow, never of a drop shadow that
- *      floats a card above the page. Paper has grain and impression, not levitation.
- *   2. Red never appears as a surface, only as a mark, an edge, or a struck line.
- *   3. Motion happens once, on approach, and then the page is still. Anything
- *      that keeps moving after it is read is a screensaver.
+ * One black ground, hairlines for edges, and flat controls that take their size, radius and
+ * type from the shared `--ui-*` values. Red is only ever a mark or a struck line. Motion
+ * happens once, on approach or on a choice, and then the page is still.
  */
+
+/* The header, the page and the footer share one ground, so overscroll never shows paper. */
+body:has(.home) {
+    --home-hair: rgba(241, 237, 229, 0.12);
+    --home-hair-strong: rgba(241, 237, 229, 0.3);
+    --home-gold: #e8bd8c;
+    background: #050505;
+}
 
 /* ── Reveal ────────────────────────────────────────────────────────────── */
 
 .reveal[data-armed] {
     opacity: 0;
-    transform: translateY(18px);
-    transition: opacity 760ms var(--ease), transform 760ms var(--ease);
+    transform: translateY(14px);
+    transition: opacity 600ms var(--ease), transform 600ms var(--ease);
     will-change: opacity, transform;
 }
 
@@ -39,9 +37,8 @@
     top: 0;
     z-index: 50;
     color: #f1ede5;
-    background: rgba(5, 5, 5, 0.82);
-    backdrop-filter: saturate(1.3) blur(18px);
-    border-bottom: 1px solid rgba(241, 237, 229, 0.09);
+    background: #050505;
+    border-bottom: 1px solid var(--home-hair);
 }
 
 .nav .wrap,
@@ -59,9 +56,10 @@
 
 .nav-home {
     display: inline-flex;
+    min-height: var(--ui-touch);
+    align-items: center;
     flex-shrink: 0;
 }
-
 
 .nav .lockup img,
 .foot .lockup img {
@@ -79,8 +77,12 @@
    being drawn, which is the gesture this whole system is built on. */
 .nav-links a {
     position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-height: var(--ui-touch);
     font-size: 14px;
-    color: rgba(241, 237, 229, 0.62);
+    color: rgba(241, 237, 229, 0.72);
     padding-bottom: 3px;
     transition: color 180ms var(--ease);
 }
@@ -106,8 +108,7 @@
     transform: scaleX(1);
 }
 
-.nav-links .nav-product {display: inline-flex; align-items: center; gap: 7px; color: #e6b382}
-.nav-links .nav-product > span {font-size: 12px}
+.nav-links .nav-product {display: inline-flex; align-items: center; gap: 5px; color: var(--ui-focus)}
 
 .nav-actions {
     display: flex;
@@ -116,75 +117,46 @@
     gap: 10px;
 }
 
+/* Every header control is the same shape: 44px tall, one hairline, one radius. */
 .nav-github,
 .nav-menu-toggle {
     display: inline-flex;
-    height: 44px;
+    flex-shrink: 0;
+    height: var(--ui-touch);
     align-items: center;
     justify-content: center;
-    border: 1px solid color-mix(in srgb, currentColor 16%, transparent);
-    border-radius: 999px;
-    color: rgba(241, 237, 229, 0.78);
-    background: rgba(255, 255, 255, 0.025);
-    transition:
-        color 200ms var(--ease),
-        border-color 200ms var(--ease),
-        background 200ms var(--ease),
-        transform 200ms var(--ease);
-}
-
-.nav-github {
     gap: 8px;
     padding: 0 16px;
-    font-family: var(--sans);
-    font-size: 13px;
-    font-weight: 550;
+    border: 1px solid var(--home-hair-strong);
+    border-radius: var(--ui-radius);
+    color: var(--paper-0);
+    font: 600 14px/1 var(--sans);
+    white-space: nowrap;
+    transition: background 0.15s var(--ease), border-color 0.15s var(--ease);
 }
 
 .nav-github:hover,
 .nav-menu-toggle:hover {
-    border-color: rgba(240, 184, 146, 0.42);
-    color: #f4f1eb;
-    background: rgba(240, 184, 146, 0.07);
-}
-
-.nav-github:hover {
-    transform: translateY(-1px);
-}
-
-.nav-github:active {
-    transform: none;
-}
-
-.nav .btn {
-    gap: 10px;
-    justify-content: center;
-    border-radius: 999px;
-    color: #160d09;
-    background: linear-gradient(115deg, #efd0ad, #de8c61);
-    box-shadow: none;
-}
-
-.nav .btn::before {
-    background: #f5dfc5;
+    border-color: #faf7f0aa;
+    background: #faf7f014;
 }
 
 .nav a:focus-visible,
 .nav-menu-toggle:focus-visible,
 .foot a:focus-visible {
-    outline: 2px solid #edc98e;
+    outline: 2px solid var(--ui-focus);
     outline-offset: 3px;
 }
 
 /* The menu replaces the inline links at one breakpoint, so the two never show together. */
-.nav-menu-toggle {display: none; width: 44px; padding: 0; cursor: pointer}
+.nav-menu-toggle {display: none; width: var(--ui-touch); padding: 0; cursor: pointer}
 .nav-menu-top {display: flex; align-items: center; justify-content: space-between; gap: 20px}
 .nav-menu-top h2 {margin: 0}
 .nav-menu-popup nav {display: grid; margin-top: 20px}
 .nav-menu-popup nav a {display: flex; align-items: center; justify-content: space-between; min-height: 54px; color: #ead7b6; text-decoration: none; border-bottom: 1px solid #baa07933; font-size: 16px}
-.nav-menu-popup nav a > span {color: #c9a77c; font-size: 13px}
-.nav-menu-cta {display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 50px; margin-top: 22px; border-radius: 999px; color: #160d09; background: linear-gradient(115deg, #efd0ad, #de8c61); font-size: 15px; font-weight: 600; text-decoration: none}
-.nav-menu-popup a:focus-visible {outline: 2px solid #edc98e; outline-offset: 3px}
+.nav-menu-popup nav a > svg {color: #c9a77c}
+.nav-menu-cta {display: flex; margin-top: 22px}
+.nav-menu-popup a:focus-visible {outline: 2px solid var(--ui-focus); outline-offset: 3px}
 
 @media (max-width: 1100px) {
     .nav-menu-toggle {display: inline-flex}
@@ -210,63 +182,13 @@
     .nav .lockup {gap: 8px}
     .nav .lockup img + img {width: auto; height: 14px}
     .nav .lang-switch svg {display: none}
-    .nav-actions > .btn {min-height: 44px; padding: 0 14px; font-size: 13px}
-    .nav-actions > .btn > [aria-hidden] {display: none}
+    .nav-actions > .mapae-action {padding: 0 14px}
+    .nav-actions > .mapae-action > [aria-hidden] {display: none}
 }
 
 /* Below this the header cannot hold the CTA beside the menu; the menu carries it. */
 @media (max-width: 379px) {
-    .nav-actions > .btn {display: none}
-}
-
-/* ── Buttons ───────────────────────────────────────────────────────────── */
-
-.btn {
-    position: relative;
-    display: inline-flex;
-    flex-shrink: 0;
-    align-items: center;
-    gap: 9px;
-    height: 44px;
-    padding: 0 22px;
-    border-radius: var(--radius);
-    font-family: var(--sans);
-    font-size: 14px;
-    font-weight: 600;
-    letter-spacing: -0.005em;
-    white-space: nowrap;
-    background: var(--ink);
-    color: var(--paper-0);
-    overflow: hidden;
-    box-shadow: 0 1px 0 rgba(255, 253, 248, 0.6);
-    transition: transform 200ms var(--ease);
-}
-
-/* A red edge wipes across on hover — the boundary arriving, not a colour change. */
-.btn::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    background: var(--red);
-    transform: translateX(-101%);
-    transition: transform 380ms var(--ease);
-}
-
-.btn > * {
-    position: relative;
-    z-index: 1;
-}
-
-.btn:hover::before {
-    transform: none;
-}
-
-.btn:hover {
-    transform: translateY(-1px);
-}
-
-.btn:active {
-    transform: translateY(0);
+    .nav-actions > .mapae-action {display: none}
 }
 
 /* ── Footer ────────────────────────────────────────────────────────────── */
@@ -276,8 +198,7 @@
 .foot {
     position: relative;
     padding: 64px 0 128px;
-    border-top: 1px solid rgba(241, 237, 229, 0.1);
-    overflow: hidden;
+    border-top: 1px solid var(--home-hair);
     color: #f2eee7;
     background: #050505;
 }
@@ -315,7 +236,7 @@
 .foot-links a {
     display: inline-flex;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
     min-height: 36px;
     color: rgba(241, 237, 229, 0.78);
     font-size: 14px;
@@ -326,9 +247,8 @@
     color: #f4f1eb;
 }
 
-.foot-links a > span {
+.foot-links a > svg {
     color: #c9a77c;
-    font-size: 12px;
 }
 
 .foot-meta {
@@ -369,397 +289,4 @@
     width: 26px;
     background: var(--red);
     flex: none;
-}
-
-/* ── Hero ritual: one object, one gesture ──────────────────────────────── */
-
-.hero-action {
-    min-height: calc(100svh - 68px);
-    padding: 0;
-    overflow: hidden;
-    color: var(--on-obsidian);
-    background:
-        radial-gradient(circle at 58% 48%, rgba(192, 39, 45, 0.11), transparent 25%),
-        radial-gradient(circle at 58% 52%, rgba(157, 103, 54, 0.12), transparent 45%),
-        linear-gradient(135deg, #17130f 0%, var(--obsidian) 48%, #090806 100%);
-    isolation: isolate;
-}
-
-.hero-action::before {
-    content: "";
-    position: absolute;
-    z-index: 0;
-    inset: 0;
-    pointer-events: none;
-    background:
-        linear-gradient(90deg, transparent 49.92%, rgba(237, 231, 218, 0.045) 50%, transparent 50.08%),
-        linear-gradient(0deg, transparent 49.92%, rgba(237, 231, 218, 0.03) 50%, transparent 50.08%);
-    background-size: 82px 82px;
-    mask-image: radial-gradient(circle at 58% 50%, #000, transparent 72%);
-}
-
-.hero-action::after {
-    content: "馬牌";
-    position: absolute;
-    z-index: 0;
-    right: -0.08em;
-    bottom: -0.28em;
-    color: transparent;
-    font-family: var(--display);
-    font-size: min(42vw, 620px);
-    font-weight: 700;
-    letter-spacing: -0.22em;
-    line-height: 1;
-    white-space: nowrap;
-    -webkit-text-stroke: 1px rgba(237, 231, 218, 0.045);
-    pointer-events: none;
-}
-
-.ritual {
-    position: absolute;
-    z-index: 2;
-    inset: 0;
-}
-
-.ritual-object {
-    position: absolute;
-    z-index: 2;
-    top: 51%;
-    left: 58%;
-    width: min(760px, 64vw);
-    height: min(760px, 78vh);
-    padding: 0;
-    border: 0;
-    border-radius: 50%;
-    color: inherit;
-    background: transparent;
-    transform: translate(-50%, -50%);
-    touch-action: none;
-    cursor: grab;
-    user-select: none;
-    -webkit-user-select: none;
-}
-
-.ritual-object:active {
-    cursor: grabbing;
-}
-
-.ritual-object:focus-visible {
-    outline: 0;
-}
-
-.ritual-canvas-host {
-    position: absolute;
-    z-index: 2;
-    inset: 0;
-    display: block;
-}
-
-.ritual-canvas {
-    width: 100%;
-    height: 100%;
-    display: block;
-    opacity: 0;
-    animation: ritual-canvas-in 900ms 120ms var(--ease) forwards;
-}
-
-@keyframes ritual-canvas-in {
-    to {
-        opacity: 1;
-    }
-}
-
-.ritual-canvas-host::before {
-    content: "";
-    position: absolute;
-    z-index: -1;
-    top: 50%;
-    left: 50%;
-    width: 42%;
-    aspect-ratio: 1;
-    border: 1px solid rgba(237, 231, 218, 0.09);
-    border-radius: 50%;
-    box-shadow:
-        0 0 0 34px rgba(237, 231, 218, 0.012),
-        0 0 0 35px rgba(237, 231, 218, 0.04),
-        0 0 100px rgba(192, 39, 45, 0.11);
-    transform: translate(-50%, -50%);
-}
-
-.ritual-readout {
-    position: absolute;
-    z-index: 5;
-    bottom: 82px;
-    left: max(var(--gutter), calc((100vw - 1200px) / 2));
-    width: min(340px, 30vw);
-    min-height: 112px;
-    padding-top: 16px;
-    border-top: 1px solid rgba(237, 231, 218, 0.16);
-    pointer-events: none;
-}
-
-.ritual-readout span {
-    color: var(--red-on-dark);
-    font-family: var(--mono);
-    font-size: 8px;
-    letter-spacing: 0.13em;
-}
-
-.ritual-readout strong {
-    display: block;
-    margin-top: 9px;
-    color: var(--on-obsidian);
-    font-family: var(--display);
-    font-size: clamp(24px, 2.3vw, 36px);
-    font-weight: 600;
-    line-height: 1.15;
-}
-
-.ritual-readout p {
-    margin-top: 8px;
-    color: var(--on-obsidian-dim);
-    font-size: 11px;
-    line-height: 1.6;
-    word-break: keep-all;
-}
-
-@media (max-width: 980px) {
-    .hero-action {
-        min-height: 860px;
-    }
-
-    .ritual-object {
-        top: 50%;
-        left: 55%;
-    }
-
-    .ritual-object {
-        width: min(720px, 86vw);
-        height: 650px;
-    }
-
-    .ritual-readout {
-        left: var(--gutter);
-        width: 280px;
-    }
-}
-
-@media (max-width: 720px) {
-    .hero-action {
-        min-height: 850px;
-    }
-
-    .hero-action::after {
-        right: -0.2em;
-        bottom: -0.08em;
-        font-size: 92vw;
-    }
-
-    .ritual-object {
-        top: 43%;
-        left: 50%;
-    }
-
-    .ritual-object {
-        width: 112vw;
-        max-width: 620px;
-        height: 520px;
-    }
-
-    .ritual-readout {
-        right: var(--gutter);
-        bottom: 154px;
-        left: var(--gutter);
-        width: auto;
-        min-height: 96px;
-    }
-
-    .ritual-readout strong {
-        font-size: 28px;
-    }
-}
-
-@media (max-width: 440px) {
-    .hero-action {
-        min-height: 820px;
-    }
-
-    .ritual-object {
-        top: 42%;
-        width: 126vw;
-        height: 490px;
-    }
-
-    .ritual-readout {
-        bottom: 150px;
-    }
-}
-
-@media (prefers-reduced-motion: reduce) {
-
-    .ritual-canvas {
-        opacity: 1;
-        animation: none;
-    }
-}
-
-/* ── Campaign hero: artwork first, WebGL second ──────────────────────────
-   The social card established the right hierarchy: one finished object, one
-   sentence, one field of light. The canvas now enhances that artwork instead
-   of competing with it. */
-
-.hero-action {
-    min-height: calc(100svh - 68px);
-    background:
-        linear-gradient(180deg, #080807 0%, #060605 58%, #090806 100%);
-}
-
-.hero-action::before {
-    z-index: 1;
-    background:
-        radial-gradient(ellipse at 68% 48%, rgba(211, 66, 48, 0.22) 0%, rgba(153, 35, 31, 0.1) 24%, transparent 51%),
-        radial-gradient(ellipse at 64% 52%, rgba(215, 166, 108, 0.11) 0%, transparent 43%),
-        radial-gradient(ellipse at 31% 54%, rgba(122, 70, 39, 0.07) 0%, transparent 42%);
-    filter: blur(38px);
-    mask-image: none;
-    animation: campaign-glow 8s ease-in-out infinite alternate;
-}
-
-.hero-action::after {
-    display: block;
-    inset: 0;
-    right: auto;
-    bottom: auto;
-    color: transparent;
-    background:
-        radial-gradient(circle at 82% 26%, rgba(229, 93, 65, 0.52) 0 1px, transparent 1.6px),
-        radial-gradient(circle at 76% 69%, rgba(214, 166, 112, 0.35) 0 1px, transparent 1.5px),
-        radial-gradient(circle at 59% 24%, rgba(229, 93, 65, 0.3) 0 0.8px, transparent 1.4px),
-        radial-gradient(circle at 91% 55%, rgba(237, 231, 218, 0.2) 0 0.8px, transparent 1.3px);
-    font-size: 0;
-    -webkit-text-stroke: 0;
-    opacity: 0.7;
-}
-
-@keyframes campaign-glow {
-    from {
-        opacity: 0.7;
-        transform: scale(0.96) translate3d(-1.5%, 0, 0);
-    }
-
-    to {
-        opacity: 1;
-        transform: scale(1.04) translate3d(1.5%, -1%, 0);
-    }
-}
-
-.ritual {
-    z-index: 3;
-}
-
-.ritual-object {
-    top: 50%;
-    left: 68%;
-    width: 52%;
-    height: auto;
-    aspect-ratio: 1;
-    border-radius: 50%;
-}
-
-.ritual-canvas-host::before {
-    display: none;
-}
-
-.ritual-canvas {
-    opacity: 0;
-    mix-blend-mode: screen;
-    filter:
-        drop-shadow(0 0 16px rgba(230, 82, 55, 0.34))
-        drop-shadow(0 0 42px rgba(176, 48, 38, 0.18));
-    animation: ritual-canvas-in 900ms 160ms var(--ease) forwards;
-}
-
-.ritual-readout {
-    right: max(28px, calc((100vw - 1200px) / 2));
-    bottom: 58px;
-    left: auto;
-    width: 280px;
-    min-height: 96px;
-    border-top-color: rgba(237, 231, 218, 0.14);
-    text-align: right;
-}
-
-.ritual-readout strong {
-    font-family: var(--sans);
-    font-size: clamp(24px, 2.1vw, 34px);
-    font-weight: 650;
-    letter-spacing: -0.025em;
-}
-
-@media (max-width: 720px) {
-    .hero-action {
-        min-height: calc(100svh - 60px);
-        background:
-            linear-gradient(180deg, #080807 0%, #060605 62%, #090806 100%);
-    }
-
-    .hero-action::before {
-        background:
-            radial-gradient(ellipse at 58% 44%, rgba(211, 66, 48, 0.23) 0%, rgba(153, 35, 31, 0.08) 27%, transparent 56%),
-            radial-gradient(ellipse at 50% 48%, rgba(215, 166, 108, 0.09) 0%, transparent 48%);
-        filter: blur(30px);
-    }
-
-    .ritual-object {
-        top: 50%;
-        left: 68%;
-        width: 52%;
-        max-width: none;
-        height: auto;
-    }
-
-    .ritual-object::after {
-        width: 50px;
-        height: 50px;
-    }
-
-    .ritual-readout {
-        right: 24px;
-        bottom: 142px;
-        left: 24px;
-        width: auto;
-        min-height: 82px;
-        text-align: left;
-    }
-
-    .ritual-readout strong {
-        font-size: 27px;
-    }
-
-    .ritual-readout p {
-        max-width: 34ch;
-    }
-}
-
-@media (max-width: 440px) {
-    .hero-action {
-        min-height: calc(100svh - 60px);
-    }
-
-    .ritual-object {
-        top: 50%;
-        left: 68%;
-        width: 52%;
-        height: auto;
-    }
-
-    .ritual-readout {
-        bottom: 138px;
-    }
-}
-
-@media (prefers-reduced-motion: reduce) {
-    .hero-action::before {
-        animation: none;
-    }
 }

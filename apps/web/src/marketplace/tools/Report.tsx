@@ -1,4 +1,4 @@
-import {ArrowUpRight, Check, Copy, Download} from "lucide-react";
+import {ArrowUpRightIcon, CheckIcon, CopyIcon, DownloadIcon} from "../../brand/icons";
 import {ReviewReport} from "./ReviewReport";
 import {useState} from "react";
 import type {Result} from "./model";
@@ -11,7 +11,7 @@ export function CopyText({value, ko, label}: {value: string; ko: boolean; label?
         <>
             <button
                 type="button"
-                className="kit-btn"
+                className="mapae-action mapae-action-secondary"
                 onClick={async () => {
                     try {
                         await navigator.clipboard.writeText(value);
@@ -21,7 +21,7 @@ export function CopyText({value, ko, label}: {value: string; ko: boolean; label?
                     }
                 }}
             >
-                {state === "ok" ? <Check size={15} /> : <Copy size={15} />}
+                {state === "ok" ? <CheckIcon size={15} /> : <CopyIcon size={15} />}
                 {state === "ok" ? (ko ? "복사됨" : "Copied") : (label ?? (ko ? "복사" : "Copy"))}
             </button>
             {state === "manual" && (
@@ -65,16 +65,16 @@ export function Report({result, ko}: {result: Result; ko: boolean}) {
     const actions = (
         <div className="kit-row">
             <CopyText key={result.at} ko={ko} value={text} label={orders ? (ko ? "전체 복사" : "Copy all") : undefined} />
-            <button type="button" className="kit-btn" onClick={() => download(text, "txt")}>
-                <Download size={15} /> {orders ? (ko ? "전체 TXT" : "Full TXT") : "TXT"}
+            <button type="button" className="mapae-action mapae-action-secondary" onClick={() => download(text, "txt")}>
+                <DownloadIcon size={15} /> {orders ? (ko ? "전체 TXT" : "Full TXT") : "TXT"}
             </button>
             {result.review &&
                 result.outputs.map(
                     ({table}, i) =>
                         table &&
                         table.length > 1 && (
-                            <button className="kit-btn" type="button" key={i} onClick={() => download(csv(table), "csv")}>
-                                <Download size={15} /> {orders ? (ko ? "전체 CSV 저장" : "Export all as CSV") : "CSV"}
+                            <button className="mapae-action mapae-action-secondary" type="button" key={i} onClick={() => download(csv(table), "csv")}>
+                                <DownloadIcon size={15} /> {orders ? (ko ? "전체 CSV 저장" : "Export all as CSV") : "CSV"}
                             </button>
                         ),
                 )}
@@ -125,7 +125,7 @@ export function Report({result, ko}: {result: Result; ko: boolean}) {
                                 </table>
                             </div>
                             <button className="kit-link" type="button" onClick={() => download(csv(o.table!), "csv")}>
-                                <Download size={15} /> {ko ? "CSV 저장" : "CSV export"}
+                                <DownloadIcon size={15} /> {ko ? "CSV 저장" : "CSV export"}
                             </button>
                         </>
                     )}
@@ -134,7 +134,7 @@ export function Report({result, ko}: {result: Result; ko: boolean}) {
                             {o.links.map(({url, title}, k) => (
                                 <a key={k} href={url} target="_blank" rel="noopener noreferrer nofollow">
                                     {title}
-                                    <ArrowUpRight size={13} />
+                                    <ArrowUpRightIcon size={13} />
                                 </a>
                             ))}
                         </div>

@@ -1,6 +1,6 @@
 import {giwaSepolia} from "@mapae/shared";
 import {useQuery} from "@tanstack/react-query";
-import {RefreshCw} from "lucide-react";
+import {ArrowUpRightIcon, RefreshIcon} from "../../brand/icons";
 import {explorerAddressUrl, explorerTxUrl} from "../../lib/config";
 import {shortAddress} from "../../lib/dial";
 import {useLocale} from "../../lib/locale";
@@ -23,7 +23,7 @@ export function Activity() {
             <div className="brief-heading">
                 <h2>{ko ? "GIWA 테스트 ETH 이동" : "GIWA test ETH transfers"}</h2>
                 <button className="mk-refresh" type="button" disabled={isFetching} onClick={() => void refetch()}>
-                    <RefreshCw size={15} aria-hidden="true" className={isFetching ? "mapae-spinner" : ""} />
+                    <RefreshIcon size={15} aria-hidden="true" className={isFetching ? "mapae-spinner" : ""} />
                     {ko ? "새로고침" : "Refresh"}
                 </button>
             </div>
@@ -68,7 +68,7 @@ export function Activity() {
                             <div className="mk-flow-row">
                                 <small>{ko ? "보낸 주소" : "From"}</small>
                                 <small>{ko ? "받은 주소" : "To"}</small>
-                                <small>ETH ↗</small>
+                                <small>ETH <ArrowUpRightIcon size={15} aria-hidden="true" /></small>
                             </div>
                             {sample.recent.map(({from, to, amount: value, hash}) => (
                                 <div key={hash} className="mk-flow-row">
@@ -79,7 +79,7 @@ export function Activity() {
                                         {shortAddress(to)}
                                     </a>
                                     <a href={explorerTxUrl(hash)} target="_blank" rel="noreferrer" title={value + " ETH · " + hash}>
-                                        {amount.format(Number(value))} ↗
+                                        {amount.format(Number(value))} <ArrowUpRightIcon size={15} aria-hidden="true" />
                                     </a>
                                 </div>
                             ))}

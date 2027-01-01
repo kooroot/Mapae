@@ -1,7 +1,8 @@
 import {BrandSelect} from "../../components/BrandSelect";
 import {Radio} from "@base-ui/react/radio";
 import {RadioGroup} from "@base-ui/react/radio-group";
-import {Hand, Store, ShoppingBag} from "lucide-react";
+import {ArrowRightIcon, BagIcon, StoreIcon, WaveIcon} from "../../brand/icons";
+import {DetailsSummary} from "../../components/DetailsSummary";
 import {useEffect, useLayoutEffect, useRef, useState} from "react";
 import {GameGuide} from "../GameGuide";
 import {ShopForecastNote} from "./ShopForecastNote";
@@ -24,10 +25,10 @@ const COPY = {
     ko: {tag: "흥정상회 · 에이전트 장터", title: "흥정은 맡기고, 구경하세요.", sub: "에이전트가 필요한 것을 묻고, 제안하고, 가격을 비교해요.",
         seller: "가게 주인", buyer: "구매자", role: "나의 역할", name: "가게 이름", focus: "진열 상품", balanced: "골고루", everyday: "먹고 마시기", gifts: "응원 선물",
         pricing: "표시 가격", bargain: "알뜰 80%", standard: "기본 100%", premium: "고급 125%", ad: "광고", none: "입소문", poster: "포스터", parade: "거리 홍보",
-        style: "협상 목표", profit: "이익 우선", loyalty: "단골 만들기", goal: "주인이 정한 구매 목표", cap: "구매 허용 한도", begin: "에이전트에게 맡기기 →",
-        initial: "동일 초기 자본", units: "냥", funds: "장터 안에서만 쓰는 놀이 돈이에요. 오락실 용돈이나 실제 자금과 별개예요.",
+        style: "협상 목표", profit: "이익 우선", loyalty: "단골 만들기", goal: "주인이 정한 구매 목표", cap: "구매 허용 한도", begin: "에이전트에게 맡기기",
+        initial: "동일 초기 자본", units: "냥", funds: "장터 안에서만 쓰는 놀이 돈이에요. 아케이드 용돈이나 실제 자금과 별개예요.",
         buyerHelp: "하나의 지갑으로 시스템 가게 3곳을 방문해요. 가게가 바뀌어도 지출 한도는 그대로예요.", sellerHelp: "시스템이 배정한 손님 3명을 맞아요. 상대의 정확한 잔액·한도는 비공개예요.",
-        rules: "규칙 기반 에이전트", llm: "실제 LLM 에이전트", opponent: "상대 · 시스템 규칙 봇", pause: "잠깐 멈춤", resume: "다시 맡기기", exit: "나가기", customer: "손님", store: "가게",
+        rules: "규칙 기반 에이전트", llm: "실제 LLM 에이전트", opponent: "상대 · 시스템 규칙 봇", pause: "잠깐 쉬기", resume: "다시 맡기기", exit: "나가기", customer: "손님", store: "가게",
         rounds: "제안", stock: "남은 재고", cash: "가게 현금", net: "순이익", achieved: "목표 달성", remaining: "내 남은 한도", acquired: "구매 목록", waiting: "에이전트가 생각하는 중…",
         next: "다음 만남을 준비해요…", final: "마지막 제안", bid: "손님의 역제안", myBid: "나의 역제안", done: "장터 영업 끝!", chat: "흥정 구경하기", receipt: "거래 영수증", noReceipt: "아직 거래가 없어요. 필요와 가격이 맞아야 도장이 찍혀요.",
         value: "구매 가치", thought: "내 에이전트의 판단", stopped: "관전을 멈췄어요. 새 결정과 거래도 멈춰 있어요.", error: "에이전트 결정을 받지 못했어요. 연결 또는 응답을 확인하고 다시 시도해 주세요.",
@@ -36,7 +37,7 @@ const COPY = {
     en: {tag: "TINY SHOP · AGENT MARKET", title: "They bargain. You watch.", sub: "Your agent asks, makes offers, and compares what is worth buying.",
         seller: "Shop owner", buyer: "Buyer", role: "Your role", name: "Shop name", focus: "Stock focus", balanced: "A little of everything", everyday: "Food & drink", gifts: "Good-luck gifts",
         pricing: "Sticker price", bargain: "Value 80%", standard: "Standard 100%", premium: "Premium 125%", ad: "Advertising", none: "Word of mouth", poster: "Posters", parade: "Street campaign",
-        style: "Negotiation goal", profit: "Profit first", loyalty: "Win regulars", goal: "Owner's shopping goal", cap: "Authorized spending cap", begin: "Send my agent →",
+        style: "Negotiation goal", profit: "Profit first", loyalty: "Win regulars", goal: "Owner's shopping goal", cap: "Authorized spending cap", begin: "Send my agent",
         initial: "Equal starting capital", units: "coins", funds: "Play money for this market only. Separate from arcade allowance and real funds.",
         buyerHelp: "Visit 3 system shops with one wallet. The spending cap carries across every visit.", sellerHelp: "Meet 3 system-assigned customers. Their exact balances and spending limits stay private.",
         rules: "Rule-based agent", llm: "Real LLM agent", opponent: "Opponent · system rules", pause: "Pause", resume: "Resume agent", exit: "Leave", customer: "Customer", store: "Shop",
@@ -70,7 +71,7 @@ export function ShopGame(props: PlayableGameProps & {initialConfig?: ShopConfig;
         tag: ko ? "흥정상회 · 직접 연습" : "TINY SHOP · HUMAN PRACTICE",
         title: ko ? "오늘은 내가 상인! 혹은 알뜰 손님?" : "Be the merchant. Or the savvy shopper.",
         sub: ko ? "적게 팔까, 넉넉히 챙길까? 세 손님의 사연을 듣고 장사해요." : "A small pack or a generous one? Read three customers and make your offer.",
-        begin: ko ? "직접 흥정 시작 →" : "Start bargaining →", rules: ko ? "직접 플레이 · 무료" : "Human play · Free",
+        begin: ko ? "직접 흥정 시작" : "Start bargaining", rules: ko ? "직접 플레이 · 무료" : "Human play · Free",
         waiting: ko ? "상대가 고르는 중…" : "Opponent is choosing…", stopped: ko ? "잠시 멈췄어요. 계속하기를 누르면 이어져요." : "Paused. Choose Continue to resume.",
         resume: ko ? "계속하기" : "Continue", chat: ko ? "우리의 흥정" : "Your negotiation", thought: ko ? "나의 선택" : "Your choice",
     } : {})};
@@ -211,7 +212,7 @@ export function ShopGame(props: PlayableGameProps & {initialConfig?: ShopConfig;
             <div className="shop-owner"><GameArt game="shop" className="shop-owner-art" /><GuardianAvatar appearance={appearance} color={profile.color} /><strong>{profile.name}</strong><span>{mode === "llm" ? c.llm : c.rules}</span><p>{sellerRole ? c.sellerHelp : c.buyerHelp}</p></div>
             <div className="shop-config">
                 {human && sellerRole && <GameGuide game="shop" locale={locale} />}
-                <fieldset className="shop-roles"><legend>{c.role}</legend><RadioGroup className="mapae-roles" value={config.role} onValueChange={(role: ShopConfig["role"]) => patch({role})} aria-label={c.role}>{(["seller", "buyer"] as const).map(role => <Radio.Root key={role} value={role} className="mapae-role" render={<button type="button" />} nativeButton>{role === "seller" ? <Store size={17} /> : <ShoppingBag size={17} />}{c[role]}</Radio.Root>)}</RadioGroup></fieldset>
+                <fieldset className="shop-roles"><legend>{c.role}</legend><RadioGroup className="mapae-roles" value={config.role} onValueChange={(role: ShopConfig["role"]) => patch({role})} aria-label={c.role}>{(["seller", "buyer"] as const).map(role => <Radio.Root key={role} value={role} className="mapae-role" render={<button type="button" />} nativeButton>{role === "seller" ? <StoreIcon size={17} /> : <BagIcon size={17} />}{c[role]}</Radio.Root>)}</RadioGroup></fieldset>
                 {sellerRole ? <>
                     <ShopForecastNote forecast={forecast} locale={locale} />
                     <label>{c.name}<input value={config.name} required maxLength={18} onChange={event => patch({name: event.target.value})} /></label>
@@ -223,9 +224,9 @@ export function ShopGame(props: PlayableGameProps & {initialConfig?: ShopConfig;
                     <p className="shop-campaign-note">{config.negotiation === "loyalty" ? ko ? "오늘의 목표 · 좋은 가격에 주문 완수. 마지막 손님을 잘 챙기면 다음 장날 정가를 받아들여요." : "Today's goal · Complete useful orders at good prices. Serve the final guest well to earn retail-price trust next time." : ko ? "오늘의 목표 · 순이익. 지금 남길 이익과 마지막 손님에게 남길 재고를 비교해요." : "Today's goal · Net profit. Compare today's margin with the stock your final guest needs."}</p>
                 </> : <><label>{c.goal}<BrandSelect<ShopConfig["buyerGoal"]> tone="paper" value={config.buyerGoal} onValueChange={buyerGoal => patch({buyerGoal})} options={(Object.keys(SHOP_GOALS) as ShopConfig["buyerGoal"][]).map(value => ({value, label: SHOP_GOALS[value][locale]}))} /></label>
                     <label>{c.cap} · 6–30<input type="number" min={6} max={30} step={1} required value={config.buyerCap} onChange={event => patch({buyerCap: Number(event.target.value)})} /></label><p>{c.capSeparate}</p></>}
-                <details className="shop-metric-guide"><summary>{ko ? "가치 · 주문 · 관계는 어떻게 달라요?" : "Value, errands, and relationships"}</summary><p>{ko ? "구매 가치: 필요한 물건을 좋은 가격에 샀는지 평가해요. 모두 유용한 물건이면 정가 85, 15% 이상 할인은 100. 주문 완수: 요청한 수량을 얼마나 채웠는지예요. 단골 신뢰: 유용한 주문을 전부 채우고 가치 85 이상일 때 생겨요." : "Purchase value rates useful goods and price: 85 at retail, 100 with at least 15% off when every item is useful. Errand completion measures requested quantities filled. Return trust needs a fully useful, complete order with value of at least 85."}</p>{sellerRole && <small>{ko ? "장날 점수 = 순이익 ×10 + 평균 주문 완수율(최소 0점). 단골 신뢰는 보너스 점수 대신 다음 방문의 실제 제안 수락에 쓰여요." : "Market score = net profit ×10 + average errand completion, floored at zero. Trust changes real offers on the next visit."}</small>}</details>
+                <details className="shop-metric-guide"><DetailsSummary>{ko ? "가치 · 주문 · 관계는 어떻게 달라요?" : "Value, errands, and relationships"}</DetailsSummary><p>{ko ? "구매 가치: 필요한 물건을 좋은 가격에 샀는지 평가해요. 모두 유용한 물건이면 정가 85, 15% 이상 할인은 100. 주문 완수: 요청한 수량을 얼마나 채웠는지예요. 단골 신뢰: 유용한 주문을 전부 채우고 가치 85 이상일 때 생겨요." : "Purchase value rates useful goods and price: 85 at retail, 100 with at least 15% off when every item is useful. Errand completion measures requested quantities filled. Return trust needs a fully useful, complete order with value of at least 85."}</p>{sellerRole && <small>{ko ? "장날 점수 = 순이익 ×10 + 평균 주문 완수율(최소 0점). 단골 신뢰는 보너스 점수 대신 다음 방문의 실제 제안 수락에 쓰여요." : "Market score = net profit ×10 + average errand completion, floored at zero. Trust changes real offers on the next visit."}</small>}</details>
                 <div className="shop-capital"><span>{c.initial}</span><strong>{sellerRole ? SHOP_INITIAL_CAPITAL : SHOP_BUYER_BALANCE} {c.units}</strong></div>
-                <p className="shop-funds">{c.funds}</p><button type="submit" className="arc-button" disabled={!config.name.trim()}>{c.begin}</button>
+                <p className="shop-funds">{c.funds}</p><button type="submit" className="mapae-action mapae-action-primary" disabled={!config.name.trim()}>{c.begin}<ArrowRightIcon size={16} aria-hidden="true" /></button>
             </div>
         </form>
     </section>;
@@ -273,7 +274,7 @@ export function ShopGame(props: PlayableGameProps & {initialConfig?: ShopConfig;
                 <div className="shop-guest" key={state.customer} ref={guest}>
                     {sellerRole ? <GuardianAvatar appearance={{version: 1, seed: "0000000000000001", zodiac: state.customer === 2 && state.forecast ? state.forecast.npc === "twins" ? "rabbit" : "tiger" : (["rabbit", "tiger", "pig"] as const)[(state.customer + Math.abs(seed % 3)) % 3]!, backdrop: "jade", charm: "none"}} color="jade" /> : <GuardianAvatar appearance={appearance} color={profile.color} />}
                     <div><span>{sellerRole ? ko ? "오늘의 손님" : "YOUR CUSTOMER" : ko ? "나의 장보기" : "YOUR SHOPPING TRIP"}</span><strong>{sellerRole ? buyerName : profile.name}</strong></div>
-                    {reaction && <span className={`shop-guest-reaction shop-reaction-${reaction}`} role="img" aria-label={REACTIONS[reaction][locale]}>{REACTIONS[reaction].glyph?.[locale] ?? <Hand size={22} aria-hidden="true" />}</span>}
+                    {reaction && <span className={`shop-guest-reaction shop-reaction-${reaction}`} role="img" aria-label={REACTIONS[reaction][locale]}>{REACTIONS[reaction].glyph?.[locale] ?? <WaveIcon size={22} aria-hidden="true" />}</span>}
                 </div>
                 <div className="shop-speech" role="status">{state.rejected === "CAP_BLOCKED" && <b className="shop-limit-stamp" aria-hidden="true">{ko ? "한도" : "LIMIT"}</b>}<span key={otherIndex} className="shop-speech-line">{blocked ? c.stopped : otherLine?.text[locale] || (sellerRole ? ko ? "안녕하세요! 필요한 물건을 살펴보고 있어요." : "Hello! Let me see what you have." : SHOP_GOALS[config.buyerGoal][locale])}</span></div>
                 <div className="shop-counter-edge arc-flash-host" ref={edge}><span>{settled ? traded ? ko ? "거래 성사!" : "IT'S A DEAL!" : ko ? "다음 기회에 만나요" : "UNTIL NEXT TIME" : humanTurn ? ko ? "내 차례 · 제안해 주세요" : "YOUR TURN" : ko ? "상대의 답변을 기다려요" : "WAITING FOR A REPLY"}</span><b aria-hidden="true">馬牌</b></div>
@@ -297,8 +298,8 @@ export function ShopGame(props: PlayableGameProps & {initialConfig?: ShopConfig;
                     {receipt ? <><p>{receipt.items.map(i => `${SHOP_PRODUCTS.find(p => p.id === i.id)!.name[locale]} ×${i.quantity}`).join(" + ")}</p><div className="shop-deal-totals"><span>{ko ? "거래 금액" : "Trade price"}<b>{receipt.price} {c.units}</b></span><span>{c.value}<b>{receipt.value}%</b></span><span>{ko ? "주문 완수" : "Errand filled"}<b>{receipt.goalAchievement}%</b></span><span>{sellerRole ? ko ? "거래 이익" : "Trade profit" : c.achieved}<b>{sellerRole ? `${receipt.price - receipt.cost} ${c.units}` : `${receipt.goalAchievement}%`}</b></span></div></> : <p>{ko ? "필요한 상품과 가격이 맞아야 거래가 성사돼요. 다음 만남에서 다시 도전해요." : "Needs and price both need to fit. Try a different offer next time."}</p>}
                     <p className="shop-service-note">{receipt ? receipt.revisit ? ko ? "필요한 물건을 전부 좋은 가격에 준비했어요. 소개와 다음 만남의 신뢰로 이어져요." : "A useful complete order at a good price earns a referral and return trust." : ko ? "구매 가치는 산 물건만 평가해요. 주문 완수와 좋은 가격이 함께 있어야 다음 만남의 신뢰가 생겨요." : "Purchase value rates the goods bought. Return trust also needs a complete order and a good price." : ""}</p>
                     <aside className="game-coach"><strong>{ko ? "이번 흥정의 한 수" : "AT THIS COUNTER"}</strong><p>{lesson}</p></aside>
-                    {human && state.phase === "transition" && <button className="arc-button" disabled={blocked} onClick={nextMeeting}>{state.customer === 2 ? c.result : sellerRole ? ko ? "다음 손님 맞이하기" : "Welcome the next customer" : ko ? "다음 가게로" : "Visit the next shop"} →</button>}
-                    {state.phase === "finished" && <button className="arc-button" onClick={finish}>{c.result} →</button>}
+                    {human && state.phase === "transition" && <button className="mapae-action mapae-action-primary" disabled={blocked} onClick={nextMeeting}>{state.customer === 2 ? c.result : sellerRole ? ko ? "다음 손님 맞이하기" : "Welcome the next customer" : ko ? "다음 가게로" : "Visit the next shop"} <ArrowRightIcon size={16} aria-hidden="true" /></button>}
+                    {state.phase === "finished" && <button className="mapae-action mapae-action-primary" onClick={finish}>{c.result} <ArrowRightIcon size={16} aria-hidden="true" /></button>}
                     {!human && state.phase === "transition" && <p>{blocked ? c.stopped : c.next}</p>}
                 </div> : <div className="shop-waiting-table" ref={table}>
                     <span className="arc-overline">{ko ? "보따리를 살펴보는 중" : "AT THE COUNTER"}</span>
@@ -311,8 +312,8 @@ export function ShopGame(props: PlayableGameProps & {initialConfig?: ShopConfig;
                 {error && <div className="shop-notice shop-error" role="alert"><p>{c.error}</p><small>{c.failureNote}</small><button type="button" onClick={() => {setError(false); setRetry(v => v + 1);}}>{c.retry}</button></div>}
             </div>
         </div>
-        <details className="shop-ledger"><summary>{c.chat} · {state.conversation.length}</summary><div className="shop-chat" ref={chat} role="log" aria-live="polite">{state.conversation.map((entry, index) => <div key={index} className={`shop-bubble shop-bubble-${entry.speaker}`}><b>{entry.speaker === "seller" ? c.seller : entry.speaker === "buyer" ? c.buyer : "MAPAE"}</b><p>{entry.text[locale]}</p></div>)}</div>{thought && <p className="shop-thought">{thought}</p>}</details>
-        <details className="shop-ledger"><summary>{c.receipt} · {state.receipts.length}</summary><div className="shop-receipt-list">{state.receipts.map((receipt, index) => <article key={index}><span className="shop-paid">{ko ? "놀이 거래" : "PLAY TRADE"} ✓</span><strong>{receipt.items.map(item => `${SHOP_PRODUCTS.find(p => p.id === item.id)!.name[locale]} ×${item.quantity}`).join(" + ")}</strong><b>{receipt.price} {c.units}</b><small>{c.value} {receipt.value}% · {c.achieved} {receipt.goalAchievement}%</small></article>)}</div></details>
+        <details className="shop-ledger"><DetailsSummary>{c.chat} · {state.conversation.length}</DetailsSummary><div className="shop-chat" ref={chat} role="log" aria-live="polite">{state.conversation.map((entry, index) => <div key={index} className={`shop-bubble shop-bubble-${entry.speaker}`}><b>{entry.speaker === "seller" ? c.seller : entry.speaker === "buyer" ? c.buyer : "MAPAE"}</b><p>{entry.text[locale]}</p></div>)}</div>{thought && <p className="shop-thought">{thought}</p>}</details>
+        <details className="shop-ledger"><DetailsSummary>{c.receipt} · {state.receipts.length}</DetailsSummary><div className="shop-receipt-list">{state.receipts.map((receipt, index) => <article key={index}><span className="shop-paid">{ko ? "놀이 거래" : "PLAY TRADE"}</span><strong>{receipt.items.map(item => `${SHOP_PRODUCTS.find(p => p.id === item.id)!.name[locale]} ×${item.quantity}`).join(" + ")}</strong><b>{receipt.price} {c.units}</b><small>{c.value} {receipt.value}% · {c.achieved} {receipt.goalAchievement}%</small></article>)}</div></details>
         <p className="shop-funds">{c.funds}</p>
         <div className="shop-coin-layer" ref={coins} aria-hidden="true">{Array.from({length: SHOP_COIN_SLOTS}, (_, i) => <img key={i} src={SHOP_COIN_SPRITE} width={30} height={30} alt="" draggable={false} />)}</div>
     </section>;

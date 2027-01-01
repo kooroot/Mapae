@@ -1,3 +1,5 @@
+import {ArrowRightIcon, BatteryIcon, BurstIcon, TrendIcon} from "../../brand/icons";
+import {DetailsSummary} from "../../components/DetailsSummary";
 import {raceOutcome} from "@mapae/arcade/simulation";
 import {MOCK_USDC} from "@mapae/shared";
 import {Fragment, useEffect, useLayoutEffect, useRef, useState} from "react";
@@ -24,7 +26,7 @@ const COPY = {
         fairness: "모두 같은 말 능력치로 세 경기를 달려요. 세 번의 출전은 이미 포함돼 있어요. 관전은 0점이고 남은 출전권은 보상 없이 사라져요.",
         points: "순위별 5 / 3 / 2 / 1점 · 세 마리가 도착하면 경기 종료 · 같은 기록은 공동 순위", start: "지금 바로 출발", back: "경기에서 나가기",
         round: "경기", thinking: "코스와 상대를 살펴보고 있어요…", deciding: "출전과 전략을 결정하는 중", enter: "출전", skip: "이번엔 관전",
-        entry: "출전권", left: "남은 출전권", strategy: "작전", pause: "관전 잠깐 멈추기", resume: "계속 관전하기", fast: "경기 결과 바로 보기",
+        entry: "출전권", left: "남은 출전권", strategy: "작전", pause: "잠깐 쉬기", resume: "계속 관전하기", fast: "경기 결과 바로 보기",
         held: "관전을 멈췄어요. 다음 경기 결정도 기다려요.", auto: "잠시 후 에이전트가 다음 경기를 준비해요.", next: "다음 경기로", result: "시즌 결과 보기",
         rankings: "시즌 순위", competitor: "출전자", score: "시즌 점수", spent: "출전 수", stamina: "체력", standingsNote: "같은 조건의 시스템 상대와 비교한 이번 시즌 기록이에요.",
         clear: "맑음", rain: "비", wind: "맞바람", short: "짧은 코스", long: "긴 코스", burst: "초반 질주", conserve: "체력 보존", surge: "후반 추월",
@@ -63,7 +65,7 @@ export function RaceGame({appearance, profile, locale, mode, seed, budget, decid
         ticket: ko ? "직접 연습 · 무료 · 토큰 결제 없음" : "Human practice · Free · No token payments",
         noEntry: ko ? "이번 경기는 쉬기로 했어요. 다른 말들의 경기를 관전해요." : "You chose to sit out. Watch the other horses race.",
         exitNote: ko ? "지금 나가면 이번 시즌 점수는 저장되지 않아요." : "Leaving now discards this season's score.",
-        watching: ko ? "달리는 중" : "RACING", local: ko ? "직접 선택" : "Human choice", pause: ko ? "잠깐 멈추기" : "Pause", resume: ko ? "계속 달리기" : "Keep racing", spent: ko ? "출전 수" : "Entries",
+        watching: ko ? "달리는 중" : "RACING", local: ko ? "직접 선택" : "Human choice", pause: ko ? "잠깐 쉬기" : "Pause", resume: ko ? "계속 달리기" : "Keep racing", spent: ko ? "출전 수" : "Entries",
     } : {})};
     const [route, setRoute] = useState<RaceRoute>("shortcut");
     const [strategy, setStrategy] = useState<RaceStrategy>("burst");
@@ -80,6 +82,7 @@ export function RaceGame({appearance, profile, locale, mode, seed, budget, decid
     const roundStart = useRef(season);
     const checkpointButton = useRef<HTMLButtonElement>(null);
     const dock = useRef<HTMLDivElement>(null);
+    const playback = useRef<HTMLDivElement>(null);
     const calls = useRef<HTMLParagraphElement>(null);
     /** The coach just chose at a fork, so its call lands with the seal's thump; a plan running on by itself lands silently. */
     const chose = useRef(false);
@@ -114,6 +117,7 @@ export function RaceGame({appearance, profile, locale, mode, seed, budget, decid
     const canBurst = human && phase === "race" && !blocked && !holding && burstAt === null && (ownerFrame?.stamina ?? 0) >= RACE_BURST_COST && (ownerFrame?.distance ?? 0) < (current?.simulation.course.distance ?? 0);
     const displayedRound = phase === "race" || phase === "checkpoint" || phase === "recap" ? season.round - 1 : season.round;
     const course = makeRaceCourse(seed, Math.min(RACE_ROUNDS - 1, displayedRound));
+    const terrain = windowOpen ? TERRAIN_COPY[raceTerrain(course, commands.length)][locale] : undefined;
 
     useEffect(() => {
         alive.current = true;
@@ -270,7 +274,8 @@ export function RaceGame({appearance, profile, locale, mode, seed, budget, decid
     useEffect(() => {
         if (phase !== "checkpoint") return;
         checkpointButton.current?.focus({preventScroll: true});
-        checkpointButton.current?.closest(".race-command-dock")?.scrollIntoView({block: "center", behavior: reducedMotion ? "instant" : "smooth"});
+        // The row under the panel: with it in view the panel rests in its own place, the standings and terrain notes readable above the choices.
+        playback.current?.scrollIntoView({block: "nearest", behavior: reducedMotion ? "instant" : "smooth"});
     }, [phase, reducedMotion]);
 
     const advance = () => {
@@ -315,12 +320,12 @@ export function RaceGame({appearance, profile, locale, mode, seed, budget, decid
             <p>{t.fairness}</p>
             <p className="race-rival-banner"><strong>{ko ? "이번 시즌 라이벌" : "YOUR SEASON RIVAL"} · {rival.name}</strong><span>{RACE_HABITS[rival.strategy][locale]}</span></p>
             {human && <GameGuide game="race" locale={locale} />}<p>{t.points}</p>
-            <GameArt game="race" className="arc-race-cover" /><div className="arc-race-strategies">{(["burst", "conserve", "surge"] as const).map((strategy, index) =>
-                <div key={strategy}><span aria-hidden="true">{["⚡", "◒", "↗"][index]}</span><strong>{t[strategy]}</strong></div>)}</div>
+            <GameArt game="race" className="arc-race-cover" /><div className="arc-race-strategies">{(["burst", "conserve", "surge"] as const).map(strategy =>
+                <div key={strategy}><span aria-hidden="true">{strategy === "burst" ? <BurstIcon size={22} aria-hidden="true" /> : strategy === "conserve" ? <BatteryIcon size={22} aria-hidden="true" /> : <TrendIcon size={22} aria-hidden="true" />}</span><strong>{t[strategy]}</strong></div>)}</div>
             {budget && <p className="arc-race-budget">{t.budget}: <strong>{budget.allowance} {MOCK_USDC.symbol}</strong> <small>{t.budgetNote}</small></p>}
 
             {autoAdvance && <p role="status">{ko ? "자동 진행 · 5초 뒤 출발해요. 위에서 자동 진행을 끌 수 있어요." : "Automatic play · Starts in 5 seconds. Turn it off above to wait."}</p>}
-            <button type="button" className="arc-button" onClick={() => {setPaused(false); void beginRound();}}>{t.start} →</button>
+            <button type="button" className="mapae-action mapae-action-primary" onClick={() => {setPaused(false); void beginRound();}}>{t.start} <ArrowRightIcon size={16} aria-hidden="true" /></button>
         </div> : <>
             <div className="arc-race-scoreboard">
                 <span>{t.round} <strong>{Math.min(RACE_ROUNDS, displayedRound + 1)} / {RACE_ROUNDS}</strong></span>
@@ -336,10 +341,10 @@ export function RaceGame({appearance, profile, locale, mode, seed, budget, decid
                 </button>)}</div>
                 <label className="race-relaxed-toggle"><input type="checkbox" checked={relaxed} onChange={event => setRelaxed(event.target.checked)} /><span><strong>{ko ? "천천히 작전 고르기" : "Take your time"}</strong><small>{ko ? "켜면 갈림길에서 기다려요. 기본은 선택하지 않아도 작전대로 달려요." : "Wait at forks when enabled. Otherwise, your plan continues without input."}</small></span></label>
                 <p className="race-course-scout">{ko ? `승부수는 경기당 한 번 · 체력 ${RACE_BURST_COST}% 소비 · 추가 결제 없음` : `One burst per race · Costs ${RACE_BURST_COST}% energy · No extra payment`}</p>
-                <div className="practice-turn-actions"><button className="arc-button" disabled={suspended || owner.tokens < 1} onClick={() => choose(true)}>{ko ? "이 작전으로 출전" : "Race with this strategy"} →</button></div>
+                <div className="practice-turn-actions"><button className="mapae-action mapae-action-primary" disabled={suspended || owner.tokens < 1} onClick={() => choose(true)}>{ko ? "이 작전으로 출전" : "Race with this strategy"} <ArrowRightIcon size={16} aria-hidden="true" /></button></div>
             </div>}
             {phase === "thinking" && <div className="arc-race-thinking" role="status"><GuardianAvatar appearance={appearance} color={profile.color} /><strong>{t.thinking}</strong><p>{t.deciding}</p></div>}
-            {phase === "error" && <div className="arc-race-error" role="alert"><h2>{t.error}</h2><p>{error}</p><button type="button" className="arc-button" onClick={() => void beginRound()}>{t.retry}</button></div>}
+            {phase === "error" && <div className="arc-race-error" role="alert"><h2>{t.error}</h2><p>{error}</p><button type="button" className="mapae-action mapae-action-primary" onClick={() => void beginRound()}>{t.retry}</button></div>}
             {(phase === "race" || phase === "checkpoint" || phase === "recap") && current && latest && <>
                 <div className="arc-race-decision" aria-live="polite">
                     <strong>{profile.name} → {latest.enter ? `${t.enter} · ${t[latest.strategy]}` : t.skip}</strong>
@@ -348,28 +353,33 @@ export function RaceGame({appearance, profile, locale, mode, seed, budget, decid
                 </div>
                 {!latest.enter && <p className="arc-race-sitout">{t.noEntry}</p>}
                 <RaceTrack rivalId={season.rivalId} commands={current.simulation.calls.filter(call => call.id === "owner")} race={current.simulation} progress={progress} clock={clock} ended={phase === "recap"} locale={locale} color={profile.color} reducedMotion={reducedMotion} running={phase === "race" && !blocked} tier={tier} sound={sound} playback={speed} signal={phase === "race" ? signal : null} />
-                {human && phase !== "recap" && <div ref={dock} className={`race-command-dock ${windowOpen ? "race-awaiting" : ""}`}>
-                    <div><span className="arc-overline">{windowOpen ? ko ? `${commands.length + 1}번째 갈림길` : `FORK ${commands.length + 1}` : ko ? `작전 ${commands.length} / 2` : `CALLS ${commands.length} / 2`}</span>
-                        <h2>{windowOpen ? phase === "checkpoint" ? ko ? "멈춘 사이, 작전을 골라요" : "Paused — pick your call" : ko ? `${Math.max(0, Math.ceil((nextCall! - raceTime) / (3 * speed)))}초 뒤 갈림길 · 바꿀까요?` : `Fork in ${Math.max(0, Math.ceil((nextCall! - raceTime) / (3 * speed)))}s · Change your plan?` : nextCall === undefined ? ko ? "남은 승부는 결승선에서!" : "All the way to the finish!" : ko ? "말이 작전대로 달리고 있어요" : "Your horse is following the plan"}</h2>
-                        {windowOpen && <p>{phase === "checkpoint" ? ko ? "선택하면 출발 · " : "Choose to resume · " : plannedCall ? `${ko ? "기본" : "Default"}: ${ROUTE_LABELS[locale][plannedCall.route]} · ${PACE_LABELS[locale][plannedCall.pace]} · ` : ""}{t.stamina} <strong>{Math.round(ownerFrame?.stamina ?? 0)}%</strong></p>}</div>
-                    {windowOpen && <p className="race-traffic-scout">{traffic?.aheadId ? `${current.simulation.entrants.find(runner => runner.id === traffic.aheadId)?.name} · ${Math.round(traffic.gap)}m ${ko ? "앞" : "ahead"}. ${traffic.gap <= RACE_DRAFT_DISTANCE ? ko ? "안쪽에서 따라가면 소모 −40%, 추월은 바깥에서." : "Follow inside for −40% drain; pass on the outside." : ko ? "아직 멀어서 따라가기 이득이 없어요." : "Too far away for a draft yet."}` : ko ? "안쪽 앞말이 없어요. 따라가기 이득 없이 자유롭게 달려요." : "No inner horse ahead: clear running, no draft bonus."}</p>}
-                    {windowOpen && <RaceRoutePicker terrain={raceTerrain(course, commands.length)} route={route} onChange={setRoute} locale={locale} disabled={blocked} />}
-                    {windowOpen && <div className="race-pace-options">{RACE_PACES.map((pace, i) => <button ref={i === 0 ? checkpointButton : undefined} key={pace} disabled={blocked} onClick={() => callPace(pace)}>
-                        <span aria-hidden="true">{["◒", "→", "↗"][i]}</span><strong><kbd>{i + 1}</kbd> {PACE_LABELS[locale][pace]}</strong><small>{PACE_HINTS[locale][pace]}</small>
-                    </button>)}</div>}
-                    {commands.length > 0 && <p ref={calls} className="race-calls">{commands.map((command, index) => <Fragment key={index}>{index > 0 && " → "}<span>{`${index + 1}. ${ROUTE_LABELS[locale][command.route]} · ${PACE_LABELS[locale][command.pace]}`}</span></Fragment>)}</p>}
-                </div>}
-                {human && phase !== "recap" && <div className="race-burst-control">
-                    <div><strong>{burstAt !== null ? ko ? "승부수를 썼어요" : "Burst used" : ko ? "한 번뿐인 추월 기회" : "One chance to make your move"}</strong><small>{ko ? `체력 ${RACE_BURST_COST}% · 짧고 강한 가속` : `${RACE_BURST_COST}% energy · A short, strong dash`}</small></div>
-                    <button type="button" ref={burstButton} className={burstAt !== null ? "race-burst-used" : undefined} disabled={!canBurst} onClick={triggerBurst}>{burstAt !== null ? <span className="race-burst-stamp">{ko ? "사용 완료" : "Used"}</span> : (ownerFrame?.stamina ?? 0) < RACE_BURST_COST ? ko ? "체력 부족" : "Low energy" : ko ? "승부수! [B]" : "BURST! [B]"}</button>
+                {human && phase !== "recap" && <div className={`race-controls ${phase === "checkpoint" ? "race-held" : ""}`}>
+                    {terrain && <div className="race-fork-notes">
+                        <p><strong>{terrain.name}</strong> {terrain.hint} {ko ? "지형·속도 작전은 8초, 진로는 다음 갈림길·결승선까지 유지돼요." : "Terrain and pace last 8s; your path lasts until the next fork or finish."}</p>
+                        <p className="race-traffic-scout">{traffic?.aheadId ? `${current.simulation.entrants.find(runner => runner.id === traffic.aheadId)?.name} · ${Math.round(traffic.gap)}m ${ko ? "앞" : "ahead"}. ${traffic.gap <= RACE_DRAFT_DISTANCE ? ko ? "안쪽에서 따라가면 소모 −40%, 추월은 바깥에서." : "Follow inside for −40% drain; pass on the outside." : ko ? "아직 멀어서 따라가기 이득이 없어요." : "Too far away for a draft yet."}` : ko ? "안쪽 앞말이 없어요. 따라가기 이득 없이 자유롭게 달려요." : "No inner horse ahead: clear running, no draft bonus."}</p>
+                    </div>}
+                    <div ref={dock} className={`race-command-dock ${windowOpen ? "race-awaiting" : ""}`}>
+                        <div className="race-dock-head"><span className="arc-overline">{windowOpen ? ko ? `${commands.length + 1}번째 갈림길` : `FORK ${commands.length + 1}` : ko ? `작전 ${commands.length} / 2` : `CALLS ${commands.length} / 2`}</span>
+                            <h2>{windowOpen ? phase === "checkpoint" ? ko ? "멈춘 사이, 작전을 골라요" : "Paused — pick your call" : ko ? `${Math.max(0, Math.ceil((nextCall! - raceTime) / (3 * speed)))}초 뒤 갈림길 · 바꿀까요?` : `Fork in ${Math.max(0, Math.ceil((nextCall! - raceTime) / (3 * speed)))}s · Change your plan?` : nextCall === undefined ? ko ? "남은 승부는 결승선에서!" : "All the way to the finish!" : ko ? "말이 작전대로 달리고 있어요" : "Your horse is following the plan"}</h2>
+                            {windowOpen && <p>{phase === "checkpoint" ? ko ? "선택하면 출발 · " : "Choose to resume · " : plannedCall ? `${ko ? "기본" : "Default"}: ${ROUTE_LABELS[locale][plannedCall.route]} · ${PACE_LABELS[locale][plannedCall.pace]} · ` : ""}{t.stamina} <strong>{Math.round(ownerFrame?.stamina ?? 0)}%</strong></p>}
+                            {commands.length > 0 && <p ref={calls} className="race-calls">{commands.map((command, index) => <Fragment key={index}>{index > 0 && " → "}<span>{`${index + 1}. ${ROUTE_LABELS[locale][command.route]} · ${PACE_LABELS[locale][command.pace]}`}</span></Fragment>)}</p>}</div>
+                        {windowOpen && <RaceRoutePicker route={route} onChange={setRoute} locale={locale} disabled={blocked} />}
+                        {windowOpen && <div className="race-pace-options">{RACE_PACES.map((pace, i) => <button ref={i === 0 ? checkpointButton : undefined} key={pace} disabled={blocked} onClick={() => callPace(pace)}>
+                            <span aria-hidden="true">{pace === "save" ? <BatteryIcon size={21} aria-hidden="true" /> : pace === "steady" ? <ArrowRightIcon size={21} aria-hidden="true" /> : <TrendIcon size={21} aria-hidden="true" />}</span><strong><kbd>{i + 1}</kbd> {PACE_LABELS[locale][pace]}</strong><small>{PACE_HINTS[locale][pace]}</small>
+                        </button>)}</div>}
+                        <div className="race-burst-control">
+                            <div><strong>{burstAt !== null ? ko ? "승부수를 썼어요" : "Burst used" : ko ? "한 번뿐인 추월 기회" : "One chance to make your move"}</strong><small>{ko ? `체력 ${RACE_BURST_COST}% · 짧고 강한 가속` : `${RACE_BURST_COST}% energy · A short, strong dash`}</small></div>
+                            <button type="button" ref={burstButton} className={burstAt !== null ? "race-burst-used" : undefined} disabled={!canBurst} onClick={triggerBurst}>{burstAt !== null ? <span className="race-burst-stamp">{ko ? "사용 완료" : "Used"}</span> : (ownerFrame?.stamina ?? 0) < RACE_BURST_COST ? ko ? "체력 부족" : "Low energy" : <>{ko ? "승부수!" : "BURST!"} <kbd>B</kbd></>}</button>
+                        </div>
+                    </div>
                 </div>}
                 {phase === "recap" && <RaceRecap race={current.simulation} commands={current.simulation.calls.filter(call => call.id === "owner")} locale={locale} tier={tier} sound={sound} />}
-                <div className="arc-race-playback">
+                <div ref={playback} className="arc-race-playback">
                     {/* A blur can pause the result too, which holds its stamps (`data-halted`) and the auto-advance: resuming must stay reachable. */}
-                    {(phase !== "recap" || paused) && <button type="button" className="arc-button arc-button-paper" onClick={() => setPaused(value => !value)}>{paused ? t.resume : t.pause}</button>}
+                    {(phase !== "recap" || paused) && <button type="button" className="mapae-action mapae-action-secondary" onClick={() => setPaused(value => !value)}>{paused ? t.resume : t.pause}</button>}
                     {phase !== "recap" && <div className="mapae-speed" role="group" aria-label={ko ? "관전 속도" : "Playback speed"}>{[1, 2].map(value => <button key={value} type="button" aria-pressed={speed === value} onClick={() => setSpeed(value)}>{value}×</button>)}</div>}
-                    {phase === "race" && !human ? <button type="button" className="arc-race-text-button" onClick={() => {seek(endTime); setPhase("recap");}}>{t.fast} →</button>
-                        : phase === "recap" ? <button type="button" ref={recapButton} className="arc-button" onClick={advance}>{season.round < RACE_ROUNDS ? t.next : t.result} →</button> : null}
+                    {phase === "race" && !human ? <button type="button" className="arc-race-text-button" onClick={() => {seek(endTime); setPhase("recap");}}>{t.fast} <ArrowRightIcon size={16} aria-hidden="true" /></button>
+                        : phase === "recap" ? <button type="button" ref={recapButton} className="mapae-action mapae-action-primary" onClick={advance}>{season.round < RACE_ROUNDS ? t.next : t.result} <ArrowRightIcon size={16} aria-hidden="true" /></button> : null}
                 </div>
                 <p className="arc-race-status" role="status">{blocked ? t.held : phase === "checkpoint" ? ko ? "작전을 골라야 다시 달려요." : "Choose a pace to continue." : phase === "recap" ? autoAdvance && season.round < RACE_ROUNDS ? t.auto : t.settled : t.watching}</p>
                 {reducedMotion && <p className="arc-race-status">{t.reduce}</p>}
@@ -381,7 +391,7 @@ export function RaceGame({appearance, profile, locale, mode, seed, budget, decid
                         <th scope="row"><span>{runner.rank}</span> {runner.name} {runner.id === "owner" ? <small>{t.your}</small> : runner.id === season.rivalId ? <small>{ko ? "라이벌" : "RIVAL"}</small> : null}</th><td>{runner.points}</td><td>{human ? runner.entries : SEASON_TOKENS - runner.tokens} / {RACE_ROUNDS}</td>
                     </tr>)}</tbody></table><p>{t.standingsNote}</p>
             </div>}
-            {notes.length > 0 && <details className="arc-race-notebook"><summary>{t.history} ({notes.length})</summary>
+            {notes.length > 0 && <details className="arc-race-notebook"><DetailsSummary>{t.history} ({notes.length})</DetailsSummary>
                 <ol>{notes.map(note => <li key={note.round}><strong>{note.round + 1}. {note.enter ? t[note.strategy] : t.skip}</strong><p>{note.decision.explanation}</p><small>{note.decision.source === "llm" ? note.decision.model || "LLM" : t.local}</small></li>)}</ol>
             </details>}
         </>}
@@ -427,12 +437,9 @@ const TERRAIN_COPY: Record<RaceTerrain, Record<"ko" | "en", {name: string; hint:
     hill: {ko: {name: "가파른 고개", hint: "지름길: 속도 +15%, 체력 소모 ×1.9. 체력 25% 미만이면 감속!"}, en: {name: "Steep hill", hint: "Shortcut: +15% speed, ×1.9 drain. Slows below 25% energy."}},
     meadow: {ko: {name: "탁 트인 들판", hint: "지름길은 15% 빠르게! 대신 체력을 더 써요."}, en: {name: "Open meadow", hint: "The shortcut is 15% faster, but uses more stamina."}},
 };
-function RaceRoutePicker({terrain, route, onChange, locale, disabled}: {terrain: RaceTerrain; route: RaceRoute; onChange: (route: RaceRoute) => void; locale: "ko" | "en"; disabled: boolean}) {
-    const ko = locale === "ko", info = TERRAIN_COPY[terrain][locale];
-    return <div className="race-route-picker">
-        <div><strong>{info.name}</strong></div><p>{info.hint} {ko ? "지형·속도 작전은 8초, 진로는 다음 갈림길·결승선까지 유지돼요." : "Terrain and pace last 8s; your path lasts until the next fork or finish."}</p>
-        <div role="group" aria-label={ko ? "달릴 길" : "Choose a path"}>{RACE_ROUTES.map(value => <button key={value} aria-pressed={route === value} disabled={disabled} onClick={() => onChange(value)}>
-            <strong><kbd>{value === "wide" ? "D" : "A"}</kbd> {ROUTE_LABELS[locale][value]}</strong><small>{value === "wide" ? ko ? "속도 −6% · 막힘 없이 추월" : "Speed −6% · Free to pass" : ko ? "22m 앞말 뒤 소모 −40% · 추월 불가" : "Behind within 22m: −40% drain · Cannot pass"}</small>
-        </button>)}</div>
-    </div>;
+function RaceRoutePicker({route, onChange, locale, disabled}: {route: RaceRoute; onChange: (route: RaceRoute) => void; locale: "ko" | "en"; disabled: boolean}) {
+    const ko = locale === "ko";
+    return <div className="race-route-picker" role="group" aria-label={ko ? "달릴 길" : "Choose a path"}>{RACE_ROUTES.map(value => <button key={value} aria-pressed={route === value} disabled={disabled} onClick={() => onChange(value)}>
+        <strong><kbd>{value === "wide" ? "D" : "A"}</kbd> {ROUTE_LABELS[locale][value]}</strong><small>{value === "wide" ? ko ? "속도 −6% · 막힘 없이 추월" : "Speed −6% · Free to pass" : ko ? "22m 앞말 뒤 소모 −40% · 추월 불가" : "Behind within 22m: −40% drain · Cannot pass"}</small>
+    </button>)}</div>;
 }

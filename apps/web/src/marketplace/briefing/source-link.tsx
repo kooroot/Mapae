@@ -1,4 +1,4 @@
-import {ArrowUpRight} from "lucide-react";
+import {ArrowUpRightIcon} from "../../brand/icons";
 import type {ReactNode} from "react";
 import {useLocale} from "../../lib/locale";
 
@@ -6,7 +6,7 @@ export function Source({href, children}: {href: string; children: ReactNode}) {
     return (
         <a href={href} target="_blank" rel="noopener noreferrer">
             {children}
-            <ArrowUpRight size={13} aria-hidden="true" />
+            <ArrowUpRightIcon size={13} aria-hidden="true" />
         </a>
     );
 }

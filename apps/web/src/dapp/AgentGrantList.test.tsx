@@ -24,7 +24,7 @@ const sameAgentGrant = {...base, id: "grant-2", artifact: {permissionContext: ne
 function card(grant: SessionGrant, locale: "ko" | "en", library: SessionGrant[] = [grant]): string {
     return renderToStaticMarkup(
         <LocaleProvider initial={locale}>
-            <AgentGrantList grants={library} selectedContext="" onSelect={() => {}} onCreate={() => {}} onCreateForAgent={() => {}} onForget={() => {}} onRecover={async () => {}} recovering={false} />
+            <AgentGrantList owner="0x00000000000000000000000000000000000000d1" grants={library} selectedContext="" onSelect={() => {}} onCreate={() => {}} onCreateForAgent={() => {}} onForget={() => {}} onRecover={async () => {}} />
         </LocaleProvider>,
     );
 }

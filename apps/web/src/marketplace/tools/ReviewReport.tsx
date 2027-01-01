@@ -1,11 +1,12 @@
 import {explorerTxUrl} from "@mapae/shared";
-import {ArrowUpRight, ChevronDown, CircleAlert, CircleCheck, CircleHelp} from "lucide-react";
+import {ArrowUpRightIcon, AttentionIcon, ConfirmedIcon, HelpIcon} from "../../brand/icons";
+import {DetailsSummary} from "../../components/DetailsSummary";
 import {useState, type ReactNode} from "react";
 import {isHash} from "viem";
 import type {Output, Result} from "./model";
 
 function Mark({status, ko}: {status: Output["verdict"]; ko: boolean}) {
-    const Icon = status === "clear" ? CircleCheck : status === "review" ? CircleAlert : CircleHelp;
+    const Icon = status === "clear" ? ConfirmedIcon : status === "review" ? AttentionIcon : HelpIcon;
     const label =
         status === "clear"
             ? ko
@@ -55,14 +56,13 @@ function GiwaResult({outputs, ko}: {outputs: Output[]; ko: boolean}) {
             <div className="review-list">
                 {outputs.map((o, index) => (
                     <details className="review-item" key={index}>
-                        <summary>
+                        <DetailsSummary>
                             <Mark status={o.verdict} ko={ko} />
                             <span>
                                 <b dir="auto">{o.title}</b>
                                 <span data-status={o.verdict}>{o.summary}</span>
                             </span>
-                            <ChevronDown size={17} aria-hidden="true" />
-                        </summary>
+                        </DetailsSummary>
                         <div className="review-evidence">
                             <p dir="auto">{o.text}</p>
                             {o.table && (
@@ -79,7 +79,7 @@ function GiwaResult({outputs, ko}: {outputs: Output[]; ko: boolean}) {
                                 {o.links?.map(({url, title}) => (
                                     <a key={url} href={url} target="_blank" rel="noopener noreferrer nofollow">
                                         {title}
-                                        <ArrowUpRight size={13} />
+                                        <ArrowUpRightIcon size={13} />
                                     </a>
                                 ))}
                             </div>
@@ -134,15 +134,14 @@ function OrderResult({output, ko}: {output: Output; ko: boolean}) {
                     return (
                         <li key={i}>
                             <details className="review-item">
-                                <summary>
+                                <DetailsSummary>
                                     <Mark status={status} ko={ko} />
                                     <span>
                                         <b dir="auto">{name}</b>
                                         <span data-status={status}>{rowSummary[i]}</span>
                                     </span>
                                     <strong>{values[1]}</strong>
-                                    <ChevronDown size={17} aria-hidden="true" />
-                                </summary>
+                                </DetailsSummary>
                                 <dl className="review-values">
                                     {values.map((value, j) => (
                                         <div key={j}>
@@ -157,7 +156,7 @@ function OrderResult({output, ko}: {output: Output; ko: boolean}) {
                                                         target="_blank"
                                                         rel="noopener noreferrer"
                                                     >
-                                                        {value.slice(0, 8)}…{value.slice(-4)} <ArrowUpRight size={14} />
+                                                        {value.slice(0, 8)}…{value.slice(-4)} <ArrowUpRightIcon size={14} />
                                                     </a>
                                                 ) : (
                                                     value || (ko ? "미확인" : "Unknown")
@@ -197,20 +196,19 @@ export function ReviewReport({result, ko, children, date}: {result: Result; ko: 
                 </span>
             </div>
             <details className="review-more">
-                <summary>
+                <DetailsSummary>
                     {ko ? "결과 내보내기" : "Export results"}
-                    <ChevronDown size={16} />
-                </summary>
+                </DetailsSummary>
                 {order && <p>{result.outputs[0]?.text}</p>}
                 {children}
             </details>
             {order && (
                 <div className="mk-buttons">
                     <a className="kit-link review-tasks" href="#orders">
-                        {ko ? "내 주문에서 결과 확인 및 복구" : "Recover a result in My orders"} <ArrowUpRight size={15} />
+                        {ko ? "내 주문에서 결과 확인 및 복구" : "Recover a result in My orders"} <ArrowUpRightIcon size={15} />
                     </a>
                     <a className="kit-link review-tasks" href="#tasks">
-                        {ko ? "작업 관리 열기" : "Open Tasks"} <ArrowUpRight size={15} />
+                        {ko ? "작업 관리 열기" : "Open Tasks"} <ArrowUpRightIcon size={15} />
                     </a>
                 </div>
             )}

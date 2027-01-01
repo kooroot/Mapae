@@ -1,7 +1,7 @@
 import {giwaSepolia, MOCK_USDC} from "@mapae/shared";
 import {ARCADE_PAY_TO} from "@mapae/arcade/tickets";
 import {useQuery} from "@tanstack/react-query";
-import {ArrowUpRight, RefreshCw} from "lucide-react";
+import {ArrowUpRightIcon, RefreshIcon} from "../brand/icons";
 import {useState, type ReactNode} from "react";
 import {formatEther, parseGwei} from "viem";
 import {useAccount} from "wagmi";
@@ -51,7 +51,7 @@ export function NetworkReport({name = "network", value = "", actions}: Props) {
                 <strong>GIWA Sepolia</strong>
                 {submitted && (
                     <button className="mk-refresh" type="button" disabled={isFetching} onClick={() => void refetch()}>
-                        <RefreshCw size={14} aria-hidden="true" />
+                        <RefreshIcon size={14} aria-hidden="true" />
                         {ko ? "새로고침" : "Refresh"}
                     </button>
                 )}
@@ -86,12 +86,12 @@ export function NetworkReport({name = "network", value = "", actions}: Props) {
                             onChange={(e) => setDraft(e.target.value)}
                         />
                     </label>
-                    <button className="mkt-action mkt-action-primary mkt-action-small" disabled={!current || isFetching}>
+                    <button className="mapae-action mapae-action-primary mapae-action-small" disabled={!current || isFetching}>
                         {ko ? "조회" : "Check"}
                     </button>
                     {name === "flows" && !draft && (
                         <button className="mk-refresh" type="button" onClick={() => setDraft(ARCADE_PAY_TO)}>
-                            {ko ? "마패 오락실 주소" : "MAPAE Arcade example"}
+                            {ko ? "마패 아케이드 주소" : "MAPAE Arcade example"}
                         </button>
                     )}
                     {address && name !== "receipt" && (
@@ -122,7 +122,7 @@ export function NetworkReport({name = "network", value = "", actions}: Props) {
                                         rel="noopener noreferrer"
                                     >
                                         #{data.block}
-                                        <ArrowUpRight size={14} />
+                                        <ArrowUpRightIcon size={14} />
                                     </a>
                                 </dd>
                             </div>
@@ -167,7 +167,7 @@ export function NetworkReport({name = "network", value = "", actions}: Props) {
                                 {ko ? "결제 계정" : "Payer"} · {data.deployed ? (ko ? "배포됨" : "Deployed") : ko ? "배포 전" : "Undeployed"}
                                 <br />
                                 <a href={explorerAddressUrl(data.payer)} target="_blank" rel="noreferrer">
-                                    {data.payer} ↗
+                                    {data.payer} <ArrowUpRightIcon size={15} aria-hidden="true" />
                                 </a>
                             </p>
                             <dl className="mk-stats">
@@ -194,7 +194,7 @@ export function NetworkReport({name = "network", value = "", actions}: Props) {
                     {data.tool === "receipt" && (
                         <div>
                             <a href={explorerTxUrl(data.hash)} target="_blank" rel="noreferrer">
-                                {shortAddress(data.hash)} ↗
+                                {shortAddress(data.hash)} <ArrowUpRightIcon size={15} aria-hidden="true" />
                             </a>{" "}
                             ·{" "}
                             {data.state === "unconfirmed"

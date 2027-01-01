@@ -1,7 +1,8 @@
 import {MarketDialog} from "../components/MarketDialog";
 import "./checkout.css";
 import {useQuery} from "@tanstack/react-query";
-import {ArrowUpRight, ChevronDown, CircleCheck, Clock3, LoaderCircle} from "lucide-react";
+import {ArrowUpRightIcon, ClockIcon, ConfirmedIcon, SpinnerIcon} from "../brand/icons";
+import {DetailsSummary} from "../components/DetailsSummary";
 import {useEffect, useRef, useState} from "react";
 import {useAccount, useConfig} from "wagmi";
 import {MOCK_USDC, toTokenAmount} from "@mapae/shared";
@@ -55,13 +56,13 @@ function LinkedReview({link, ...props}: ReviewProps & {link: ProductRef}) {
     if (!shop || !item) return <div className="mk-dialog-actions">
         {shelf.isFetching ? <p role="status">{ko ? "상품 확인 중…" : "Checking product…"}</p> :
             <><p role="alert">{ko ? "이 상품을 찾을 수 없습니다." : "Product not found."}</p>
-            <button type="button" className="mk-primary" onClick={() => void shelf.refetch()}>{ko ? "다시 조회" : "Try again"}</button></>}
+            <button type="button" className="mapae-action mapae-action-primary" onClick={() => void shelf.refetch()}>{ko ? "다시 조회" : "Try again"}</button></>}
     </div>;
     return <Review {...props} product={{shop:{slug:shop.slug, name:shop.name, kind:shop.kind, official:false, items:shop.items.length},item}} />;
 }
 
 function AddressLink({value}: {value: string}) {
-    return <a className="mk-address" href={explorerAddressUrl(value)} target="_blank" rel="noopener noreferrer">{value}<ArrowUpRight size={13} aria-hidden="true" /></a>;
+    return <a className="mk-address" href={explorerAddressUrl(value)} target="_blank" rel="noopener noreferrer">{value}<ArrowUpRightIcon size={13} aria-hidden="true" /></a>;
 }
 
 function Review({product, budget, setBudget, spent, update, setBusy}: ReviewProps & {product: Product}) {
@@ -116,25 +117,28 @@ function Review({product, budget, setBudget, spent, update, setBusy}: ReviewProp
     const listing = !quote.isError && quote.data?.listing;
     function actions() {
         if (!phase && left < 0n) {
-            return <button type="button" className="mk-primary" onClick={() => {budgetInput.current?.focus(); budgetInput.current?.select();}}>
+            return <button type="button" className="mapae-action mapae-action-primary" onClick={() => {budgetInput.current?.focus(); budgetInput.current?.select();}}>
                 {ko ? "예산 수정" : "Edit budget"}
             </button>;
         }
         if (!phase && !address) return <>
             <WalletPicker context="marketplace" reconnecting={status === "reconnecting" || status === "connecting"} />
-            <p>{ko ? "지갑을 연결한 뒤 결제를 직접 승인합니다." : "You’ll approve payment separately after connecting."}</p>
+            <p>{ko ? "지갑을 연결한 뒤 테스트 토큰 결제를 승인하세요." : "Connect your wallet to approve a payment with test tokens."}</p>
+            <a className="mk-head-link" target="_blank" rel="noopener noreferrer" href={faucet}>
+                {ko ? "테스트 토큰 받기" : "Get test tokens"} <ArrowUpRightIcon size={15} aria-hidden="true" />
+            </a>
         </>;
         if (!phase && (short || funds.isError)) return <>
-            {short && <a className="mk-primary" target="_blank" rel="noopener noreferrer" href={faucet}>
-                {t.fund}<ArrowUpRight size={17} aria-hidden="true" />
+            {short && <a className="mapae-action mapae-action-primary" target="_blank" rel="noopener noreferrer" href={faucet}>
+                {t.fund}<ArrowUpRightIcon size={17} aria-hidden="true" />
             </a>}
-            <button type="button" className={short ? "mk-retry" : "mk-primary"} onClick={() => void funds.refetch()} disabled={funds.isFetching}>
+            <button type="button" className={short ? "mk-retry" : "mapae-action mapae-action-primary"} onClick={() => void funds.refetch()} disabled={funds.isFetching}>
                 {ko ? "잔액 다시 확인" : "Check balance again"}
             </button>
         </>;
         return <>
-            <button key="approve" type="button" className="mk-primary" onClick={() => void approve()} disabled={!!phase || !ready}>
-                {phase ? <span role="status"><LoaderCircle size={16} className="mapae-spinner" />{t.phases[phase]}</span> : t.buy(product.item.price)}
+            <button key="approve" type="button" className="mapae-action mapae-action-primary" onClick={() => void approve()} disabled={!!phase || !ready}>
+                {phase ? <span role="status"><SpinnerIcon size={16} className="mapae-spinner" />{t.phases[phase]}</span> : t.buy(product.item.price)}
             </button>
             {listing && !listing.external && <p>{t.hosted}</p>}
         </>;
@@ -155,11 +159,10 @@ function Review({product, budget, setBudget, spent, update, setBusy}: ReviewProp
                 <Terms terms={listing}/>
                 {listing.external && <div className="mk-warning"><code dir="ltr">{withValues(listing.url, validated ?? undefined)}</code>{t.external}</div>}
                 <details className="mk-payment-detail">
-                    <summary>
+                    <DetailsSummary>
                         {t.recipient}
                         <span dir="ltr">{shortAddress(listing.payTo)}</span>
-                        <ChevronDown size={16} aria-hidden="true" />
-                    </summary>
+                    </DetailsSummary>
                     <dl className="mk-details">
                         <div><dt>{t.recipient}</dt><dd><AddressLink value={listing.payTo} /></dd></div>
                         {!listing.external && <div><dt>{t.destination}</dt><dd><code>{listing.url}</code></dd></div>}
@@ -240,10 +243,10 @@ function Receipt({outcome, update, close, budget, spent, setBusy, paidHere}: Bud
         } catch {setMessage(t.errors.network);}
         finally {setChecking(false); setBusy(false);}
     }
-    if (expired) return <><p role="status" className="mk-notice">{t.expired}</p><button type="button" className="mkt-action mkt-action-primary" onClick={() => {update(null); close();}}>{t.clearing}</button></>;
+    if (expired) return <><p role="status" className="mk-notice">{t.expired}</p><button type="button" className="mapae-action mapae-action-primary" onClick={() => {update(null); close();}}>{t.clearing}</button></>;
     return <>
-        <div className="mk-receipt" data-state={settled ? "settled" : "pending"}>
-            {settled ? <CircleCheck size={24} /> : <Clock3 size={24} />}
+        <div className={settled ? "mk-receipt mapae-success" : "mk-receipt"} data-state={settled ? "settled" : "pending"}>
+            {settled ? <ConfirmedIcon size={24} /> : <ClockIcon size={24} />}
             <strong role="status">{settled ? t.confirmed : t.pending}</strong>
             <b>{order.price} {MOCK_USDC.symbol}</b>
             <code>{order.slug} / {order.key}</code>
@@ -252,21 +255,21 @@ function Receipt({outcome, update, close, budget, spent, setBusy, paidHere}: Bud
         <dl className="mk-details">
             <div><dt>{t.payer}</dt><dd><AddressLink value={order.payer} /></dd></div>
             <div><dt>{t.recipient}</dt><dd><AddressLink value={order.payTo} /></dd></div>
-            {settled && order.transaction && <div><dt>{t.tx}</dt><dd><a className="mk-address" target="_blank" rel="noopener noreferrer" href={explorerTxUrl(order.transaction)}>{order.transaction}<ArrowUpRight size={13} /></a></dd></div>}
+            {settled && order.transaction && <div><dt>{t.tx}</dt><dd><a className="mk-address" target="_blank" rel="noopener noreferrer" href={explorerTxUrl(order.transaction)}>{order.transaction}<ArrowUpRightIcon size={13} /></a></dd></div>}
             {settled && paidHere && total !== null && total >= spent && <div><dt>{t.current}</dt><dd>{units(total - spent)} {MOCK_USDC.symbol}</dd></div>}
         </dl>
         {stored && !settled && (check.isFetching ? <p role="status">{t.phases.verifying}</p> :
             <p role="alert" className="mk-warning">{t.unverified} <button type="button" className="mk-retry" onClick={() => void check.refetch()}>{t.retry}</button></p>)}
         {order.state === "pending" && <><p className="mk-warning" role="status">{message || t.pendingNote}</p>
-            <button className="mkt-action mkt-action-primary" type="button" onClick={() => void recover()} disabled={checking}>{checking && <LoaderCircle size={16} className="mapae-spinner" />}{t.recovery}</button></>}
+            <button className="mapae-action mapae-action-primary" type="button" onClick={() => void recover()} disabled={checking}>{checking && <SpinnerIcon size={16} className="mapae-spinner" />}{t.recovery}</button></>}
         {preview && delivery ? <div className="mk-delivery">
             {code && <div className="mk-ticket">{t.gift}<strong>{code}</strong><CopyButton value={code} label={t.copyCode} locale={locale} /></div>}
             <div className="mk-line"><strong>{t.delivery}</strong><CopyButton value={delivery.text} label={t.save} locale={locale} /></div>
-            {code ? <details><summary>{t.details}</summary><pre dir="auto">{delivery.text}</pre></details> : <pre dir="auto">{delivery.text}</pre>}
+            {code ? <details><DetailsSummary>{t.details}</DetailsSummary><pre dir="auto">{delivery.text}</pre></details> : <pre dir="auto">{delivery.text}</pre>}
         </div> : <p className="mkt-quiet">{!settled ? t.noAnswer : delivery?.truncated ? t.truncated : t.missing}</p>}
         {settled && order.transaction && <>
             <details className="mk-delivery" onToggle={e => setOpen(e.currentTarget.open)}>
-                <summary>{ko ? "결과 확인 및 복구" : "Check or recover result"}</summary>
+                <DetailsSummary>{ko ? "결과 확인 및 복구" : "Check or recover result"}</DetailsSummary>
                 {open && <Account prompt={ko ? "구매한 지갑으로 로그인하면 결제 없이 결과를 다시 확인할 수 있습니다."
                     : "Sign in with the purchasing wallet to recover the result without paying again."}>
                     {account => account.owner === order.owner
@@ -274,8 +277,8 @@ function Receipt({outcome, update, close, budget, spent, setBusy, paidHere}: Bud
                         : <p role="alert">{ko ? "구매한 지갑으로 로그인해 주세요." : "Sign in with the purchasing wallet."}</p>}
                 </Account>}
             </details>
-            <a className="mk-head-link" href="#orders" onClick={close}>{ko ? "내 주문" : "My orders"} <ArrowUpRight size={15}/></a>
+            <a className="mk-head-link" href="#orders" onClick={close}>{ko ? "내 주문" : "My orders"} <ArrowUpRightIcon size={15}/></a>
         </>}
-        {settled && <button className="mk-primary" type="button" onClick={close}>{locale === "ko" ? "완료" : "Done"}</button>}
+        {settled && <button className="mapae-action mapae-action-primary" type="button" onClick={close}>{locale === "ko" ? "완료" : "Done"}</button>}
     </>;
 }

@@ -8,6 +8,7 @@ import {DOCUMENT_SECURITY_HEADERS} from "../lib/security";
 
 import "../styles/fonts.css";
 import "../styles/tokens.css";
+import "../styles/actions.css";
 
 /*
  * The document.

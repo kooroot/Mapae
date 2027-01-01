@@ -1,4 +1,4 @@
-import {ReceiptText} from "lucide-react";
+import {ReceiptIcon} from "../../brand/icons";
 import {Activity, useEffect, useState} from "react";
 import {useLocale} from "../../lib/locale";
 import {Account} from "../Account";
@@ -27,7 +27,7 @@ export function TasksPage({draft, remember}: {draft?: Draft; remember: (draft?: 
                     href="#tools/orders"
                     title={ko ? "최근 7일간의 예약 주문 확인" : "Check the last 7 days of orders"}
                 >
-                    <ReceiptText size={16} aria-hidden="true" />
+                    <ReceiptIcon size={16} aria-hidden="true" />
                     {ko ? "예약 주문 검수" : "Review orders"}
                 </a>
             </header>
@@ -71,6 +71,7 @@ export function TasksPage({draft, remember}: {draft?: Draft; remember: (draft?: 
                         </p>
                     )}
                     <Account
+                        illustration="timeWindow"
                         guestIntro={
                             <div>
                                 <h2 className="mkt-panel-title">{ko ? "내 작업과 결제 내역" : "Your tasks and payments"}</h2>

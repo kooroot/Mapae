@@ -1,4 +1,5 @@
-import {Fingerprint, KeyRound, LoaderCircle, LogOut, Wallet} from "lucide-react";
+import {SCENES} from "../brand/scenes";
+import {FingerprintIcon, KeyIcon, LogOutIcon, SpinnerIcon, WalletIcon} from "../brand/icons";
 import {createContext, useCallback, useContext, useEffect, useState, type ReactNode} from "react";
 import {useAccount, useSignMessage} from "wagmi";
 import {getAddress, type Address} from "viem";
@@ -26,7 +27,7 @@ export const OnMarketLogout = createContext<(() => void) | null>(null);
 type Children = (account: AccountInfo, refresh: () => void) => ReactNode;
 
 type AccountProps = {children: Children} & (
-    {guestIntro: ReactNode; guest?: ReactNode; prompt?: never} | {prompt: string; guestIntro?: never; guest?: never}
+    {guestIntro: ReactNode; guest?: ReactNode; illustration?: keyof typeof SCENES; prompt?: never} | {prompt: string; guestIntro?: never; guest?: never; illustration?: never}
 );
 
 export function Account({children, ...props}: AccountProps) {
@@ -50,6 +51,7 @@ function Session({
     children,
     guest,
     guestIntro,
+    illustration,
     prompt,
 }: AccountProps & {address?: Address; connecting: boolean}) {
     const ko = useLocale().locale === "ko";
@@ -95,13 +97,15 @@ function Session({
             </p>
         );
     if (prompt && active) return children(active, refresh);
+    const image = !active && illustration && SCENES[illustration];
     return (
         <>
-            <section className="mk-account" data-guest={!active || undefined}>
+            <section className="mk-account" data-guest={!active || undefined} data-welcome={!!image || undefined}>
+                {image && <img {...image} alt="" />}
                 {active ? (
                     <div>
                         <h2 className="mkt-panel-title">
-                            <KeyRound size={17} aria-hidden="true" /> <code>{shortAddress(active.owner)}</code>
+                            <KeyIcon size={17} aria-hidden="true" /> <code>{shortAddress(active.owner)}</code>
                         </h2>
                         <p className="mkt-quiet">
                             {active.wallet
@@ -132,14 +136,14 @@ function Session({
                             <button
                                 type="button"
                                 disabled={busy}
-                                className="mkt-action mkt-action-primary"
+                                className="mapae-action mapae-action-primary"
                                 onClick={() =>
                                     void run(() =>
                                         loginMarket(address, (message) => signMessageAsync({account: address, message})),
                                     )
                                 }
                             >
-                                <Wallet size={16} />
+                                <WalletIcon size={16} />
                                 {ko ? "지갑으로 로그인" : "Sign in with wallet"}
                             </button>
                         )
@@ -147,11 +151,11 @@ function Session({
                     {supported && !active && (
                         <button
                             type="button"
-                            className="mkt-action mkt-action-secondary"
+                            className="mapae-action mapae-action-secondary"
                             disabled={busy}
                             onClick={() => void run(() => confirmCredential())}
                         >
-                            <Fingerprint size={17} />
+                            <FingerprintIcon size={17} />
                             {ko ? "패스키로 로그인" : "Use a passkey"}
                         </button>
                     )}
@@ -159,10 +163,10 @@ function Session({
                         <button
                             type="button"
                             disabled={busy}
-                            className="mkt-action mkt-action-secondary"
+                            className="mapae-action mapae-action-secondary"
                             onClick={() => void run(() => confirmCredential(active.owner))}
                         >
-                            <Fingerprint size={17} />
+                            <FingerprintIcon size={17} />
                             {ko ? "패스키 추가" : "Add passkey"}
                         </button>
                     )}
@@ -181,10 +185,10 @@ function Session({
                                 onLogout?.();
                             })}
                         >
-                            <LogOut size={15} /> {ko ? "로그아웃" : "Sign out"}
+                            <LogOutIcon size={15} /> {ko ? "로그아웃" : "Sign out"}
                         </button>
                     )}
-                    {busy && <LoaderCircle className="mapae-spinner" size={17} aria-label={ko ? "확인 중" : "Checking"} />}
+                    {busy && <SpinnerIcon className="mapae-spinner" size={17} aria-label={ko ? "확인 중" : "Checking"} />}
                 </div>
                 {remove && active?.wallet && (
                     <div className="mk-buttons">
@@ -195,7 +199,7 @@ function Session({
                         </p>
                         <button
                             type="button"
-                            className="mkt-action mkt-action-primary"
+                            className="mapae-action mapae-action-primary"
                             onClick={() =>
                                 void run(async () => {
                                     await marketRequest("/passkey", {

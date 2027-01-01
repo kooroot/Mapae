@@ -1,4 +1,4 @@
-import {Check, LoaderCircle} from "lucide-react";
+import {CheckIcon, SpinnerIcon} from "../brand/icons";
 import {useEffect, useState} from "react";
 import "./brand-controls.css";
 
@@ -13,9 +13,9 @@ export function ActionProgress({steps, current, title, hint, ko}: {
         return () => clearInterval(timer);
     }, []);
     return <section className="mapae-progress" aria-label={title}>
-        <div role="status"><LoaderCircle className="mapae-spinner" size={21} /><strong>{title}</strong></div>
+        <div role="status"><SpinnerIcon className="mapae-spinner" size={21} /><strong>{title}</strong></div>
         <ol>{steps.map((step, index) => <li key={step} aria-current={index === current ? "step" : undefined} data-done={index < current}>
-            <span>{index < current ? <Check size={15} /> : index + 1}</span>{step}
+            <span>{index < current ? <CheckIcon size={15} /> : index + 1}</span>{step}
         </li>)}</ol>
         {hint && <p>{hint}</p>}
         <small>{ko ? `${elapsed}초 경과` : `${elapsed}s elapsed`}{elapsed >= 30 && (ko ? " · 지갑과 네트워크 응답을 기다리고 있어요. 요청을 다시 보내지 마세요." : " · Waiting for your wallet or network. Do not submit again.")}</small>

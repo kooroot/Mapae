@@ -1,4 +1,5 @@
-import {ArrowRight, ChartNoAxesCombined} from "lucide-react";
+import {ArrowRightIcon, MarketChartIcon} from "../../brand/icons";
+import {DetailsSummary} from "../../components/DetailsSummary";
 import {assetNames, mixed} from "./radar";
 import {useLocale} from "../../lib/locale";
 import type {MapaeIndex} from "./mapae-index";
@@ -53,7 +54,7 @@ export function IndexMethod({index}: {index: MapaeIndex}) {
                 </span>
             </div>
             <details>
-                <summary>{ko ? "마패 산출 기준" : "How MAPAE calculates this"}</summary>
+                <DetailsSummary>{ko ? "마패 산출 기준" : "How MAPAE calculates this"}</DetailsSummary>
                 <p>
                     {ko
                         ? "상승지수 = (상승 종목 수 + 보합 종목 수 × 0.5) ÷ 집계 종목 수 × 100"
@@ -136,7 +137,7 @@ function MarketTrends({index, comparison}: TrendsProps) {
                                 : `${opposite.length} with opposite 1h and 24h moves`}
                         </small>
                     )}
-                    <ArrowRight size={16} aria-hidden="true" />
+                    <ArrowRightIcon size={16} aria-hidden="true" />
                 </a>
             )}
             {hasPeriods && <Periods periods={periods} />}
@@ -222,7 +223,7 @@ export function MapaePrices({index, krw, onChange, comparison}: TrendsProps & {k
             </div>
             <div className="brief-mood brief-index">
                 <div className="brief-label">
-                    <ChartNoAxesCombined size={21} strokeWidth={1.75} aria-hidden="true" />
+                    <MarketChartIcon size={21} aria-hidden="true" />
                     <strong>{ko ? "MAPAE 상승지수" : "MAPAE Breadth"}</strong>
                 </div>
                 {breadth ? (

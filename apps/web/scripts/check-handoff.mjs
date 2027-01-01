@@ -94,7 +94,7 @@ export async function checkHandoff(landing, faucet) {
                 await page.getByRole("tab", {name: tab === "eth" ? /^ETH/ : /^mUSDC/}).click();
                 await page.getByRole("tab", {name: tab === "eth" ? /^ETH/ : /^mUSDC/, selected: true}).waitFor();
                 await page.getByRole("button", {name: ko ? "지갑 연결" : "Connect wallet", exact: true}).click();
-                await page.getByRole("button", {name: ko ? /설치 없이 바로 놀기/ : /Play without installing/}).click();
+                await page.getByRole("button", {name: ko ? /^아케이드 브라우저 키로 받기/ : /^Use my Arcade browser key/}).click();
                 await verifyArrival(tab);
                 const owner = await page.evaluate(() => window.arrivingOwner);
                 assert.match(owner, /^0x[a-fA-F0-9]{40}$/);
@@ -122,12 +122,17 @@ export async function checkHandoff(landing, faucet) {
                     assert.equal(loginAttempts, 0);
                 }
                 console.log("FAUCET_REJECTION_OK", ko ? "ko" : "en", tab);
-                // A direct arrival from the separate app origin must work too.
+                console.log("FAUCET_HANDOFF_OK", ko ? "ko" : "en", tab);
+            }
+            // The faucet remembers the most recent key origin. Exercise direct Studio
+            // arrivals separately so both Arcade reconnects use the original key.
+            for (const tab of ["eth", "musdc"]) {
                 await page.goto("about:blank");
-                const hash = new URLSearchParams({owner, arcade: "https://app.mapae.io", tab});
+                const hash = new URLSearchParams({owner: first, arcade: "https://app.mapae.io", tab});
                 await page.goto(base + "#" + hash);
                 await verifyArrival(tab);
-                console.log("FAUCET_HANDOFF_OK", ko ? "ko" : "en", tab);
+                assert.equal(await page.evaluate(() => window.arrivingOwner), first);
+                console.log("FAUCET_STUDIO_ARRIVAL_OK", ko ? "ko" : "en", tab);
             }
             // The browser key connected on the round trip. Reopening the wallet
             // must show the existing permission even if balance reads fail.

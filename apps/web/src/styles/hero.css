@@ -1,711 +1,294 @@
 /*
- * The hero is one object with three semantic states, not a sequence of cards.
- * Copy, proof and boundaries stay in the DOM; WebGL only supplies the energy
- * field around the pass. This keeps the product legible when the canvas is
- * unavailable and makes the scroll transition mean something.
+ * The hero is one courier holding up its pass, with three boundaries struck around it.
+ *
+ * The ground is the faucet's emblem scene on black: dots, hairline rings and one red point. Nothing here loops; a ring turns once, when its boundary is chosen. On a wide screen
+ * the stage is pinned and the scroll moves it from the promise to the boundaries. On a phone
+ * everything is in normal flow, so no screen height can make two layers collide.
  */
 
-@keyframes ritual-canvas-in {
-    to {
-        opacity: 1;
-    }
-}
+.hero-action {color: var(--on-obsidian)}
 
-@keyframes ritual-field-turn {
-    to {
-        rotate: 360deg;
-    }
-}
-
-@keyframes ritual-pull {
-    0% {
-        transform: translateX(-100%);
-    }
-    55%,
-    100% {
-        transform: translateX(100%);
-    }
-}
-
-.hero-action {
-    position: relative;
-    height: 240svh;
-    min-height: 1640px;
-    overflow: clip;
-    background: #050505;
-}
-
-.hero-action-sticky {
-    position: sticky;
-    top: 68px;
-    height: calc(100svh - 68px);
-    min-height: 620px;
-    overflow: hidden;
-    isolation: isolate;
-    background:
-        radial-gradient(circle at 74% 47%, rgba(222, 77, 49, 0.14), transparent 22%),
-        radial-gradient(circle at 72% 51%, rgba(192, 133, 72, 0.1), transparent 36%),
-        linear-gradient(135deg, #070706 0%, #030303 58%, #080604 100%);
-}
-
-.hero-action-sticky::before {
-    content: "";
-    position: absolute;
-    z-index: 0;
-    inset: 0;
-    opacity: 0.26;
-    background-image:
-        linear-gradient(rgba(240, 216, 184, 0.045) 1px, transparent 1px),
-        linear-gradient(90deg, rgba(240, 216, 184, 0.045) 1px, transparent 1px);
-    background-size: 88px 88px;
-    mask-image: radial-gradient(circle at 72% 48%, #000, transparent 69%);
-    pointer-events: none;
-}
-
-.hero-action-sticky::after {
-    content: "";
-    position: absolute;
-    z-index: 1;
-    inset: 0;
-    background:
-        radial-gradient(circle at 86% 24%, rgba(239, 84, 68, 0.58) 0 1px, transparent 1.8px),
-        radial-gradient(circle at 79% 75%, rgba(224, 177, 113, 0.38) 0 1px, transparent 1.7px),
-        radial-gradient(circle at 55% 20%, rgba(239, 84, 68, 0.32) 0 0.8px, transparent 1.5px),
-        radial-gradient(circle at 95% 56%, rgba(237, 231, 218, 0.24) 0 0.8px, transparent 1.5px);
-    pointer-events: none;
-}
-
-.ritual {
-    position: absolute;
-    z-index: 3;
-    inset: 0;
-}
-
-.ritual::before,
-.ritual::after,
-.ritual-object::after {
-    display: none;
-    content: none;
-}
+/* ── The pass ─────────────────────────────────────────────────────────── */
 
 .ritual-object {
-    position: absolute;
-    z-index: 4;
-    top: 52%;
-    left: 73%;
-    width: min(46vw, 650px);
+    position: relative;
+    display: block;
     aspect-ratio: 1;
-    padding: 0;
-    border: 0;
     border-radius: 50%;
-    color: inherit;
-    background: transparent;
-    transform: translate(-50%, -50%);
     touch-action: manipulation;
-    cursor: pointer;
     user-select: none;
     -webkit-user-select: none;
-    transition:
-        top 980ms var(--ease),
-        left 980ms var(--ease),
-        width 1080ms var(--ease),
-        filter 520ms var(--ease);
-}
-
-.ritual[data-phase="1"] .ritual-object {
-    top: 51%;
-    left: 62%;
-    width: min(54vw, 720px);
-}
-
-.ritual[data-phase="2"] .ritual-object {
-    top: 52%;
-    left: 50%;
-    width: min(61vw, 820px);
 }
 
 .ritual-object:focus-visible {
-    outline: 0;
+    outline: 2px solid var(--ui-focus);
+    outline-offset: 4px;
 }
 
-.ritual-object::before {
+.ritual-rings,
+.ritual-rings i {
+    position: absolute;
+    border-radius: 50%;
+}
+
+.ritual-rings {
+    inset: 0;
+    background: radial-gradient(circle, #ede7da2e 0.65px, transparent 0.85px) 0 0 / 8px 8px;
+}
+
+/* A ring is a boundary. Its point rests at its own angle and travels a short arc when chosen. */
+.ritual-rings i {
+    border: 1px solid var(--home-hair);
+    transition: border-color 300ms var(--ease), rotate 700ms var(--ease);
+}
+
+.ritual-rings i::after {
     content: "";
     position: absolute;
-    z-index: 0;
-    inset: 5%;
-    border-radius: 50%;
-    background-image:
-        radial-gradient(circle, rgba(240, 216, 184, 0.88) 0 0.8px, transparent 1.35px),
-        radial-gradient(circle, rgba(197, 138, 82, 0.68) 0 0.75px, transparent 1.3px),
-        radial-gradient(circle, rgba(239, 84, 68, 0.58) 0 0.7px, transparent 1.2px);
-    background-position:
-        0 0,
-        8px 6px,
-        3px 11px;
-    background-size:
-        13px 15px,
-        19px 17px,
-        23px 21px;
-    box-shadow:
-        inset 0 0 52px rgba(5, 5, 5, 0.72),
-        0 0 72px rgba(197, 85, 48, 0.12);
-    opacity: 0.12;
-    mask-image: radial-gradient(
-        circle,
-        transparent 0 27%,
-        rgba(0, 0, 0, 0.72) 31%,
-        #000 53%,
-        rgba(0, 0, 0, 0.42) 69%,
-        transparent 73%
-    );
-    animation: ritual-field-turn 42s linear infinite;
-    transition:
-        opacity 500ms var(--ease),
-        transform 900ms var(--ease);
-    pointer-events: none;
-}
-
-.ritual[data-render="fallback"] .ritual-object::before,
-.ritual[data-render="loading"] .ritual-object::before {
-    opacity: 0.84;
-}
-
-.ritual[data-phase="1"] .ritual-object::before,
-.ritual[data-phase="2"] .ritual-object::before {
-    transform: scale(1.08);
-}
-
-.ritual-canvas-host {
-    position: absolute;
-    z-index: 1;
-    inset: -7%;
-    display: block;
-    pointer-events: none;
-}
-
-.ritual-canvas {
-    display: block;
-    width: 100%;
-    height: 100%;
-    opacity: 0;
-    filter:
-        drop-shadow(0 0 20px rgba(217, 117, 70, 0.2))
-        drop-shadow(0 0 58px rgba(148, 54, 36, 0.12));
-    animation: ritual-canvas-in 900ms 120ms var(--ease) forwards;
-}
-
-.ritual-medallion {
-    position: absolute;
-    z-index: 3;
     top: 50%;
-    left: 50%;
-    display: grid;
-    width: 31%;
-    aspect-ratio: 1;
-    place-items: center;
-    border: 1px solid rgba(240, 216, 184, 0.46);
+    right: -5px;
+    width: 9px;
+    height: 9px;
+    border: 1px solid var(--home-hair-strong);
     border-radius: 50%;
-    background:
-        radial-gradient(circle at 42% 34%, #fffaf0 0%, #e7d8bf 56%, #aa8052 100%);
-    box-shadow:
-        inset 0 0 0 5px rgba(30, 21, 13, 0.94),
-        inset 0 0 0 7px rgba(224, 172, 105, 0.74),
-        inset 0 0 30px rgba(82, 48, 24, 0.34),
-        0 0 0 1px rgba(213, 154, 93, 0.48),
-        0 18px 68px rgba(0, 0, 0, 0.58),
-        0 0 80px rgba(211, 85, 54, 0.2);
-    transform: translate(-50%, -50%);
-    transition:
-        width 980ms var(--ease),
-        box-shadow 520ms var(--ease);
+    background: #050505;
+    translate: 0 -50%;
+    transition: background 300ms var(--ease), border-color 300ms var(--ease);
 }
 
-.ritual-medallion::before,
-.ritual-medallion::after {
-    content: "";
+.ritual-rings i:nth-child(1) {inset: 15%; rotate: 100deg}
+.ritual-rings i:nth-child(2) {inset: 7.5%; rotate: 148deg}
+.ritual-rings i:nth-child(3) {inset: 0; rotate: -72deg}
+.ritual-rings i[data-active="true"] {border-color: var(--home-gold)}
+.ritual-rings i[data-active="true"]:nth-child(1) {rotate: 68deg}
+.ritual-rings i[data-active="true"]:nth-child(2) {rotate: 196deg}
+.ritual-rings i[data-active="true"]:nth-child(3) {rotate: -32deg}
+.ritual-rings i[data-active="true"]::after {border-color: var(--red); background: var(--red)}
+
+/* The courier breaks the rings with hat and pass, so it stands in front of its boundaries. */
+.ritual-pass {
     position: absolute;
-    border-radius: 50%;
-    pointer-events: none;
+    top: 48%;
+    left: 50%;
+    width: 82%;
+    height: auto;
+    translate: -50% -50%;
 }
 
-.ritual-medallion::before {
-    inset: 8%;
-    border: 1px solid rgba(48, 31, 18, 0.48);
-}
-
-.ritual-medallion::after {
-    inset: -9%;
-    border: 1px solid rgba(239, 84, 68, 0.16);
-    box-shadow: 0 0 32px rgba(239, 84, 68, 0.12);
-}
-
-.ritual-medallion > span {
-    display: grid;
-    width: 66%;
-    height: 74%;
-    place-items: center;
-    overflow: visible;
-}
-
-.ritual-medallion img {
-    width: auto;
-    height: 100%;
-    object-fit: contain;
-    /* Cancel the artwork's low-riding disc — see --emblem-disc-offset. */
-    transform: translateY(calc(-1 * var(--emblem-disc-offset)));
-    filter: contrast(1.05) saturate(0.9);
-}
-
-.ritual[data-phase="1"] .ritual-medallion {
-    width: 25%;
-}
-
-.ritual[data-phase="2"] .ritual-medallion {
-    width: 20%;
-}
-
-.ritual-object:focus-visible .ritual-medallion {
-    box-shadow:
-        inset 0 0 0 5px rgba(30, 21, 13, 0.94),
-        inset 0 0 0 7px rgba(224, 172, 105, 0.74),
-        0 0 0 3px #050505,
-        0 0 0 5px var(--red-on-dark),
-        0 0 80px rgba(211, 85, 54, 0.26);
-}
-
+/* The label sits in a break of the second ring, clear of the courier's feet. */
 .ritual-tap {
     position: absolute;
-    z-index: 5;
-    top: calc(50% + 19%);
+    top: 92.5%;
     left: 50%;
-    color: rgba(237, 231, 218, 0.62);
-    font-family: var(--mono);
-    font-size: 10px;
-    letter-spacing: 0.15em;
-    transform: translateX(-50%);
-    transition: opacity 360ms var(--ease);
+    padding: 2px 10px;
+    border-radius: 6px;
+    background: #050505;
+    color: var(--on-obsidian-dim);
+    font: 500 13px/1.5 var(--sans);
     white-space: nowrap;
+    translate: -50% -50%;
+    transition: opacity 300ms var(--ease), color 150ms var(--ease);
 }
 
-.ritual[data-phase="2"] .ritual-tap {
-    opacity: 0;
-}
+.ritual-object:hover .ritual-tap {color: var(--on-obsidian)}
+
+/* ── Who does what ────────────────────────────────────────────────────── */
 
 .ritual-proof {
-    position: absolute;
-    z-index: 7;
-    right: calc(var(--home-edge) + 314px);
-    bottom: 34px;
     display: grid;
-    width: min(40vw, 560px);
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    color: var(--on-obsidian);
-    opacity: 1;
-    transition:
-        opacity 520ms var(--ease),
-        transform 620ms var(--ease);
 }
 
 .ritual-proof > div {
     min-width: 0;
-    padding: 0 18px;
-    border-left: 1px solid rgba(237, 231, 218, 0.13);
-}
-
-.ritual-proof > div:first-child {
-    border-left: 0;
+    padding: 2px 12px 2px 16px;
+    border-left: 1px solid var(--home-hair-strong);
 }
 
 .ritual-proof dt {
-    color: rgba(240, 216, 184, 0.66);
-    font-family: var(--mono);
-    font-size: 11px;
-    letter-spacing: 0.14em;
-}
-
-.ritual-proof dd {
-    margin-top: 7px;
-    color: rgba(237, 231, 218, 0.8);
-    font-family: var(--sans);
-    font-size: clamp(12px, 1.1vw, 15px);
-    font-weight: 540;
-    letter-spacing: -0.01em;
-    white-space: nowrap;
-}
-
-.ritual[data-phase="1"] .ritual-proof,
-.ritual[data-phase="2"] .ritual-proof {
-    opacity: 0;
-    transform: translateY(18px);
-    pointer-events: none;
-}
-
-.ritual-boundaries {
-    position: absolute;
-    z-index: 8;
-    inset: 0;
-    pointer-events: none;
-}
-
-.ritual-boundaries li {
-    position: absolute;
-    opacity: 0;
-    transform: translateY(16px);
-    transition:
-        opacity 480ms var(--ease),
-        transform 620ms var(--ease);
-    list-style: none;
-    pointer-events: auto;
-}
-
-.ritual[data-phase="2"] .ritual-boundaries li {
-    opacity: 1;
-    transform: none;
-}
-
-.ritual-boundaries li:nth-child(1) {
-    top: 27%;
-    left: var(--home-edge);
-    transition-delay: 40ms;
-}
-
-.ritual-boundaries li:nth-child(2) {
-    top: 48%;
-    right: var(--home-edge);
-    transition-delay: 100ms;
-}
-
-.ritual-boundaries li:nth-child(3) {
-    bottom: 13%;
-    left: max(56px, calc((100vw - 1120px) / 2));
-    transition-delay: 160ms;
-}
-
-.ritual-boundaries button {
-    display: grid;
-    min-width: 196px;
-    grid-template-columns: 12px 1fr;
-    gap: 3px 10px;
-    padding: 13px 15px;
-    border: 1px solid rgba(237, 231, 218, 0.13);
-    border-radius: 2px;
-    color: rgba(237, 231, 218, 0.54);
-    text-align: left;
-    background: rgba(8, 7, 6, 0.68);
-    backdrop-filter: blur(14px);
-    transition:
-        border-color 220ms var(--ease),
-        color 220ms var(--ease),
-        background 220ms var(--ease),
-        transform 220ms var(--ease);
-}
-
-.ritual-boundaries button:focus-visible {
-    outline: 2px solid #edc98e;
-    outline-offset: 3px;
-}
-
-.ritual-boundaries button:hover,
-.ritual-boundaries button:focus-visible,
-.ritual-boundaries li[data-active="true"] button {
-    border-color: rgba(239, 84, 68, 0.46);
-    color: var(--on-obsidian);
-    background: rgba(20, 13, 10, 0.84);
-    transform: translateY(-2px);
-}
-
-.ritual-boundaries i {
-    width: 7px;
-    height: 7px;
-    margin-top: 2px;
-    border: 1px solid currentColor;
-    border-radius: 50%;
-    grid-row: 1 / span 2;
-    transition:
-        background 220ms var(--ease),
-        box-shadow 220ms var(--ease);
-}
-
-.ritual-boundaries li[data-active="true"] i {
-    border-color: var(--red-on-dark);
-    background: var(--red-on-dark);
-    box-shadow: 0 0 15px rgba(239, 84, 68, 0.72);
-}
-
-.ritual-boundaries span {
-    font-family: var(--mono);
-    font-size: 10px;
-    letter-spacing: 0.14em;
-}
-
-.ritual-boundaries strong {
-    color: inherit;
-    font-size: 14px;
-    font-weight: 560;
-    line-height: 1.2;
-}
-
-.ritual-readout {
-    position: absolute;
-    z-index: 7;
-    top: 12%;
-    right: auto;
-    bottom: auto;
-    left: 50%;
-    display: grid;
-    width: min(460px, 54vw);
-    height: auto;
-    min-height: 0;
-    gap: 7px;
-    padding-top: 0;
-    border-top: 0;
-    opacity: 0;
-    text-align: center;
-    transform: translate(-50%, -12px);
-    transition:
-        opacity 520ms var(--ease),
-        transform 620ms var(--ease);
-    pointer-events: none;
-}
-
-.ritual[data-phase="2"] .ritual-readout {
-    opacity: 1;
-    transform: translateX(-50%);
-}
-
-.ritual-readout span {
-    color: rgba(240, 216, 184, 0.66);
-    font-family: var(--mono);
-    font-size: 10px;
-    letter-spacing: 0.18em;
-}
-
-.ritual-readout strong {
-    display: block;
-    margin: 0;
-    color: var(--on-obsidian);
-    font-family: var(--sans);
-    font-size: clamp(18px, 1.65vw, 24px);
-    font-weight: 560;
-    letter-spacing: -0.012em;
-    line-height: 1.1;
-}
-
-.ritual-readout small {
     color: var(--on-obsidian-dim);
-    font-size: 11px;
+    font-size: 13px;
     line-height: 1.5;
 }
 
-.ritual-scroll-cue {
-    position: absolute;
-    z-index: 7;
-    bottom: 36px;
-    left: var(--home-edge);
-    display: flex;
+.ritual-proof dd {
+    margin-top: 3px;
+    font-size: 15px;
+    font-weight: 560;
+    line-height: 1.5;
+}
+
+/* ── The boundaries ───────────────────────────────────────────────────── */
+
+.ritual-boundaries {list-style: none}
+
+.ritual-boundaries button {
+    display: grid;
+    width: 100%;
+    grid-template-columns: 64px 1fr;
     align-items: center;
-    gap: 12px;
-    color: rgba(237, 231, 218, 0.6);
-    font-family: var(--mono);
-    font-size: 11px;
-    letter-spacing: 0.15em;
-    transition: opacity 420ms var(--ease);
-    pointer-events: none;
+    column-gap: 16px;
+    padding: 14px 16px;
+    border: 1px solid var(--home-hair-strong);
+    border-radius: var(--ui-radius);
+    text-align: left;
+    background: var(--obsidian);
+    transition: border-color 150ms var(--ease), background 150ms var(--ease);
 }
 
-.ritual-scroll-cue i {
-    position: relative;
-    width: 48px;
-    height: 1px;
-    overflow: hidden;
-    background: rgba(237, 231, 218, 0.13);
+.ritual-boundaries button:hover {background: var(--obsidian-1)}
+.ritual-boundaries li[data-active="true"] button {border-color: var(--home-gold)}
+
+.ritual-boundaries button:focus-visible {
+    outline: 2px solid var(--ui-focus);
+    outline-offset: 3px;
 }
 
-.ritual-scroll-cue i::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    background: linear-gradient(90deg, transparent, var(--red-on-dark), transparent);
-    animation: ritual-pull 1.8s ease-in-out infinite;
-}
+.ritual-boundaries img {grid-row: 1 / span 2; width: 64px; height: 64px; object-fit: contain}
+.ritual-boundaries span {align-self: end; color: var(--on-obsidian-dim); font-size: 13px; line-height: 1.5}
+.ritual-boundaries strong {align-self: start; font-size: 15px; font-weight: 600; line-height: 1.45}
 
-.ritual[data-phase="1"] .ritual-scroll-cue,
-.ritual[data-phase="2"] .ritual-scroll-cue {
-    opacity: 0;
-}
+.ritual-readout {display: grid; gap: 2px; text-align: center; word-break: keep-all}
+.ritual-readout span {color: var(--home-gold); font-size: 14px; font-weight: 500; line-height: 1.5}
+.ritual-readout strong {font-size: 24px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.35}
+.ritual-readout small {color: var(--on-obsidian-dim); font-size: 14px; line-height: 1.6}
 
-@media (max-width: 1080px) {
-    .ritual-object {
-        left: 70%;
-        width: min(49vw, 580px);
-    }
+/* ── Pinned stage ─────────────────────────────────────────────────────── */
 
-    .ritual-proof {
-        right: calc(var(--home-edge) + 64px);
-        width: min(46vw, 560px);
-    }
-
-    .ritual-boundaries button {
-        min-width: 172px;
-    }
-}
-
-@media (max-width: 767px) {
+@media (min-width: 768px) {
     .hero-action {
-        height: 190svh;
-        min-height: 1220px;
+        height: 165svh;
+        min-height: 1100px;
+        overflow: clip;
     }
 
     .hero-action-sticky {
-        top: 60px;
-        height: calc(100svh - 60px);
-        min-height: 590px;
-        background:
-            radial-gradient(circle at 50% 61%, rgba(202, 77, 48, 0.14), transparent 28%),
-            radial-gradient(circle at 50% 58%, rgba(192, 133, 72, 0.08), transparent 48%),
-            #050505;
+        position: sticky;
+        top: 68px;
+        height: calc(100svh - 68px);
+        min-height: 620px;
+        overflow: hidden;
     }
 
-    .hero-action-sticky::before {
-        background-size: 62px 62px;
-        mask-image: radial-gradient(circle at 50% 58%, #000, transparent 72%);
-    }
+    .ritual {position: absolute; inset: 0}
 
     .ritual-object {
-        top: 63%;
-        left: 50%;
-        width: min(76vw, 390px);
+        position: absolute;
+        top: 47%;
+        left: 74%;
+        width: min(42vw, 540px, 68svh);
+        translate: -50% -50%;
+        transition: top 700ms var(--ease), left 700ms var(--ease);
     }
 
-    .ritual[data-phase="1"] .ritual-object {
-        top: 51%;
-        left: 50%;
-        width: min(84vw, 440px);
-    }
+    .ritual[data-open="true"] .ritual-object {top: 57%; left: 50%}
+    .ritual[data-open="true"] :is(.ritual-tap, .ritual-proof, .ritual-scroll-cue) {opacity: 0; pointer-events: none}
 
-    .ritual[data-phase="2"] .ritual-object {
-        top: 51%;
-        left: 50%;
-        width: min(94vw, 500px);
-    }
-
-    .ritual-canvas-host {
-        inset: -5%;
-    }
-
-    .ritual-medallion {
-        width: 33%;
-        box-shadow:
-            inset 0 0 0 4px rgba(30, 21, 13, 0.94),
-            inset 0 0 0 6px rgba(224, 172, 105, 0.74),
-            inset 0 0 22px rgba(82, 48, 24, 0.34),
-            0 0 0 1px rgba(213, 154, 93, 0.48),
-            0 12px 50px rgba(0, 0, 0, 0.58),
-            0 0 60px rgba(211, 85, 54, 0.2);
-    }
-
-    .ritual[data-phase="1"] .ritual-medallion {
-        width: 27%;
-    }
-
-    .ritual[data-phase="2"] .ritual-medallion {
-        width: 25%;
-    }
-
-    .ritual-tap {
-        top: calc(50% + 22%);
-    }
-
-    /* Raised above the docked arcade tab in the bottom-right corner. */
     .ritual-proof {
-        right: 14px;
-        bottom: 96px;
-        width: calc(100vw - 28px);
+        position: absolute;
+        right: calc(var(--home-edge) + 314px);
+        bottom: 34px;
+        width: min(42vw, 580px);
+        transition: opacity 400ms var(--ease);
     }
 
-    .ritual-proof > div {
-        padding: 0 8px;
-        text-align: center;
-    }
-
-    .ritual-proof dt {
-        font-size: 10px;
-    }
-
-    .ritual-proof dd {
-        margin-top: 5px;
-        font-size: 12px;
-    }
+    .ritual-proof dd {white-space: nowrap}
 
     .ritual-scroll-cue {
-        display: none;
+        position: absolute;
+        bottom: 44px;
+        left: var(--home-edge);
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        color: var(--on-obsidian-dim);
+        font-size: 13px;
+        transition: opacity 300ms var(--ease);
+        pointer-events: none;
     }
 
     .ritual-readout {
-        top: 7.5%;
-        width: min(86vw, 380px);
+        position: absolute;
+        top: 36px;
+        left: 50%;
+        width: min(520px, 54vw);
+        opacity: 0;
+        translate: -50%;
+        transition: opacity 400ms var(--ease);
+        pointer-events: none;
     }
 
-    .ritual-readout strong {
-        font-size: 18px;
+    .ritual[data-open="true"] .ritual-readout {opacity: 1}
+
+    /* Out of sight until the stage opens, but still in the tab order: focusing one opens it. */
+    .ritual-boundaries li {
+        position: absolute;
+        width: 260px;
+        opacity: 0;
+        pointer-events: none;
+        transform: translateY(12px);
+        transition: opacity 400ms var(--ease), transform 500ms var(--ease);
     }
 
-    .ritual-readout small {
-        padding-inline: 24px;
-        font-size: 11px;
-    }
-
-    .ritual-boundaries li:nth-child(1) {
-        top: 27%;
-        left: 12px;
-    }
-
-    .ritual-boundaries li:nth-child(2) {
-        top: 49%;
-        right: 12px;
-    }
-
-    .ritual-boundaries li:nth-child(3) {
-        bottom: 10%;
-        left: 12px;
-    }
-
-    .ritual-boundaries button {
-        min-width: 148px;
-        padding: 10px 11px;
-    }
-
-    .ritual-boundaries span {
-        font-size: 10px;
-    }
-
-    .ritual-boundaries strong {
-        font-size: 12px;
-    }
-}
-
-@media (max-width: 390px) {
-    .ritual-object {
-        width: 78vw;
-    }
-
-    .ritual-proof dd {
-        font-size: 11px;
-    }
-
-    .ritual-boundaries button {
-        min-width: 138px;
-    }
-}
-
-@media (prefers-reduced-motion: reduce) {
-    .ritual-scroll-cue i::after,
-    .ritual-object::before {
-        animation: none;
-    }
-
-    .ritual-canvas {
+    .ritual[data-open="true"] .ritual-boundaries li {
         opacity: 1;
-        animation: none;
+        pointer-events: auto;
+        transform: none;
     }
+
+    .ritual-boundaries li:nth-child(1) {top: 30%; left: var(--home-edge)}
+    .ritual-boundaries li:nth-child(2) {top: 48%; right: var(--home-edge)}
+    .ritual-boundaries li:nth-child(3) {top: 68%; left: var(--home-edge)}
+}
+
+@media (min-width: 768px) and (max-width: 1080px) {
+    .ritual-object {left: 76%; width: min(38vw, 68svh)}
+    .ritual-proof {right: calc(var(--home-edge) + 64px); width: 58vw}
+    .ritual-boundaries li {width: 198px}
+    .ritual-boundaries button {grid-template-columns: 48px 1fr; column-gap: 10px; padding-inline: 12px}
+    .ritual-boundaries img {width: 48px}
+}
+
+/* ── Phone: the promise, the pass, its boundaries, one after another ──── */
+
+@media (max-width: 767px) {
+    .hero-action {padding: 26px 20px 44px}
+
+    .ritual {
+        display: grid;
+        justify-items: center;
+        margin-top: 32px;
+    }
+
+    .ritual-object {width: min(78vw, 300px)}
+    .ritual-rings {background-size: 7px 7px}
+    .ritual-scroll-cue {display: none}
+
+    .ritual-readout {order: 1; min-height: 98px; margin-top: 22px}
+    .ritual-readout strong {font-size: 21px}
+
+    .ritual-boundaries {
+        order: 2;
+        display: grid;
+        width: 100%;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 8px;
+        margin-top: 14px;
+    }
+
+    .ritual-boundaries button {
+        height: 100%;
+        grid-template: 60px auto 1fr / 1fr;
+        justify-items: center;
+        padding: 14px 4px;
+        text-align: center;
+    }
+
+    .ritual-boundaries img {grid-row: auto; width: 60px; height: 60px}
+    .ritual-boundaries span {margin-top: 8px}
+    .ritual-boundaries strong {font-size: 14px; letter-spacing: -0.02em}
+
+    .ritual-proof {order: 3; width: 100%; grid-template-columns: repeat(3, auto); margin-top: 32px}
+    .ritual-proof > div {padding: 0 6px 0 10px}
+    .ritual-proof dd {font-size: 14px; letter-spacing: -0.02em}
 }

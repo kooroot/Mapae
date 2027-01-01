@@ -1,3 +1,4 @@
+import {DetailsSummary} from "../components/DetailsSummary";
 import {useState} from "react";
 import {parseOutputPaths, outputTerms, type OutputTerms} from "@mapae/shared/delivery";
 import {useLocale} from "../lib/locale";
@@ -70,7 +71,7 @@ export function FieldEditor({
     const [state, status] = useState<"editing" | "saving" | "saved" | "error">("editing");
     return (
         <details className="mk-input-editor">
-            <summary>{ko ? "입력값과 결과 검수" : "Inputs and result checks"}</summary>
+            <DetailsSummary>{ko ? "입력값과 결과 검수" : "Inputs and result checks"}</DetailsSummary>
             <p className="mkt-quiet">
                 {ko
                     ? "고정 GET 경로에 붙일 필수 쿼리를 4개까지 선택하세요. 서버에서 결제 전에 값을 검사하세요."
@@ -148,7 +149,7 @@ export function FieldEditor({
                                 type="button"
                                 disabled={state === "saving"}
                                 className={
-                                    "mkt-action mkt-action-small " + (field === clock ? "mkt-action-primary" : "mkt-action-secondary")
+                                    "mapae-action mapae-action-small " + (field === clock ? "mapae-action-primary" : "mapae-action-secondary")
                                 }
                                 aria-pressed={field === clock}
                                 onClick={() => {
@@ -185,7 +186,7 @@ export function FieldEditor({
                 </div>
             )}
             <button
-                className="mkt-action mkt-action-secondary mkt-action-small"
+                className="mapae-action mapae-action-secondary mapae-action-small"
                 type="button"
                 disabled={state === "saving" || !terms}
                 onClick={() => {

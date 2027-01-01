@@ -1,0 +1,45 @@
+.mk-overlay{position:fixed;inset:0;z-index:90;background:rgb(21 20 17 / .39);backdrop-filter:blur(5px)}
+.mk-dialog{
+    --dialog-edge:24px;--dialog-muted:#68655f;--dialog-line:#e8e6e1;
+    position:fixed;inset:50% auto auto 50%;translate:-50% -50%;z-index:100;
+    width:min(432px,100% - 32px);max-height:calc(100dvh - 48px);
+    display:flex;flex-direction:column;gap:0;
+    padding:0;margin:0;border:1px solid var(--hair);border-radius:var(--ui-card);
+    background:#fff;color:#191815;
+    font:460 14px/1.5 var(--sans);font-variant-numeric:tabular-nums;letter-spacing:-.012em;
+    word-break:keep-all;overflow-wrap:anywhere;outline:none;overflow:auto;
+    overscroll-behavior:contain;scrollbar-width:thin;
+}
+.mk-dialog>*{flex:none;min-width:0}
+.mk-dialog :where(button:not(.mapae-action),input,select){font:inherit;color:inherit}
+.mk-dialog :where(button,summary,select){cursor:pointer}
+.mk-dialog :where(button:disabled,select:disabled){opacity:.56;cursor:default}
+.mk-dialog :is(a,button:not(.mapae-action),input,select,textarea,summary):focus-visible{outline:2px solid var(--red-ink);outline-offset:2px}
+.mk-dialog :where(p,dl,dd,h2,h3){margin:0}
+.mk-dialog-head{position:sticky;top:0;z-index:2;background:white;display:flex;align-items:center;gap:9px;padding:10px calc(var(--dialog-edge) - 7px) 10px var(--dialog-edge);border-bottom:1px solid var(--dialog-line)}
+.mk-dialog .mk-dialog-head h2{font:635 16px/1.35 var(--sans);letter-spacing:-.025em;text-align:left;margin:0}
+.mk-dialog-head button{margin-left:auto;display:grid;place-items:center;width:44px;height:44px;background:transparent;border:none;border-radius:var(--ui-radius);color:#55524e}
+.mk-dialog-head button:hover{background:#eae9e5;color:var(--ink)}
+.mk-dialog-body{padding:22px var(--dialog-edge) 0}
+.mk-dialog-body:focus{outline:0}
+.mk-dialog-actions{display:grid;gap:10px;padding:20px var(--dialog-edge) calc(var(--dialog-edge) + env(safe-area-inset-bottom));background:white}
+.mk-dialog .mapae-action-primary{width:100%}
+@media (max-width:520px){
+    .mk-dialog{--dialog-edge:20px;inset:auto 0 0;translate:none;width:100%;max-height:calc(100dvh - 16px);border-radius:var(--ui-card) var(--ui-card) 0 0}
+    .mk-dialog-head{padding-block:12px}
+    .mk-dialog :is(input,select,textarea){font-size:16px}
+    .mk-dialog-actions{padding-bottom:calc(20px + env(safe-area-inset-bottom))}
+}
+@media (max-width:365px),(max-height:580px){
+    .mk-dialog{--dialog-edge:16px}
+    .mk-dialog-head{padding-block:9px}
+    .mk-dialog-body,.mk-dialog-actions{padding-top:14px}
+}
+@media (prefers-reduced-motion:no-preference){
+    .mk-overlay{transition:opacity .16s ease}
+    .mk-dialog{transition:opacity .16s ease,transform .2s ease-out}
+    .mk-overlay[data-starting-style],.mk-dialog[data-starting-style]{opacity:0}
+    .mk-dialog[data-starting-style]{transform:translateY(10px)}
+}
+
+.mk-dialog[data-nested-dialog-open]{visibility:hidden}

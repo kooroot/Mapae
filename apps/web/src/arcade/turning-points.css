@@ -5,6 +5,6 @@
 .arc-turning-points li p{margin:0;line-height:1.65;overflow-wrap:anywhere}
 .arc-replay-invite{display:grid;gap:12px;margin:20px 0;padding:20px;border:1px solid #bd925855;border-radius:20px;background:#b9852814}
 .arc-replay-invite p{margin:0;line-height:1.6;overflow-wrap:anywhere}
-.arc-replay-invite .arc-button{min-height:48px;white-space:normal;text-align:center}
+.arc-replay-invite .mapae-action{min-height:48px;white-space:normal;text-align:center}
 .arc-replay-invite small{line-height:1.5;opacity:.75}
 @media(max-width:420px){.arc-turning-points,.arc-replay-invite{padding:16px}.arc-turning-points li{gap:10px}}

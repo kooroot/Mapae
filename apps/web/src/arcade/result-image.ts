@@ -39,7 +39,7 @@ export async function createResultImage(run: Run, best: number, locale: Locale):
     text("POINTS", 100, 643, 25);
     const rows = ko ? [
         ["최고 기록", `${best.toLocaleString()}점`],
-        ["최대 콤보 / 퇴치", `${run.bestCombo} / ${run.hits}`],
+        ["최대 연속 도장 / 퇴치", `${run.bestCombo} / ${run.hits}`],
         ["플레이 방식", "직접 연습 · 무료"],
         ["잘못 찍음 / 놓침", `${run.mistakes} / ${run.missed}`],
     ] : [

@@ -1,5 +1,5 @@
 import {Dialog} from "@base-ui/react/dialog";
-import {ArrowLeft, Check, LoaderCircle} from "lucide-react";
+import {ArrowLeftIcon, CheckIcon, SpinnerIcon} from "../../brand/icons";
 import {useEffect, useRef, useState} from "react";
 import type {Address} from "viem";
 import {shortAddress} from "../../lib/dial";
@@ -121,7 +121,7 @@ function ReviewSteps({ko, tool, listing, request, agent, shared, owner, setSavin
                 {shortAddress(account)} ·{" "}
                 {ko ? "설정은 암호화하고 결과는 30일간 보관합니다." : "Settings are encrypted. Results are kept for 30 days."}
             </p>
-            <button className="mk-primary" type="button" disabled={busy} onClick={() => void submit(account)}>
+            <button className="mapae-action mapae-action-primary" type="button" disabled={busy} onClick={() => void submit(account)}>
                 {busy
                     ? ko
                         ? "저장 중…"
@@ -166,7 +166,7 @@ function ReviewSteps({ko, tool, listing, request, agent, shared, owner, setSavin
                 {scheduling && (
                     <fieldset className="review-schedule" disabled={busy}>
                         <button type="button" className="review-back" onClick={() => show(result ? "report" : "setup")}>
-                            <ArrowLeft size={16} /> {ko ? "돌아가기" : "Back"}
+                            <ArrowLeftIcon size={16} /> {ko ? "돌아가기" : "Back"}
                         </button>
                         <label className="kit-field">
                             {ko ? "이름" : "Name"}
@@ -187,7 +187,7 @@ function ReviewSteps({ko, tool, listing, request, agent, shared, owner, setSavin
                 )}
                 {stage === "saved" && (
                     <div className="review-saved" role="status">
-                        <Check size={28} />
+                        <CheckIcon size={28} />
                         <h3>
                             {schedule.cadence === "manual" ? (ko ? "저장했습니다" : "Saved") : ko ? "예약했습니다" : "Scheduled"}
                         </h3>
@@ -216,15 +216,15 @@ function ReviewSteps({ko, tool, listing, request, agent, shared, owner, setSavin
                 )
             ) : stage === "saved" ? (
                 <div className="mk-dialog-actions">
-                    <a href="#tools/agents" className="mk-primary">
+                    <a href="#tools/agents" className="mapae-action mapae-action-primary">
                         {ko ? "내 에이전트 보기" : "View my agents"}
                     </a>
                 </div>
             ) : (
                 <div className="mk-dialog-actions">
                     {stage === "setup" ? (
-                        <button className="mk-primary" type="button" onClick={() => void submit()} disabled={busy} aria-busy={busy}>
-                            {busy && <LoaderCircle size={18} className="mapae-spinner" />}
+                        <button className="mapae-action mapae-action-primary" type="button" onClick={() => void submit()} disabled={busy} aria-busy={busy}>
+                            {busy && <SpinnerIcon size={18} className="mapae-spinner" />}
                             {busy
                                 ? ko
                                     ? "확인 중…"
@@ -238,7 +238,7 @@ function ReviewSteps({ko, tool, listing, request, agent, shared, owner, setSavin
                                     : "Run check"}
                         </button>
                     ) : (
-                        <Dialog.Close className="mk-primary" type="button">
+                        <Dialog.Close className="mapae-action mapae-action-primary" type="button">
                             {ko ? "완료" : "Done"}
                         </Dialog.Close>
                     )}

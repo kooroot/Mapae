@@ -15,19 +15,19 @@
 .is-place-2{--medal:var(--medal-silver);--medal-rim:var(--medal-silver-rim);--medal-light:var(--medal-silver-light);--medal-ink:var(--medal-silver-ink);--medal-card:var(--medal-silver-card);--ribbon:var(--jade)}
 .is-place-3{--medal:var(--medal-bronze);--medal-rim:var(--medal-bronze-rim);--medal-light:var(--medal-bronze-light);--medal-ink:var(--medal-bronze-ink);--medal-card:var(--medal-bronze-card);--ribbon:var(--jade)}
 .rank-medal{position:relative;display:inline-grid;place-items:center;flex:none;width:28px;height:28px;border-radius:50%;font:800 14px/1 var(--display);font-variant-numeric:tabular-nums}
-.rank-medal.is-sm{width:20px;height:20px;font-size:11px}.rank-medal.is-lg{width:38px;height:38px;font-size:19px}
+.rank-medal.is-sm{width:20px;height:20px;font-size:12px}.rank-medal.is-lg{width:38px;height:38px;font-size:19px}
 .rank-medal:not(.is-plain){border:2px solid var(--medal-rim);background:radial-gradient(circle at 34% 30%,var(--medal-light),var(--medal) 62%);color:var(--medal-ink);box-shadow:inset 0 0 0 1px #ffffffa6,0 2px 0 var(--medal-rim)}
 .rank-medal:not(.is-plain)>b{position:relative;z-index:1;text-shadow:0 1px 0 #ffffff8c}
 .rank-medal.is-lg:not(.is-plain)::after{content:"";position:absolute;z-index:-1;left:50%;top:calc(100% - 6px);width:18px;height:14px;transform:translateX(-50%);background:var(--ribbon);clip-path:polygon(0 0,100% 0,100% 100%,50% 70%,0 100%)}
 .rank-medal.is-plain{border:1px solid var(--card-hair);background:var(--card-2);color:#5d4c36;font:700 13px var(--mono);box-shadow:inset 0 -2px 0 #0000000f}
 
 /* Movement since the earlier board: jade up, vermilion down, a muted dash, a gold NEW pill. Text first, colour second. */
-.rank-move{display:inline-flex;align-items:center;justify-content:center;flex:none;min-width:22px;height:18px;padding:0 5px;border-radius:var(--r-pill);font:700 11px/1 var(--mono);font-variant-numeric:tabular-nums;white-space:nowrap}
+.rank-move{display:inline-flex;align-items:center;justify-content:center;flex:none;min-width:22px;height:18px;padding:0 5px;border-radius:var(--r-pill);font:700 13px/1 var(--mono);font-variant-numeric:tabular-nums;white-space:nowrap}
 .rank-move.is-up{background:var(--jade-wash);color:var(--jade-ink)}
 .rank-move.is-down{background:var(--vermilion-wash);color:var(--vermilion)}
 .rank-move.is-same{color:var(--card-muted)}
 .arc-entry-dock .rank-move.is-same{color:var(--arc-muted)}
-.rank-move.is-new{border:1px solid var(--medal-gold-rim);background:var(--medal-gold-light);color:var(--medal-gold-ink);font:800 9px/1 var(--sans);letter-spacing:.06em}
+.rank-move.is-new{border:1px solid var(--medal-gold-rim);background:var(--medal-gold-light);color:var(--medal-gold-ink);font:800 12px/1 var(--sans);letter-spacing:.06em}
 
 /* The board: game tabs on the dark shell, then the board on paper with its chips, period control, podium and rows. */
 .rank-tabs{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;margin:18px 0 0}
@@ -80,13 +80,13 @@
 .rank-row>strong{font:700 16px var(--display)}
 .rank-row.is-mine{box-shadow:inset 3px 0 0 var(--jade)}
 .rank-season-days{display:block;margin-top:1px;font-size:12px;line-height:1.5;color:var(--card-muted)}
-.rank-mine-tag{display:inline-block;margin-left:6px;padding:2px 8px;border-radius:var(--r-pill);background:var(--jade);color:#fff;font-size:11px;font-weight:700;vertical-align:1px}
+.rank-mine-tag{display:inline-block;margin-left:6px;padding:2px 8px;border-radius:var(--r-pill);background:var(--jade);color:#fff;font-size:12px;font-weight:700;vertical-align:1px}
 .rank-row.is-team>img{width:40px;height:40px;border-radius:50%;object-fit:cover;background:var(--card-2)}
 .rank-team-note{margin:16px 0 0;color:var(--card-ink);font-size:14px;line-height:1.7;word-break:keep-all}
 /* The whole board: a toggle and a jump under the top rows, then pages of fifty that step back and forth. A jump lands with the podium's jade ring. */
 .rank-full{margin:18px 0 0;padding-top:16px;border-top:1px dashed #e0d3bc}
 .rank-full-actions{display:flex;flex-wrap:wrap;gap:10px}
-.rank-full .arc-button{min-height:44px;padding:8px 18px;gap:8px}
+.rank-full .mapae-action{min-height:44px;padding:8px 18px;gap:8px}
 .rank-full-actions .is-jump{border-color:#9cc3b6;color:var(--jade-ink)}.rank-full-actions .is-jump:hover{background:var(--jade-wash)}
 .rank-full-page{margin:18px 0 0}
 .rank-full-page h3{margin:0;font-size:16px;font-variant-numeric:tabular-nums;scroll-margin-top:96px}
@@ -97,7 +97,7 @@
 .rank-full-pager{display:flex;flex-wrap:wrap;gap:10px;margin:14px 0 0}.rank-full-pager .is-next{margin-left:auto}
 .rank-empty{padding:28px 0 12px;text-align:center}
 .rank-empty p{margin:6px 0;color:var(--card-muted);font-size:14px;line-height:1.7}
-.rank-empty .arc-button{margin-top:14px}
+.rank-empty .mapae-action{margin-top:14px}
 .rank-ghost{display:flex;justify-content:center;align-items:flex-end;gap:22px;margin:0 0 18px;padding:0;list-style:none}
 .rank-ghost li{display:grid;place-items:center;width:84px;height:72px;border:2px dashed var(--medal-rim);border-radius:var(--r-md) var(--r-md) 0 0;opacity:.55}
 .rank-ghost li.is-place-1{height:96px}.rank-ghost li.is-place-3{height:60px}
@@ -133,20 +133,20 @@
 .rank-rules summary{min-height:44px;align-content:center;cursor:pointer;font-weight:600}
 .rank-rules ul{margin:4px 0 0;padding-left:20px;color:var(--arc-dim);font-size:14px;line-height:1.8}
 @media(max-width:700px){
-    .rank-tabs{gap:4px}.rank-tabs button{flex-direction:column;gap:4px;min-height:64px;padding:6px 2px;font-size:12px}.rank-tabs button .arc-game-thumb{width:28px;height:28px}
+    .rank-tabs{gap:4px}.rank-tabs button{flex-direction:column;gap:4px;min-height:64px;padding:6px 2px;font-size:13px}.rank-tabs button .arc-game-thumb{width:28px;height:28px}
     .rank-periods{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));width:100%}.rank-periods.is-two{grid-template-columns:repeat(2,minmax(0,1fr))}.rank-periods button{padding:0 4px;font-size:13px}
     .rank-podium{gap:6px;margin-top:30px}.rank-card{padding:20px 4px 12px}.rank-step.is-pos-1 .rank-card{padding-top:26px}
     .rank-portrait .arc-guardian-portrait{width:56px;height:56px}.rank-step.is-pos-1 .rank-portrait .arc-guardian-portrait{width:72px;height:72px}
     .rank-portrait>.rank-medal.is-lg{width:30px;height:30px;font-size:15px;left:-8px}
-    .rank-card strong{font-size:13px}.rank-score{font-size:15px}.rank-lead{font-size:11px}
+    .rank-card strong{font-size:13px}.rank-score{font-size:15px}.rank-lead{font-size:12px}
     .rank-row{grid-template-columns:34px 36px minmax(0,1fr) auto;gap:8px;padding:6px 4px}.rank-row .arc-guardian-portrait,.rank-row.is-team>img{width:36px;height:36px}
     .rank-games>li{grid-template-columns:minmax(0,1fr);padding:6px 0}.rank-games .arc-text-button{justify-self:start;margin-left:15px}
     .rank-nearby{margin-left:0}.rank-ghost{gap:10px}.rank-ghost li{width:64px}
 }
 @media(prefers-reduced-motion:reduce){.rank-pulse{animation:none}}
-.rank-aptitude{display:inline-flex;align-self:center;align-items:center;min-height:20px;padding:0 7px;border:1px solid #d8cab1;border-radius:999px;font:600 11px/1 var(--sans);color:#76654e;white-space:nowrap;font-variant-numeric:tabular-nums}.rank-aptitude.is-best{border-color:#9cc3b6;background:var(--jade-wash);color:#2d6457}
+.rank-aptitude{display:inline-flex;align-self:center;align-items:center;min-height:20px;padding:0 7px;border:1px solid #d8cab1;border-radius:999px;font:600 12px/1 var(--sans);color:#76654e;white-space:nowrap;font-variant-numeric:tabular-nums}.rank-aptitude.is-best{border-color:#9cc3b6;background:var(--jade-wash);color:#2d6457}
 .rank-week{display:inline-flex;align-items:center;flex:none;margin-top:1px;font-size:12px;color:var(--card-muted);white-space:nowrap}.rank-week>.rank-move{margin-left:6px}
 /* Its own row wherever the line is narrow: phones, the outings column and the lobby dock at every width. */
 .nft-daily .rank-week,.arc-entry-dock .rank-week{flex-basis:100%}.arc-entry-dock .rank-week{color:var(--arc-muted)}@media (max-width:640px){.rank-week{flex-basis:100%}}
-.season-marks{display:inline-flex;align-items:center;gap:4px;vertical-align:-3px;margin-left:6px}.season-mark{flex:none;display:inline-block;overflow:visible}.season-mark-glyph text{font:800 10px var(--display)}.season-mark-glyph.is-podium text{font-size:11px}.season-mark-light{stop-color:var(--medal-light)}.season-mark-medal{stop-color:var(--medal)}.rank-guardian h3 .season-marks,.rank-card strong .season-marks,.nft-token strong .season-marks{margin-left:6px}
+.season-marks{display:inline-flex;align-items:center;gap:4px;vertical-align:-3px;margin-left:6px}.season-mark{flex:none;display:inline-block;overflow:visible}.season-mark-glyph text{font:800 12px var(--display)}.season-mark-glyph.is-podium text{font-size:12px}.season-mark-light{stop-color:var(--medal-light)}.season-mark-medal{stop-color:var(--medal)}.rank-guardian h3 .season-marks,.rank-card strong .season-marks,.nft-token strong .season-marks{margin-left:6px}
 .rank-tally-note{margin:12px 0 0}.rank-hall .rank-podium{margin-top:20px}.rank-hall-heading{margin:26px 0 8px;font:700 15px var(--sans);color:var(--card-ink)}.rank-hall-list{display:grid;gap:8px;margin:0;padding:0;list-style:none}.rank-hall-list li{display:flex;align-items:center;gap:10px;min-height:44px;padding:4px 0;border-top:1px solid var(--card-hair);font-size:14px;line-height:1.5;color:var(--card-ink);word-break:keep-all}.rank-hall-list li:first-child{border-top:0}.rank-hall-list .arc-guardian-portrait,.rank-hall-list img{flex:none;width:40px;height:40px;border-radius:10px}.rank-hall-list li>span{flex:1;min-width:0}.rank-hall-pool .is-winner{background:var(--jade-wash);border-radius:var(--r-md);padding:4px 8px;margin:0 -8px}.rank-hall-pool .is-winner+.is-winner{border-top-color:transparent}.rank-hall-mine{display:grid;gap:6px;margin:18px 0 0;padding:12px 14px;list-style:none;border:1px dashed var(--jade);border-radius:var(--r-md);font-size:14px;color:var(--jade-ink)}.rank-hall-mine li{display:flex;align-items:center;gap:8px}.rank-hall-mine .season-marks{margin-left:0;flex:none}.rank-hall{scroll-margin-top:96px}.rank-hall-note{display:flex;gap:8px;margin:0 0 10px}.rank-hall-note>svg{flex:none;margin-top:4px;color:var(--jade-ink)}
